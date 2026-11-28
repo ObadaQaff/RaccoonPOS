@@ -368,6 +368,9 @@ FodyWeavers.xsd
 # Local Codex/build verification outputs
 .build-check*/
 build-check*/
+dashboard-build-check*/
+dashboard-build-check*/Assets/
+dashboard-build-check*/docs/
 build-verify/
 build_verify/
 buildverify_*/

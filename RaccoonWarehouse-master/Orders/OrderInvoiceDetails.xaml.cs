@@ -8,6 +8,7 @@ using RaccoonWarehouse.Data;
 using RaccoonWarehouse.Domain.Orders.DTOs;
 using RaccoonWarehouse.Domain.Checks.DTOs;
 using RaccoonWarehouse.Domain.Enums;
+using RaccoonWarehouse.Domain.InvoiceLines.DTOs;
 using RaccoonWarehouse.Helpers.Localization;
 using RaccoonWarehouse.Helpers.Pdf;
 using RaccoonWarehouse.Domain.Invoices.DTOs;
@@ -135,7 +136,6 @@ namespace RaccoonWarehouse.Orders
                 InitializeStatusOptions();
                 _loadingService.Show();
                 loadingShown = true;
-                await LoadProductsAsync();
                 await LoadInvoiceAsync();
             }
             catch (Exception ex)
@@ -214,14 +214,7 @@ namespace RaccoonWarehouse.Orders
                 return;
             }
 
-            var invoice = await _context.Set<RaccoonWarehouse.Domain.Invoices.Invoice>()
-                .AsNoTracking()
-                .Include(item => item.InvoiceLines)
-                    .ThenInclude(line => line.Product)
-                .Include(item => item.InvoiceLines)
-                    .ThenInclude(line => line.ProductUnit)
-                        .ThenInclude(productUnit => productUnit.Unit)
-                .FirstOrDefaultAsync(item => item.Id == _invoiceId);
+            var invoice = await _invoiceService.GetFullInvoiceByIdAsync(_invoiceId);
 
             if (invoice == null)
             {
@@ -232,22 +225,13 @@ namespace RaccoonWarehouse.Orders
                 return;
             }
 
-            var invoiceDetails = await _invoiceService.GetFullInvoiceByIdAsync(_invoiceId);
-            if (invoiceDetails != null)
-                UpdateInvoiceFinancialDetails(invoiceDetails);
-
-            var customerName = invoice.CustomerId.HasValue
-                ? await _context.Set<RaccoonWarehouse.Domain.Users.User>()
-                    .AsNoTracking()
-                    .Where(user => user.Id == invoice.CustomerId.Value)
-                    .Select(user => user.Name)
-                    .FirstOrDefaultAsync()
-                : null;
+            UpdateInvoiceFinancialDetails(invoice);
 
             InvoiceTitleText.Text = string.Format(
                 UiText.T("الفاتورة رقم {0}", "Invoice #{0}"),
                 invoice.InvoiceNumber);
             InvoiceNumberText.Text = invoice.InvoiceNumber;
+            var customerName = invoice.Customer?.Name ?? invoice.Supplier?.Name;
             CustomerText.Text = string.IsNullOrWhiteSpace(customerName)
                 ? UiText.T("غير محدد", "Unspecified")
                 : customerName;
@@ -262,6 +246,12 @@ namespace RaccoonWarehouse.Orders
             var canEditDetails = currentStatus is InvoiceStatus.Unknown
                 or InvoiceStatus.InProcess
                 or InvoiceStatus.OnHold;
+
+            if (canEditDetails)
+                await LoadProductsAsync();
+            else
+                _products.Clear();
+
             LinesGrid.IsReadOnly = !canEditDetails;
             SaveDetailsButton.IsEnabled = canEditDetails;
             ProductComboBox.IsEnabled = canEditDetails;
@@ -274,8 +264,7 @@ namespace RaccoonWarehouse.Orders
             PrintInvoiceButton.IsEnabled = true;
 
             _lines.Clear();
-            foreach (var line in (invoice.InvoiceLines ??
-                                  Array.Empty<RaccoonWarehouse.Domain.InvoiceLines.InvoiceLine>())
+            foreach (var line in (invoice.InvoiceLines ?? Array.Empty<InvoiceLineReadDto>())
                      .OrderBy(line => line.Id))
             {
                 _lines.Add(new OrderInvoiceLineRow
@@ -284,7 +273,7 @@ namespace RaccoonWarehouse.Orders
                     ProductId = line.ProductId,
                     ProductUnitId = line.ProductUnitId,
                     Barcode = GetBarcode(line.Product?.ITEMCODE?.ToString(), line.ProductUnit?.AlternateBarcode),
-                    ProductName = line.Product?.Name ?? string.Empty,
+                    ProductName = line.Product?.Name ?? line.ProductName ?? string.Empty,
                     UnitName = line.ProductUnit?.Unit?.Name ?? string.Empty,
                     Quantity = line.Quantity,
                     UnitPrice = line.UnitPrice,

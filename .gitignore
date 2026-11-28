@@ -37,6 +37,7 @@ publish/
 *.log
 
 # Local build, verification, and Codex work folders generated at repository root
+/dashboard-build*/
 /.build*/
 /build*/
 /_buildverify*/

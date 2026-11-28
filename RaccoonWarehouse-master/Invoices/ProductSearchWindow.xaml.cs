@@ -98,6 +98,7 @@ namespace RaccoonWarehouse.Invoices
         private readonly IStockService _stockService;
         private readonly IUserService _userService;
         private readonly IPosRowColorRuleService? _rowColorRuleService;
+        private readonly IReadOnlyList<PosRowColorRule>? _preloadedColorRules;
         private readonly Func<ProductSearchRow, Task<bool>>? _onAddProduct;
         private readonly bool _hasPreloadedSupplierLookup;
         private readonly HashSet<string> _disabledProductKeys;
@@ -132,7 +133,8 @@ namespace RaccoonWarehouse.Invoices
             IEnumerable<string>? disabledProductKeys = null,
             IPosRowColorRuleService? rowColorRuleService = null,
             string ruleScope = "ProductSearch",
-            IEnumerable<RaccoonWarehouse.Domain.Users.DTOs.UserReadDto>? preloadedSupplierLookupItems = null)
+            IEnumerable<RaccoonWarehouse.Domain.Users.DTOs.UserReadDto>? preloadedSupplierLookupItems = null,
+            IReadOnlyList<PosRowColorRule>? preloadedColorRules = null)
         {
             
             InitializeComponent();
@@ -141,6 +143,11 @@ namespace RaccoonWarehouse.Invoices
             _stockService = stockService;
             _userService = userService;
             _rowColorRuleService = rowColorRuleService;
+            _preloadedColorRules = preloadedColorRules?.Count > 0
+                ? preloadedColorRules
+                : null;
+            if (_preloadedColorRules != null)
+                _loadedColorRules = _preloadedColorRules;
             _hasPreloadedSupplierLookup = preloadedSupplierLookupItems != null;
             if (_hasPreloadedSupplierLookup)
             {
@@ -187,7 +194,8 @@ namespace RaccoonWarehouse.Invoices
 
                 if (_rowColorRuleService != null)
                 {
-                    _loadedColorRules = await _rowColorRuleService.GetRulesAsync();
+                    if (_preloadedColorRules == null)
+                        _loadedColorRules = await _rowColorRuleService.GetRulesAsync();
                     RefreshColorFilterOptions();
                 }
                 if (_hasPreloadedSupplierLookup)
@@ -217,14 +225,10 @@ namespace RaccoonWarehouse.Invoices
         private void SetLoadingState(bool isLoading)
         {
             _isInitializing = isLoading;
-            // Allow the user to type while the shared catalog cache is warming.
-            // PerformSearchAsync can use a direct query while it initializes.
-            SearchTextBox.IsEnabled = true;
-            BarcodeSearchTextBox.IsEnabled = true;
+            SearchTextBox.IsEnabled = !isLoading;
+            BarcodeSearchTextBox.IsEnabled = !isLoading;
             SupplierFilterComboBox.IsEnabled = !isLoading;
-            // Direct searches can populate the grid while the shared catalog
-            // cache is warming, so keep the results actionable.
-            ProductsGrid.IsEnabled = true;
+            ProductsGrid.IsEnabled = !isLoading;
             ColorFilterItemsControl.IsEnabled = !isLoading;
         }
 

@@ -70,6 +70,7 @@ namespace RaccoonWarehouse.Navigation.Modules
                 "Settings.AuditLogs" or
                 "Settings.Delegates" or
                 "Settings.Accounting" or
+                "Settings.Employees" or
                 "Settings.Hr" or
                 "Settings.Permissions" or
                 "Settings.Language" or
@@ -98,6 +99,11 @@ namespace RaccoonWarehouse.Navigation.Modules
                     return;
                 case "Settings.Accounting":WindowManager.ShowDialog<AccountingFeatureSettingsWindow>(WindowSizeType.SmallSquare);
                     await context.RefreshAccountingNavigationAsync();
+                    return;
+                case "Settings.Employees":
+                    WindowManager.ShowDialog<EmployeeFeatureSettingsWindow>(WindowSizeType.SmallSquare);
+                    await context.RefreshEmployeesNavigationAsync();
+                    await context.RefreshHrNavigationAsync();
                     return;
                 case "Settings.Hr":WindowManager.ShowDialog<HrFeatureSettingsWindow>(WindowSizeType.SmallSquare);
                     await context.RefreshHrNavigationAsync();

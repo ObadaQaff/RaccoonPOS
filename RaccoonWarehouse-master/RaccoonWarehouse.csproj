@@ -8,6 +8,10 @@
     <UseWPF>true</UseWPF>
     <PlatformTarget>x64</PlatformTarget>
 	  <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+	  <Product>The System</Product>
+	  <AssemblyTitle>The System</AssemblyTitle>
+	  <Description>The System</Description>
+	  <Company>The System</Company>
 	  <ApplicationIcon>Assets\logo\TheSystemLogo.ico</ApplicationIcon>
 
   </PropertyGroup>

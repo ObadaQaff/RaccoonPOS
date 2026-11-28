@@ -1167,7 +1167,8 @@ namespace RaccoonWarehouse.Application.Service.Invoices
                     string? invoiceNumber,string? customerName,
                     DateTime? dateFrom,DateTime? dateTo,bool? isSal=null, bool? isPOS = null,
                           InvoiceStatus? status = null, string? productBarcode = null,
-                          bool loadDetails = true, int? maxResults = null)
+                          bool loadDetails = true, int? maxResults = null,
+                          int? cashierSessionId = null)
         {
             try
             {
@@ -1249,6 +1250,11 @@ namespace RaccoonWarehouse.Application.Service.Invoices
                     query = query.Where(i => i.CreatedDate <= dateTo.Value);
                 }
 
+                if (cashierSessionId.HasValue)
+                {
+                    query = query.Where(i => i.CashierSessionId == cashierSessionId.Value);
+                }
+
                 if (maxResults is > 0)
                 {
                     query = query
@@ -1265,16 +1271,35 @@ namespace RaccoonWarehouse.Application.Service.Invoices
                             Id = i.Id,
                             InvoiceNumber = i.InvoiceNumber,
                             FalconInvoiceNumber = i.FalconInvoiceNumber,
+                            OriginalInvoiceId = i.OriginalInvoiceId,
                             InvoiceType = i.InvoiceType,
+                            PaymentType = i.PaymentType,
+                            CasherId = i.CasherId,
                             SupplierId = i.SupplierId,
                             CustomerId = i.CustomerId,
+                            VoucherId = i.VoucherId,
+                            CashierSessionId = i.CashierSessionId,
                             DelegateId = i.DelegateId,
                             DelegateName = i.Delegate != null ? i.Delegate.FullName : null,
                             TotalAmount = i.TotalAmount,
+                            DiscountAmount = i.DiscountAmount,
+                            SubTotal = i.SubTotal,
+                            TotalTax = i.TotalTax,
                             CreatedDate = i.CreatedDate,
                             UpdatedDate = i.UpdatedDate,
+                            ClosedAt = i.ClosedAt,
                             Status = i.Status,
-                            IsPOS = i.IsPOS
+                            IsPOS = i.IsPOS,
+                            Payments = i.Payments
+                                .Select(payment => new InvoicePaymentReadDto
+                                {
+                                    Id = payment.Id,
+                                    PaymentType = payment.PaymentType,
+                                    Amount = payment.Amount,
+                                    CreatedDate = payment.CreatedDate,
+                                    UpdatedDate = payment.UpdatedDate
+                                })
+                                .ToList()
                         })
                         .ToListAsync();
 
@@ -1872,7 +1897,8 @@ namespace RaccoonWarehouse.Application.Service.Invoices
           InvoiceStatus? status = null,
           string? productBarcode = null,
           bool loadDetails = true,
-          int? maxResults = null);
+          int? maxResults = null,
+          int? cashierSessionId = null);
 
         Task<Result<List<ReturnInvoiceLookupDto>>> SearchReturnInvoiceHeadersAsync(
             DateTime? dateFrom,

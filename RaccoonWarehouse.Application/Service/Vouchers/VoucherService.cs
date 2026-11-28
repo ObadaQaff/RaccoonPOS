@@ -155,11 +155,14 @@ namespace RaccoonWarehouse.Application.Service.Vouchers
             DateTime? dateFrom,
             DateTime? dateTo,
             PaymentType? paymentType,
-            VoucherType? type)
+            VoucherType? type,
+            int? cashierSessionId = null,
+            bool includeChecks = true)
         {
-            var query = _uow.Vouchers.GetAllAsQueryable()
-                .Include(v => v.Checks)
-                .AsNoTracking();
+            var query = _uow.Vouchers.GetAllAsQueryable().AsNoTracking();
+
+            if (includeChecks)
+                query = query.Include(v => v.Checks);
 
             if (type.HasValue)
                 query = query.Where(d => d.VoucherType == type.Value);
@@ -187,6 +190,9 @@ namespace RaccoonWarehouse.Application.Service.Vouchers
 
             if (dateTo.HasValue)
                 query = query.Where(d => d.CreatedDate <= dateTo.Value);
+
+            if (cashierSessionId.HasValue)
+                query = query.Where(d => d.CashierSessionId == cashierSessionId.Value);
 
             var result = await query.ToListAsync();
             return _mapper.Map<List<VoucherReadDto>>(result);
@@ -225,6 +231,8 @@ namespace RaccoonWarehouse.Application.Service.Vouchers
             DateTime? dateFrom,
             DateTime? dateTo,
             PaymentType? paymentType,
-            VoucherType? type);
+            VoucherType? type,
+            int? cashierSessionId = null,
+            bool includeChecks = true);
     }
 }

@@ -130,6 +130,7 @@ public static class PermissionAreaRegistry
         "Employees.List" => "Employees.EmployeeProfiles",
         "Employees.Shifts" => "Employees.ShiftManagement",
         "HR.Dashboard" => "HR.HRReports",
+        "HR.Attendance" or "HR.Leaves" or "HR.Payroll" => "HR",
         _ => null
     };
 

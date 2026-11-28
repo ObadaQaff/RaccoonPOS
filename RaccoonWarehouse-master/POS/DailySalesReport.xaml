@@ -60,7 +60,7 @@
                                   SelectedValuePath="Id"
                                   SelectionChanged="CashierComboBox_SelectionChanged"/>
                     </StackPanel>
-                    <StackPanel Margin="0,0,8,0">
+                    <StackPanel Margin="0,0,8,0" Visibility="Collapsed">
                         <TextBlock Text="الوردية"
                                    FontSize="10"
                                    Foreground="#5E6B75"
@@ -76,6 +76,11 @@
                             Height="28"
                             Margin="0,14,0,0"
                             Click="RefreshScope_Click"/>
+                    <Button Content="Search shifts / بحث عن الورديات"
+                            Width="165"
+                            Height="28"
+                            Margin="8,14,0,0"
+                            Click="SearchShifts_Click"/>
                 </StackPanel>
 
                 <StackPanel Grid.Column="1"
@@ -117,6 +122,7 @@
         </Border>
 
         <Border Grid.Row="2"
+                Visibility="Collapsed"
                 Background="White"
                 CornerRadius="12"
                 Padding="8"
@@ -136,10 +142,10 @@
                           IsReadOnly="True"
                           SelectionMode="Single"
                           SelectionUnit="FullRow"
-                          SelectionChanged="SessionsGrid_SelectionChanged"
-                          Height="100"
+                          Height="190"
+                          MinHeight="160"
                           FontSize="10"
-                          RowHeight="26"
+                          RowHeight="30"
                           HorizontalScrollBarVisibility="Auto"
                           VerticalScrollBarVisibility="Auto">
                     <DataGrid.Columns>
@@ -267,57 +273,38 @@
                                         Binding="{Binding Date}"
                                         SortMemberPath="Date"
                                         CanUserSort="True"
-                                        Width="190"/>
+                                        Width="1.15*"/>
                     <DataGridTextColumn Header="رقم المستند"
                                         Binding="{Binding DocumentNumber}"
                                         SortMemberPath="DocumentNumber"
                                         CanUserSort="True"
-                                        Width="170"/>
-                    <DataGridTemplateColumn Header="Falcon No. / رقم فالكون"
-                                            SortMemberPath="FalconInvoiceNumber"
-                                            CanUserSort="True"
-                                            Width="190">
-                        <DataGridTemplateColumn.CellTemplate>
-                            <DataTemplate>
-                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                    <TextBlock Text="{Binding FalconInvoiceNumber}"
-                                               VerticalAlignment="Center"
-                                               Margin="0,0,8,0"/>
-                                    <Button Content="Copy"
-                                            Padding="8,2"
-                                            Tag="{Binding}"
-                                            Click="CopyFalconInvoiceNumber_Click"
-                                            IsEnabled="{Binding HasFalconInvoiceNumber}"/>
-                                </StackPanel>
-                            </DataTemplate>
-                        </DataGridTemplateColumn.CellTemplate>
-                    </DataGridTemplateColumn>
+                                        Width="0.9*"/>
                     <DataGridTextColumn Header="المبلغ"
                                         Binding="{Binding Amount, StringFormat={}{0:N2}}"
                                         SortMemberPath="Amount"
                                         CanUserSort="True"
-                                        Width="130"/>
+                                        Width="0.7*"/>
                     <DataGridTextColumn Header="Tax"
                                         Binding="{Binding TaxAmount, StringFormat={}{0:N2}}"
                                         SortMemberPath="TaxAmount"
-                                        Width="110"/>
+                                        Width="0.6*"/>
                     <DataGridTextColumn Header="Customer"
                                         Binding="{Binding CustomerName}"
                                         SortMemberPath="CustomerName"
                                         CanUserSort="True"
-                                        Width="170"/>
+                                        Width="1.1*"/>
                     <DataGridTextColumn Header="الطريقة"
                                         Binding="{Binding MethodText}"
                                         SortMemberPath="MethodText"
                                         CanUserSort="True"
-                                        Width="120"/>
-                    <DataGridTextColumn Header="النوع" Binding="{Binding DocumentTypeText}" Width="150"/>
-                    <DataGridTextColumn Header="المرجع" Binding="{Binding ReferenceText}" Width="180"/>
-                    <DataGridTextColumn Header="الاتجاه" Binding="{Binding DirectionText}" Width="100"/>
-                    <DataGridTextColumn Header="الكاشير" Binding="{Binding CashierName}" Width="170"/>
-                    <DataGridTextColumn Header="الحالة" Binding="{Binding StatusText}" Width="120"/>
-                    <DataGridTextColumn Header="ملاحظات" Binding="{Binding Notes}" Width="260"/>
-                    <DataGridTemplateColumn Header="Copy" Width="85">
+                                        Width="0.9*"/>
+                    <DataGridTextColumn Header="النوع" Binding="{Binding DocumentTypeText}" Width="1*"/>
+                    <DataGridTextColumn Header="المرجع" Binding="{Binding ReferenceText}" Width="1*"/>
+                    <DataGridTextColumn Header="الاتجاه" Binding="{Binding DirectionText}" Width="0.8*"/>
+                    <DataGridTextColumn Header="الكاشير" Binding="{Binding CashierName}" Width="1*"/>
+                    <DataGridTextColumn Header="الحالة" Binding="{Binding StatusText}" Width="0.8*"/>
+                    <DataGridTextColumn Header="ملاحظات" Binding="{Binding Notes}" Width="1.2*"/>
+                    <DataGridTemplateColumn Header="Copy" Width="0.6*">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
                                 <Button Content="Copy"
@@ -328,7 +315,7 @@
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="Print" Width="85">
+                    <DataGridTemplateColumn Header="Print" Width="0.6*">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
                                 <Button Content="Print"

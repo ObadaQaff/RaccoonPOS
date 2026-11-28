@@ -394,6 +394,7 @@ namespace RaccoonWarehouse.Invoices
         private ObservableCollection<InvoiceLineWriteDto> _invoiceLines
             = new ObservableCollection<InvoiceLineWriteDto>();
         private readonly IPosRowColorRuleService _rowColorRuleService;
+        private IReadOnlyList<PosRowColorRule> _startupColorRules = Array.Empty<PosRowColorRule>();
         private bool _isRefreshingPosData;
 
         #region Construction and initialization
@@ -508,6 +509,7 @@ namespace RaccoonWarehouse.Invoices
                     UiText.T("تجهيز ألوان المنتجات", "Preparing product colors"));
                 var catalogLoadTask = WarmProductCatalogInBackgroundAsync();
                 await Task.WhenAll(customerLoadTask, catalogLoadTask);
+                _startupColorRules = await catalogLoadTask;
                 await LoadCustomerRequestSaleAsync(CustomerRequestSaleContext.Take());
                 if (!string.IsNullOrWhiteSpace(_configuredPurchaseReturnInvoiceNumber))
                     await Dispatcher.InvokeAsync(() => ReturnItemBtn_Click(this, new RoutedEventArgs()));
@@ -540,18 +542,19 @@ namespace RaccoonWarehouse.Invoices
             await LoadCustomersAsync();
         }
 
-        private async Task WarmProductCatalogInBackgroundAsync()
+        private async Task<IReadOnlyList<PosRowColorRule>> WarmProductCatalogInBackgroundAsync()
         {
             using var scope = _serviceProvider.CreateScope();
             var stockService = scope.ServiceProvider.GetRequiredService<IStockService>();
             // Warm shared rules before the large catalog using this isolated context.
             var colorRules = scope.ServiceProvider.GetRequiredService<IPosRowColorRuleService>();
-            await colorRules.GetRulesAsync();
+            var loadedColorRules = await colorRules.GetRulesAsync();
             _loading.UpdateProgress(
                 60,
                 UiText.T("جاري تحميل كتالوج المنتجات...", "Loading the product catalog..."),
                 UiText.T("تم تحميل ألوان المنتجات", "Product colors loaded"));
             await ProductSearchWindow.WarmCatalogCacheAsync(stockService);
+            return loadedColorRules;
         }
 
         private async Task RefreshPosDataAsync()
@@ -4078,7 +4081,8 @@ namespace RaccoonWarehouse.Invoices
                     disabledKeys,
                     _rowColorRuleService,
                     ruleScope: "ProductSearch",
-                    preloadedSupplierLookupItems: _allSuppliers)
+                    preloadedSupplierLookupItems: _allSuppliers,
+                    preloadedColorRules: _startupColorRules)
                 {
                     Owner = this
                 };

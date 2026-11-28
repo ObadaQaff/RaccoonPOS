@@ -20,23 +20,30 @@ public sealed class HrDashboardActionHandler : IDashboardActionHandler
         _permissions = permissions;
     }
 
-    public bool CanHandle(string actionKey) => actionKey == "HR.Dashboard";
+    public bool CanHandle(string actionKey) => actionKey is "HR.Dashboard" or "HR.Attendance" or "HR.Leaves" or "HR.Payroll";
 
     public Task ExecuteAsync(string actionKey, DashboardActionContext context)
     {
         if (!_state.IsEnabled(ModuleStateStore.HrModuleKey) || !_state.IsEnabled(ModuleStateStore.EmployeesModuleKey))
         {
-            MessageBox.Show(UiText.T("HR module is disabled.", "HR module is disabled."));
+            MessageBox.Show(UiText.T("وحدة الموارد البشرية غير مفعلة.", "HR module is disabled."));
             return Task.CompletedTask;
         }
 
         if (!_permissions.HasPermission("HR", PermissionLevel.View))
         {
-            MessageBox.Show(UiText.T("You do not have permission to access this area.", "You do not have permission to access this area."));
+            MessageBox.Show(UiText.T("لا تملك صلاحية الوصول إلى هذه المنطقة.", "You do not have permission to access this area."));
             return Task.CompletedTask;
         }
 
-        WindowManager.Show<HrDashboardWindow>(WindowSizeType.LargeRectangle);
+        switch (actionKey)
+        {
+            case "HR.Attendance": WindowManager.Show<HrAttendanceWindow>(WindowSizeType.LargeRectangle); break;
+            case "HR.Leaves": WindowManager.Show<HrLeaveManagementWindow>(WindowSizeType.LargeRectangle); break;
+            case "HR.Payroll": WindowManager.Show<HrPayrollWindow>(WindowSizeType.LargeRectangle); break;
+            default: WindowManager.Show<HrDashboardWindow>(WindowSizeType.LargeRectangle); break;
+        }
+
         return Task.CompletedTask;
     }
 }

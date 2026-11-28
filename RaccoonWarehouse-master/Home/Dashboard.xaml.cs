@@ -141,14 +141,14 @@ namespace RaccoonWarehouse
                 _loadingService.Show();
                 UiText.ApplyWindow(this);
                 ApplyAppearance(await _appearanceService.GetAsync());
+                UpdateEmployeesHrNavigationText();
                 PurchaseManagementText.Text = UiText.T("إدارة المشتريات", "Purchase Management");
                 await Task.Yield();
 
                 AccountingNavButton.Visibility = await _accountingFeatureService.IsEnabledAsync()
                     ? Visibility.Visible
                     : Visibility.Collapsed;
-                await RefreshEmployeesNavigationAsync();
-                await RefreshHrNavigationAsync();
+                await RefreshEmployeesHrNavigationAsync();
 
                 _knownPendingCartIds.Clear();
                 _unreadPendingCartIds.Clear();
@@ -195,6 +195,16 @@ namespace RaccoonWarehouse
         {
             var color = (Color)ColorConverter.ConvertFromString(value)!;
             System.Windows.Application.Current.Resources[key] = new SolidColorBrush(color);
+        }
+
+        private void UpdateEmployeesHrNavigationText()
+        {
+            if (EmployeesHrNavButton.Content is not StackPanel panel)
+                return;
+
+            var textBlock = panel.Children.OfType<TextBlock>().FirstOrDefault();
+            if (textBlock != null)
+                textBlock.Text = UiText.T("الموظفون والموارد البشرية", "Employees & HR");
         }
 
         private static void SetGradient(string key, string start, string middle, string end)
@@ -705,16 +715,11 @@ namespace RaccoonWarehouse
                 : Visibility.Collapsed;
         }
 
-        private async Task RefreshEmployeesNavigationAsync()
+        private Task RefreshEmployeesHrNavigationAsync()
         {
-            EmployeeNavButton.Visibility = _moduleState.IsEnabled(EmployeesDashboardModule.Key)
+            EmployeesHrNavButton.Visibility = _moduleState.IsEnabled(EmployeesDashboardModule.Key)
                 ? Visibility.Visible
                 : Visibility.Collapsed;
-        }
-
-        private Task RefreshHrNavigationAsync()
-        {
-            HrNavButton.Visibility = _moduleState.IsEnabled(HrDashboardModule.Key) && _moduleState.IsEnabled(EmployeesDashboardModule.Key) ? Visibility.Visible : Visibility.Collapsed;
             return Task.CompletedTask;
         }
 
@@ -724,8 +729,8 @@ namespace RaccoonWarehouse
             {
                 OpenReportWindow = OpenReportWindow,
                 RefreshAccountingNavigationAsync = RefreshAccountingNavigationAsync,
-                RefreshEmployeesNavigationAsync = RefreshEmployeesNavigationAsync
-                ,RefreshHrNavigationAsync = RefreshHrNavigationAsync
+                RefreshEmployeesNavigationAsync = RefreshEmployeesHrNavigationAsync
+                ,RefreshHrNavigationAsync = RefreshEmployeesHrNavigationAsync
             };
         }
 
@@ -932,7 +937,7 @@ namespace RaccoonWarehouse
         private async void Customers_Click(object sender, RoutedEventArgs e) =>
             await RunSidebarNavigationAsync(() => ShowDashboardModuleAsync(CustomersDashboardModule.Key, DashboardActionButton_Click));
 
-        private async void Employees_Click(object sender, RoutedEventArgs e)
+        private async void EmployeesHr_Click(object sender, RoutedEventArgs e)
         {
             await RunSidebarNavigationAsync(async () =>
             {
@@ -942,7 +947,14 @@ namespace RaccoonWarehouse
                     return;
                 }
 
-                await ShowDashboardModuleAsync(EmployeesDashboardModule.Key, DashboardActionButton_Click);
+                var employeeDefinition = await _dashboardModules.GetDefinitionAsync(EmployeesDashboardModule.Key);
+                var hrDefinition = await _dashboardModules.GetDefinitionAsync(HrDashboardModule.Key);
+                var groups = employeeDefinition.Groups
+                    .Concat(hrDefinition.Groups)
+                    .Where(group => group.Actions.Count > 0)
+                    .ToArray();
+
+                ShowDashboardGroups(groups, DashboardActionButton_Click);
             });
         }
 

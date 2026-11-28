@@ -412,7 +412,7 @@ namespace RaccoonWarehouse
                         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                         "RaccoonWarehouse");
                     Directory.CreateDirectory(logDirectory);
-                    File.AppendAllText(
+                    File.AppendAllText( 
                         Path.Combine(logDirectory, "startup.log"),
                         $"{DateTime.Now:O} Post-login initialization failed: {ex}\n",
                         Encoding.UTF8);
@@ -1085,6 +1085,9 @@ END;";
             services.AddTransient<EmployeeProfileWindow>();
             services.AddTransient<ShiftManagementWindow>();
             services.AddTransient<HrDashboardWindow>();
+            services.AddTransient<HrAttendanceWindow>();
+            services.AddTransient<HrLeaveManagementWindow>();
+            services.AddTransient<HrPayrollWindow>();
             services.AddTransient<HrFeatureSettingsWindow>();
             services.AddTransient<PermissionGroupsWindow>();
 
@@ -1179,6 +1182,7 @@ END;";
             services.AddTransient<SearchVoucherWindow>();
             services.AddTransient<InvoicesProfitBrowser>();
             services.AddTransient<DailySalesReport>();
+            services.AddTransient<ShiftSearchWindow>();
             services.AddTransient<Invoices.POS>();
             services.AddTransient<CustomerRequestCreateWindow>();
             services.AddTransient<CustomerRequestsWindow>();

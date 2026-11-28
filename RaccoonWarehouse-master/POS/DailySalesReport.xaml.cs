@@ -14,6 +14,7 @@ using RaccoonWarehouse.Domain.Vouchers.DTOs;
 using RaccoonWarehouse.Helpers.Localization;
 using RaccoonWarehouse.Helpers.Pdf;
 using RaccoonWarehouse.Helpers.Pdf.Reports;
+using RaccoonWarehouse.Common.Loading;
 using RaccoonWarehouse.Navigation;
 using System;
 using System.Collections.Generic;
@@ -29,10 +30,12 @@ namespace RaccoonWarehouse.POS
     {
         private readonly IServiceProvider _serviceProvider;
         private readonly IUserSession? _userSession;
+        private readonly ILoadingService _loadingService;
         private readonly DailySalesReportViewModel _vm;
         private int? _initialCashierSessionId;
         private int? _initialCashierId;
         private int? _selectedSessionIdOverride;
+        private List<CashierSessionReadDto>? _cashierSessionsCache;
         private bool _isLoading;
         private bool _isInitializing;
         private List<SessionTransactionRowDto> _allTransactionRows = new();
@@ -41,17 +44,17 @@ namespace RaccoonWarehouse.POS
             => user.Role == UserRole.Casher || user.Role == UserRole.Admin;
 
         [ActivatorUtilitiesConstructor]
-        public DailySalesReport(IServiceProvider serviceProvider, IUserSession userSession)
-            : this(serviceProvider, userSession, null, null)
+        public DailySalesReport(IServiceProvider serviceProvider, IUserSession userSession, ILoadingService loadingService)
+            : this(serviceProvider, userSession, null, null, loadingService)
         {
         }
 
         public DailySalesReport(IServiceProvider serviceProvider, int cashierSessionId, int cashierId)
-            : this(serviceProvider, null, cashierSessionId, cashierId)
+            : this(serviceProvider, null, cashierSessionId, cashierId, serviceProvider.GetRequiredService<ILoadingService>())
         {
         }
 
-        private DailySalesReport(IServiceProvider serviceProvider, IUserSession? userSession, int? cashierSessionId, int? cashierId)
+        private DailySalesReport(IServiceProvider serviceProvider, IUserSession? userSession, int? cashierSessionId, int? cashierId, ILoadingService loadingService)
         {
 
             InitializeComponent();
@@ -60,6 +63,7 @@ namespace RaccoonWarehouse.POS
 
             _serviceProvider = serviceProvider;
             _userSession = userSession;
+            _loadingService = loadingService;
             _initialCashierSessionId = cashierSessionId;
             _initialCashierId = cashierId;
             _vm = new DailySalesReportViewModel();
@@ -71,6 +75,16 @@ namespace RaccoonWarehouse.POS
         {
             _initialCashierId = cashierId;
             _initialCashierSessionId = cashierSessionId;
+
+            if (IsLoaded)
+                _ = ReloadForSelectionAsync(cashierId, cashierSessionId);
+        }
+
+        private async Task ReloadForSelectionAsync(int cashierId, int? sessionId)
+        {
+            await ReloadSessionsForCashierAsync(cashierId, sessionId);
+            _selectedSessionIdOverride = sessionId;
+            await LoadReportAsync();
         }
 
         private async void DailySalesReport_ContentRendered(object? sender, EventArgs e)
@@ -116,8 +130,11 @@ namespace RaccoonWarehouse.POS
                 CashierComboBox.SelectedItem = selectedCashier;
 
                 var sessionsResult = await cashierSessionService.GetAllAsync();
+                _cashierSessionsCache = sessionsResult.Success && sessionsResult.Data != null
+                    ? sessionsResult.Data.ToList()
+                    : new List<CashierSessionReadDto>();
                 var cashierSessions = sessionsResult.Success && sessionsResult.Data != null
-                    ? sessionsResult.Data
+                    ? _cashierSessionsCache
                         .Where(x => x.CashierId == selectedCashier.Id)
                         .OrderByDescending(x => x.OpenedAt)
                         .ToList()
@@ -133,8 +150,7 @@ namespace RaccoonWarehouse.POS
 
         private void BindSessionOptions(List<CashierSessionReadDto> sessions, int? preferredSessionId = null)
         {
-            var options = new List<SessionOption> { SessionOption.CreateAll() };
-            options.AddRange(sessions.Select(SessionOption.Create));
+            var options = sessions.Select(SessionOption.Create).ToList();
 
             SessionComboBox.ItemsSource = options;
 
@@ -146,7 +162,7 @@ namespace RaccoonWarehouse.POS
             if (selectedOption == null && _userSession?.CurrentCashierSession != null)
                 selectedOption = options.FirstOrDefault(x => x.SessionId == _userSession.CurrentCashierSession.Id);
 
-            SessionComboBox.SelectedItem = selectedOption ?? options.First();
+            SessionComboBox.SelectedItem = selectedOption ?? options.FirstOrDefault();
         }
 
         private async void CashierComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -179,6 +195,13 @@ namespace RaccoonWarehouse.POS
             await LoadReportAsync();
         }
 
+        private void SearchShifts_Click(object sender, RoutedEventArgs e)
+        {
+            WindowManager.Show<ShiftSearchWindow>(
+                WindowSizeType.LargeRectangle,
+                window => window.UseExistingDetailsWindow(this));
+        }
+
         private async Task ReloadSessionsForCashierAsync(int cashierId, int? preferredSessionId)
         {
             _isInitializing = true;
@@ -188,8 +211,11 @@ namespace RaccoonWarehouse.POS
                 using var scope = _serviceProvider.CreateScope();
                 var cashierSessionService = scope.ServiceProvider.GetRequiredService<ICashierSessionService>();
                 var sessionsResult = await cashierSessionService.GetAllAsync();
+                _cashierSessionsCache = sessionsResult.Success && sessionsResult.Data != null
+                    ? sessionsResult.Data.ToList()
+                    : new List<CashierSessionReadDto>();
                 var cashierSessions = sessionsResult.Success && sessionsResult.Data != null
-                    ? sessionsResult.Data
+                    ? _cashierSessionsCache
                         .Where(x => x.CashierId == cashierId)
                         .OrderByDescending(x => x.OpenedAt)
                         .ToList()
@@ -212,6 +238,7 @@ namespace RaccoonWarehouse.POS
                 return;
 
             _isLoading = true;
+            _loadingService.Show();
 
             try
             {
@@ -220,15 +247,12 @@ namespace RaccoonWarehouse.POS
                 var voucherService = scope.ServiceProvider.GetRequiredService<IVoucherService>();
                 var invoiceService = scope.ServiceProvider.GetRequiredService<IInvoiceService>();
 
-                var sessionsResult = await cashierSessionService.GetAllAsync();
-                var cashierSessions = sessionsResult.Success && sessionsResult.Data != null
-                    ? sessionsResult.Data
-                        .Where(x => x.CashierId == selectedCashier.Id)
-                        .OrderByDescending(x => x.OpenedAt)
-                        .ToList()
-                    : new List<CashierSessionReadDto>();
+                var cashierSessions = _cashierSessionsCache?
+                    .Where(x => x.CashierId == selectedCashier.Id)
+                    .OrderByDescending(x => x.OpenedAt)
+                    .ToList()
+                    ?? new List<CashierSessionReadDto>();
 
-                BindSessionItems(cashierSessions);
                 var selectedOption = SessionComboBox.SelectedItem as SessionOption;
                 var selectedSession = selectedOption?.IsAll == true
                     ? null
@@ -280,7 +304,9 @@ namespace RaccoonWarehouse.POS
                         dateFrom: from,
                         dateTo: to,
                         paymentType: null,
-                        type: null))
+                        type: null,
+                        cashierSessionId: selectedSession?.Id,
+                        includeChecks: false))
                     .Where(v => v.CreatedDate >= from && v.CreatedDate <= to)
                     .Where(v => MatchesCashierScope(v.CashierSessionId, v.CasherId, selectedCashier.Id, sessionIds, isSpecificSession))
                     .OrderBy(v => v.CreatedDate)
@@ -296,7 +322,9 @@ namespace RaccoonWarehouse.POS
                     dateTo: to,
                     isSal: null,
                     isPOS: null,
-                    status: null);
+                    status: null,
+                    loadDetails: false,
+                    cashierSessionId: selectedSession?.Id);
 
                 var sessionInvoices = invoiceResult.Success && invoiceResult.Data != null
                     ? invoiceResult.Data
@@ -344,11 +372,6 @@ namespace RaccoonWarehouse.POS
                     .ToList();
                 ApplyInvoiceSearch();
 
-                if (selectedSession != null)
-                {
-                    SessionsGrid.SelectedItem = cashierSessions.FirstOrDefault(x => x.Id == selectedSession.Id);
-                }
-
                 if (_vm.TotalDocuments == 0)
                 {
                     MessageBox.Show(
@@ -364,6 +387,7 @@ namespace RaccoonWarehouse.POS
             }
             finally
             {
+                _loadingService.Hide();
                 _isLoading = false;
             }
         }
@@ -383,38 +407,6 @@ namespace RaccoonWarehouse.POS
             return rowSessionId.HasValue
                 ? sessionIds.Contains(rowSessionId.Value)
                 : rowCashierId == cashierId;
-        }
-
-        private void BindSessionItems(List<CashierSessionReadDto> sessions)
-        {
-            _vm.Sessions.Clear();
-            foreach (var session in sessions)
-                _vm.Sessions.Add(session);
-        }
-
-        private async void SessionsGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
-        {
-            if (_isInitializing || _isLoading || !IsLoaded)
-                return;
-
-            if (SessionsGrid.SelectedItem is not CashierSessionReadDto session)
-                return;
-
-            _selectedSessionIdOverride = session.Id;
-            _isInitializing = true;
-            try
-            {
-                if (SessionComboBox.ItemsSource is IEnumerable<SessionOption> options)
-                {
-                    SessionComboBox.SelectedItem = options.FirstOrDefault(x => x.SessionId == session.Id) ?? options.FirstOrDefault(x => x.IsAll);
-                }
-            }
-            finally
-            {
-                _isInitializing = false;
-            }
-
-            await LoadReportAsync();
         }
 
         private static SessionTransactionRowDto BuildInvoiceRow(InvoiceReadDto invoice, string cashierName)
