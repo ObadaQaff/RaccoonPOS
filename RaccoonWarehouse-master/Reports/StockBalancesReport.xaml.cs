@@ -79,7 +79,7 @@ namespace RaccoonWarehouse.Reports
 
             StockBalancesGrid.ItemsSource = rows;
             VarianceCountTextBlock.Text = rows.Count(x => x.VarianceQuantity != 0).ToString();
-            DisplayedQuantityTotalTextBlock.Text = rows.Sum(x => x.CurrentQuantity).ToString("N5");
+            DisplayedQuantityTotalTextBlock.Text = rows.Sum(x => x.CurrentQuantity).ToString("N2");
         }
 
         private void Filter_Changed(object sender, RoutedEventArgs e)
@@ -140,7 +140,7 @@ namespace RaccoonWarehouse.Reports
                 }
 
                 sheet.Range(4, 1, rowNumber - 1, headers.Length).CreateTable();
-                sheet.Range(5, 5, rowNumber - 1, 7).Style.NumberFormat.Format = "#,##0.00000";
+                sheet.Range(5, 5, rowNumber - 1, 7).Style.NumberFormat.Format = "#,##0.00";
                 sheet.Columns(1, headers.Length).AdjustToContents();
                 sheet.SheetView.FreezeRows(4);
                 workbook.SaveAs(dialog.FileName);

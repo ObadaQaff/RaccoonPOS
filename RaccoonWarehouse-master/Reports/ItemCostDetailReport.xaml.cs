@@ -41,7 +41,7 @@ namespace RaccoonWarehouse.Reports
         {
             ItemCostDetailGrid.ItemsSource = rows;
             TotalItemsText.Text = rows.Count.ToString();
-            TotalValueText.Text = rows.Sum(x => x.Total).ToString("0.00000");
+            TotalValueText.Text = rows.Sum(x => x.Total).ToString("N2");
         }
 
         private void ItemCostDetailGrid_MouseDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
@@ -116,7 +116,7 @@ namespace RaccoonWarehouse.Reports
                 }
 
                 sheet.Range(5, 1, rowNumber - 1, headers.Length).CreateTable();
-                sheet.Range(6, 4, rowNumber - 1, 6).Style.NumberFormat.Format = "#,##0.00000";
+                sheet.Range(6, 4, rowNumber - 1, 6).Style.NumberFormat.Format = "#,##0.00";
                 sheet.Columns(1, headers.Length).AdjustToContents();
                 sheet.SheetView.FreezeRows(5);
                 workbook.SaveAs(dialog.FileName);

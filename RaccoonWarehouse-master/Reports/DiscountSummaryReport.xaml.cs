@@ -49,7 +49,7 @@ namespace RaccoonWarehouse.Reports
         {
             DiscountSummaryGrid.ItemsSource = rows;
             TotalLinesText.Text = rows.Count.ToString();
-            TotalDiscountText.Text = rows.Sum(x => x.TotalDiscount).ToString("0.00000");
+            TotalDiscountText.Text = rows.Sum(x => x.TotalDiscount).ToString("N2");
         }
 
         private void BackBtn_Click(object sender, RoutedEventArgs e)

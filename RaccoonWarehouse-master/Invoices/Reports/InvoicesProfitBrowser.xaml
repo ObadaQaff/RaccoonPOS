@@ -199,13 +199,13 @@
                             <DataGridTextColumn Header="الزبون / المورد" Binding="{Binding PartyName}" Width="220"/>
                             <DataGridTextColumn Header="المندوب" Binding="{Binding DelegateName}" Width="140"/>
 
-                            <DataGridTextColumn Header="SubTotal" Binding="{Binding SubTotal, StringFormat={}{0:0.000}}" Width="100"/>
-                            <DataGridTextColumn Header="Tax" Binding="{Binding TotalTax, StringFormat={}{0:0.000}}" Width="90"/>
-                            <DataGridTextColumn Header="Discount" Binding="{Binding Discount, StringFormat={}{0:0.000}}" Width="105"/>
-                            <DataGridTextColumn Header="COGS" Binding="{Binding TotalCOGS, StringFormat={}{0:0.000}}" Width="100"/>
+                            <DataGridTextColumn Header="SubTotal" Binding="{Binding SubTotal, StringFormat={}{0:0.00}}" Width="100"/>
+                            <DataGridTextColumn Header="Tax" Binding="{Binding TotalTax, StringFormat={}{0:0.00}}" Width="90"/>
+                            <DataGridTextColumn Header="Discount" Binding="{Binding Discount, StringFormat={}{0:0.00}}" Width="105"/>
+                            <DataGridTextColumn Header="COGS" Binding="{Binding TotalCOGS, StringFormat={}{0:0.00}}" Width="100"/>
 
-                            <DataGridTextColumn Header="Total" Binding="{Binding TotalAmount, StringFormat={}{0:0.000}}" Width="105"/>
-                            <DataGridTextColumn Header="Profit" Binding="{Binding NetProfit, StringFormat={}{0:0.000}}" Width="105"/>
+                            <DataGridTextColumn Header="Total" Binding="{Binding TotalAmount, StringFormat={}{0:0.00}}" Width="105"/>
+                            <DataGridTextColumn Header="Profit" Binding="{Binding NetProfit, StringFormat={}{0:0.00}}" Width="105"/>
 
                             <DataGridTextColumn Header="نوع" Binding="{Binding InvoiceType}" Width="105"/>
                             <DataGridTextColumn Header="دفع" Binding="{Binding PaymentMethod}" Width="105"/>
@@ -286,18 +286,18 @@
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="الصنف" Binding="{Binding ProductName}" ElementStyle="{StaticResource ProductValueTextStyle}" Width="220"/>
                             <DataGridTextColumn Header="الوحدة" Binding="{Binding UnitName}" Width="120"/>
-                            <DataGridTextColumn Header="الكمية" Binding="{Binding Quantity}" Width="90"/>
+                            <DataGridTextColumn Header="الكمية" Binding="{Binding Quantity, StringFormat={}{0:0.00}}" Width="90"/>
 
-                            <DataGridTextColumn Header="سعر البيع" Binding="{Binding UnitPrice}" Width="110"/>
-                            <DataGridTextColumn Header="SubTotal" Binding="{Binding LineSubTotal}" Width="120"/>
+                            <DataGridTextColumn Header="سعر البيع" Binding="{Binding UnitPrice, StringFormat={}{0:0.00}}" Width="110"/>
+                            <DataGridTextColumn Header="SubTotal" Binding="{Binding LineSubTotal, StringFormat={}{0:0.00}}" Width="120"/>
 
-                            <DataGridTextColumn Header="ضريبة" Binding="{Binding TaxAmount}" Width="100"/>
+                            <DataGridTextColumn Header="ضريبة" Binding="{Binding TaxAmount, StringFormat={}{0:0.00}}" Width="100"/>
 
-                            <DataGridTextColumn Header="تكلفة/وحدة" Binding="{Binding UnitCost}" Width="120"/>
-                            <DataGridTextColumn Header="COGS" Binding="{Binding CostTotal}" Width="120"/>
+                            <DataGridTextColumn Header="تكلفة/وحدة" Binding="{Binding UnitCost, StringFormat={}{0:0.00}}" Width="120"/>
+                            <DataGridTextColumn Header="COGS" Binding="{Binding CostTotal, StringFormat={}{0:0.00}}" Width="120"/>
 
-                            <DataGridTextColumn Header="ربح قبل الضريبة" Binding="{Binding ProfitBeforeTax}" Width="140"/>
-                            <DataGridTextColumn Header="ربح بعد الضريبة" Binding="{Binding Profit}" Width="140"/>
+                            <DataGridTextColumn Header="ربح قبل الضريبة" Binding="{Binding ProfitBeforeTax, StringFormat={}{0:0.00}}" Width="140"/>
+                            <DataGridTextColumn Header="ربح بعد الضريبة" Binding="{Binding Profit, StringFormat={}{0:0.00}}" Width="140"/>
                         </DataGrid.Columns>
                     </DataGrid>
                 </Border>

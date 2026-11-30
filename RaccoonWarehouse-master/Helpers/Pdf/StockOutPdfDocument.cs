@@ -70,7 +70,7 @@ namespace RaccoonWarehouse.Helpers.pdf
                         {
                             table.Cell().Element(CellStyle).Text(item.Product?.Name ?? "");
                             table.Cell().Element(CellStyle).Text(item.ProductUnit?.Unit?.Name ?? "");
-                            table.Cell().Element(CellStyle).Text(item.Quantity.ToString("0.00000"));
+                            table.Cell().Element(CellStyle).Text(item.Quantity.ToString("0.00"));
                             table.Cell().Element(CellStyle).Text(item.ExpiryDate?.ToString("yyyy/MM/dd") ?? "");
                         }
                     });

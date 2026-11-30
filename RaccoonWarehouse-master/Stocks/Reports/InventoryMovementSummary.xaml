@@ -280,11 +280,11 @@
                         <DataGridTextColumn Header="الصنف" Binding="{Binding ProductName}" ElementStyle="{StaticResource ProductValueTextStyle}" Width="260"/>
                         <DataGridTextColumn Header="المورد / المستودع - Supplier / Warehouse" Binding="{Binding SupplierName}" Width="220"/>
                         <DataGridTextColumn Header="الوحدة" Binding="{Binding UnitName}" Width="140"/>
-                        <DataGridTextColumn Header="داخل" Binding="{Binding InQty}" Width="120"/>
-                        <DataGridTextColumn Header="خارج" Binding="{Binding OutQty}" Width="120"/>
-                        <DataGridTextColumn Header="صافي" Binding="{Binding NetQty}" Width="120"/>
-                        <DataGridTextColumn Header="الكمية الحالية / Current quantity" Binding="{Binding CurrentQuantity, StringFormat={}{0:0.000}}" Width="190"/>
-                        <DataGridTextColumn Header="الحد الأدنى" Binding="{Binding MinimumQuantity}" Width="140"/>
+                        <DataGridTextColumn Header="داخل" Binding="{Binding InQty, StringFormat={}{0:0.00}}" Width="120"/>
+                        <DataGridTextColumn Header="خارج" Binding="{Binding OutQty, StringFormat={}{0:0.00}}" Width="120"/>
+                        <DataGridTextColumn Header="صافي" Binding="{Binding NetQty, StringFormat={}{0:0.00}}" Width="120"/>
+                        <DataGridTextColumn Header="الكمية الحالية / Current quantity" Binding="{Binding CurrentQuantity, StringFormat={}{0:0.00}}" Width="190"/>
+                        <DataGridTextColumn Header="الحد الأدنى" Binding="{Binding MinimumQuantity, StringFormat={}{0:0.00}}" Width="140"/>
                         <DataGridTextColumn Header="الحالة" Binding="{Binding StatusText}" Width="160"/>
                     </DataGrid.Columns>
                 </DataGrid>

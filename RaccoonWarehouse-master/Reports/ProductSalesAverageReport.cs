@@ -156,9 +156,9 @@ public sealed class ProductSalesAverageReport : Window
         AddBarcodeColumn();
         AddColumn("اسم الصنف", nameof(ProductSalesAverageRowDto.ProductName));
         AddColumn("الوحدة", nameof(ProductSalesAverageRowDto.UnitName));
-        AddColumn("إجمالي الكمية المباعة", nameof(ProductSalesAverageRowDto.TotalSoldQuantity), "N3");
-        AddColumn("متوسط الكمية الشهري", nameof(ProductSalesAverageRowDto.AverageMonthlyQuantity), "N3");
-        AddColumn("قيمة المبيعات", nameof(ProductSalesAverageRowDto.TotalSalesAmount), "N3");
+        AddColumn("إجمالي الكمية المباعة", nameof(ProductSalesAverageRowDto.TotalSoldQuantity), "N2");
+        AddColumn("متوسط الكمية الشهري", nameof(ProductSalesAverageRowDto.AverageMonthlyQuantity), "N2");
+        AddColumn("قيمة المبيعات", nameof(ProductSalesAverageRowDto.TotalSalesAmount), "N2");
         AddColumn("آخر بيع", nameof(ProductSalesAverageRowDto.LastSaleDate), "yyyy-MM-dd");
         _generate.Click += async (_, _) => await LoadAsync();
         _export.Click += (_, _) => Export();
@@ -666,7 +666,7 @@ public sealed class ProductSalesAverageReport : Window
                 row++;
             }
             sheet.Range(9, 1, row - 1, 7).CreateTable();
-            sheet.Range(10, 4, row - 1, 6).Style.NumberFormat.Format = "#,##0.000";
+            sheet.Range(10, 4, row - 1, 6).Style.NumberFormat.Format = "#,##0.00";
             sheet.Range(10, 7, row - 1, 7).Style.DateFormat.Format = "yyyy-mm-dd";
             sheet.Columns(1, 7).AdjustToContents(9, row - 1);
             sheet.SheetView.FreezeRows(9);

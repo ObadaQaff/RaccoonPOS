@@ -98,9 +98,9 @@ namespace RaccoonWarehouse.Reports
 
                 CreditSalesReportGrid.ItemsSource = rows;
                 TotalInvoicesText.Text = rows.Count.ToString();
-                TotalDueText.Text = rows.Sum(x => x.InvoiceTotal).ToString("0.00000");
-                TotalPaidText.Text = rows.Sum(x => x.AmountPaid).ToString("0.00000");
-                TotalRemainingText.Text = rows.Sum(x => x.RemainingAmount).ToString("0.00000");
+                TotalDueText.Text = rows.Sum(x => x.InvoiceTotal).ToString("N2");
+                TotalPaidText.Text = rows.Sum(x => x.AmountPaid).ToString("N2");
+                TotalRemainingText.Text = rows.Sum(x => x.RemainingAmount).ToString("N2");
             }
             catch (Exception ex)
             {

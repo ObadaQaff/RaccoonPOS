@@ -233,10 +233,10 @@
                         <DataGridTextColumn Header="اسم الصنف" Binding="{Binding ProductName}" ElementStyle="{StaticResource ProductValueTextStyle}" Width="300"/>
                         <DataGridTextColumn Header="المورد / Supplier" Binding="{Binding SupplierName}" Width="220"/>
                         <DataGridTextColumn Header="الوحدة" Binding="{Binding UnitName}" Width="130"/>
-                        <DataGridTextColumn Header="الكمية الحالية" Binding="{Binding CurrentQuantity}" Width="150"/>
+                        <DataGridTextColumn Header="الكمية الحالية" Binding="{Binding CurrentQuantity, StringFormat={}{0:0.00}}" Width="150"/>
                         <DataGridTextColumn Header="أقرب انتهاء" Binding="{Binding NearestExpiryDate, StringFormat=yyyy-MM-dd, TargetNullValue=-}" Width="160"/>
-                        <DataGridTextColumn Header="الحد الأدنى" Binding="{Binding MinimumQuantity}" Width="150"/>
-                        <DataGridTextColumn Header="النقص" Binding="{Binding Shortage}" Width="130"/>
+                        <DataGridTextColumn Header="الحد الأدنى" Binding="{Binding MinimumQuantity, StringFormat={}{0:0.00}}" Width="150"/>
+                        <DataGridTextColumn Header="النقص" Binding="{Binding Shortage, StringFormat={}{0:0.00}}" Width="130"/>
                     </DataGrid.Columns>
                 </DataGrid>
             </Border>

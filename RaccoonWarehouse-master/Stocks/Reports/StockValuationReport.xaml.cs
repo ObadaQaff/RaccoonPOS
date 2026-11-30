@@ -50,7 +50,7 @@ namespace RaccoonWarehouse.Stocks.Reports
                 var supplierId = SupplierComboBox.SelectedValue is int selectedSupplierId && selectedSupplierId > 0 ? selectedSupplierId : (int?)null;
                 var rows = await _stockReportService.GetStockValuationAsync(supplierId);
                 ValuationGrid.ItemsSource = rows;
-                TotalValueTextBlock.Text = rows.Sum(x => x.TotalValue).ToString("N3");
+                TotalValueTextBlock.Text = rows.Sum(x => x.TotalValue).ToString("N2");
             }
             catch (Exception ex)
             {

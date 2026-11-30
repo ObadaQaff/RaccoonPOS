@@ -162,7 +162,7 @@ namespace RaccoonWarehouse.Accounting
                 var totalOutstanding = result.Data.TotalOutstanding;
                 var outstandingCount = result.Data.OutstandingCount;
                 ReportGrid.ItemsSource = rows;
-                TotalOutstandingText.Text = totalOutstanding.ToString("N5");
+                TotalOutstandingText.Text = totalOutstanding.ToString("N2");
                 CountText.Text = string.Format(UiText.T("عدد الحسابات المستحقة: {0}", "Outstanding accounts: {0}"), outstandingCount);
                 ReportGrid.UpdateLayout();
                 await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Render);
@@ -291,7 +291,7 @@ namespace RaccoonWarehouse.Accounting
                 header.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
                 header.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
                 var numericStart = _combinedMode ? 4 : 3;
-                worksheet.Columns(numericStart, numericStart + 2).Style.NumberFormat.Format = "#,##0.00000";
+                worksheet.Columns(numericStart, numericStart + 2).Style.NumberFormat.Format = "#,##0.00";
                 worksheet.Column(_combinedMode ? 7 : 6).Style.DateFormat.Format = "yyyy-mm-dd";
                 worksheet.Range(headerRow, 1, headerRow + rows.Count, headers.Length).SetAutoFilter();
                 worksheet.Columns().AdjustToContents();

@@ -580,15 +580,15 @@ namespace RaccoonWarehouse.Stocks.Reports
 
             public override List<List<string>> TableRows => _rows.Select(row => new List<string>
             {
-                row.CurrentQuantity.ToString("N5"),
+                row.CurrentQuantity.ToString("N2"),
                 row.ITEMCODE ?? "-",
                 row.ProductName ?? "-",
                 row.SupplierName ?? "-",
                 row.UnitName ?? "-",
-                row.InQty.ToString("N5"),
-                row.OutQty.ToString("N5"),
-                row.NetQty.ToString("N5"),
-                row.MinimumQuantity.ToString("N5"),
+                row.InQty.ToString("N2"),
+                row.OutQty.ToString("N2"),
+                row.NetQty.ToString("N2"),
+                row.MinimumQuantity.ToString("N2"),
                 row.StatusText ?? "-"
             }).ToList();
         }

@@ -180,9 +180,9 @@ public partial class LowStockReport : Window
                 number++;
             }
             sheet.Range(7, 1, number - 1, 8).CreateTable();
-            sheet.Range(8, 5, number - 1, 5).Style.NumberFormat.Format = "#,##0.000";
+            sheet.Range(8, 5, number - 1, 5).Style.NumberFormat.Format = "#,##0.00";
             sheet.Range(8, 6, number - 1, 6).Style.DateFormat.Format = "yyyy-mm-dd";
-            sheet.Range(8, 7, number - 1, 8).Style.NumberFormat.Format = "#,##0.000";
+            sheet.Range(8, 7, number - 1, 8).Style.NumberFormat.Format = "#,##0.00";
             sheet.Columns(1, 8).AdjustToContents(7, number - 1);
             foreach (var column in sheet.Columns(1, 8)) column.Width = Math.Min(60, Math.Max(15, column.Width));
             sheet.SheetView.FreezeRows(7);

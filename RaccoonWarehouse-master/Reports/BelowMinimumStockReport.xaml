@@ -116,8 +116,8 @@
                         <DataGridTextColumn Header="رقم الصنف" Binding="{Binding ItemID}" Width="*"/>
                         <DataGridTextColumn Header="اسم الصنف" Binding="{Binding ItemName}" Width="*"/>
                         <DataGridTextColumn Header="الباركود" Binding="{Binding Barcode}" Width="*"/>
-                        <DataGridTextColumn Header="الكمية الحالية" Binding="{Binding CurrentQuantity}" Width="*"/>
-                        <DataGridTextColumn Header="الحد الأدنى" Binding="{Binding MinimumQuantity}" Width="*"/>
+                        <DataGridTextColumn Header="الكمية الحالية" Binding="{Binding CurrentQuantity, StringFormat={}{0:0.00}}" Width="*"/>
+                        <DataGridTextColumn Header="الحد الأدنى" Binding="{Binding MinimumQuantity, StringFormat={}{0:0.00}}" Width="*"/>
                     </DataGrid.Columns>
                 </DataGrid>
 

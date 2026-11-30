@@ -65,14 +65,14 @@ namespace RaccoonWarehouse.FinancialTransactions.Reports
                 var rows = (result.Data.rows ?? new List<SalesReportRowDto>()).Select(x => new InvoicePaymentMethodRow(x)).ToList();
                 _currentRows = rows;
                 InvoicePaymentsGrid.ItemsSource = rows;
-                CountText.Text = rows.Count.ToString(); TotalText.Text = rows.Sum(x => x.InvoiceTotal).ToString("0.00000");
-                CashTotalText.Text = rows.Sum(x => x.CashAmount).ToString("0.00000");
-                VisaTotalText.Text = rows.Sum(x => x.VisaAmount).ToString("0.00000");
-                MasterTotalText.Text = rows.Sum(x => x.MasterAmount).ToString("0.00000");
-                DebitTotalText.Text = rows.Sum(x => x.DebitAmount).ToString("0.00000");
-                CheckTotalText.Text = rows.Sum(x => x.CheckAmount).ToString("0.00000");
-                MobileTotalText.Text = rows.Sum(x => x.MobileAmount).ToString("0.00000");
-                CreditTotalText.Text = rows.Sum(x => x.CreditAmount).ToString("0.00000");
+                CountText.Text = rows.Count.ToString(); TotalText.Text = rows.Sum(x => x.InvoiceTotal).ToString("N2");
+                CashTotalText.Text = rows.Sum(x => x.CashAmount).ToString("N2");
+                VisaTotalText.Text = rows.Sum(x => x.VisaAmount).ToString("N2");
+                MasterTotalText.Text = rows.Sum(x => x.MasterAmount).ToString("N2");
+                DebitTotalText.Text = rows.Sum(x => x.DebitAmount).ToString("N2");
+                CheckTotalText.Text = rows.Sum(x => x.CheckAmount).ToString("N2");
+                MobileTotalText.Text = rows.Sum(x => x.MobileAmount).ToString("N2");
+                CreditTotalText.Text = rows.Sum(x => x.CreditAmount).ToString("N2");
             }
             catch (Exception ex) { MessageBox.Show($"{UiText.T("خطأ", "Error")}: {ex.Message}", UiText.T("خطأ", "Error")); }
             finally { _loadingService.Hide(); }

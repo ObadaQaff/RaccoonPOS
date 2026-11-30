@@ -249,12 +249,12 @@ namespace RaccoonWarehouse.Invoices.Reports
                 var metrics = CalculateInvoiceMetrics(fullInvoice);
                 var lines = fullInvoice.InvoiceLines?.ToList() ?? new List<InvoiceLineReadDto>();
 
-                SelSubTotalText.Text = metrics.SubTotal.ToString("0.000");
-                SelTaxText.Text = metrics.TotalTax.ToString("0.000");
-                SelDiscountText.Text = metrics.Discount.ToString("0.000");
-                SelCogsText.Text = metrics.TotalCOGS.ToString("0.000");
-                SelGrossProfitText.Text = metrics.Profit.ToString("0.000");
-                SelNetProfitText.Text = metrics.Profit.ToString("0.000");
+                SelSubTotalText.Text = metrics.SubTotal.ToString("N2");
+                SelTaxText.Text = metrics.TotalTax.ToString("N2");
+                SelDiscountText.Text = metrics.Discount.ToString("N2");
+                SelCogsText.Text = metrics.TotalCOGS.ToString("N2");
+                SelGrossProfitText.Text = metrics.Profit.ToString("N2");
+                SelNetProfitText.Text = metrics.Profit.ToString("N2");
 
                 foreach (var line in lines)
                 {

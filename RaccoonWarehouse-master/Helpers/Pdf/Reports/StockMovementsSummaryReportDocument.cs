@@ -27,7 +27,7 @@ namespace RaccoonWarehouse.Helpers.Pdf.Reports
                 { "من تاريخ", _from?.ToString("yyyy/MM/dd") ?? "-" },
                 { "إلى تاريخ", _to?.ToString("yyyy/MM/dd") ?? "-" },
                 { "عدد الحركات", _rows.Count.ToString() },
-                { "إجمالي الكمية", _rows.Sum(x => x.Quantity).ToString("N5") }
+                { "إجمالي الكمية", _rows.Sum(x => x.Quantity).ToString("N2") }
             };
 
         public override List<string> TableHeaders =>
@@ -46,13 +46,13 @@ namespace RaccoonWarehouse.Helpers.Pdf.Reports
         public override List<List<string>> TableRows =>
             _rows.Select(x => new List<string>
             {
-                x.CurrentQuantity.ToString("N5"),
+                x.CurrentQuantity.ToString("N2"),
                 x.Date.ToString("yyyy/MM/dd HH:mm"),
                 x.DocumentNumber ?? "-",
                 x.DocumentType ?? "-",
                 x.ProductName ?? "-",
                 x.UnitName ?? "-",
-                x.Quantity.ToString("N5"),
+                x.Quantity.ToString("N2"),
                 x.CreatedBy ?? "-"
             }).ToList();
     }

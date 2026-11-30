@@ -39,7 +39,7 @@ namespace RaccoonWarehouse.Stocks.Reports
             var supplier = SupplierComboBox.SelectedItem is RaccoonWarehouse.Domain.Users.DTOs.UserReadDto selectedSupplier && selectedSupplier.Id > 0
                 ? selectedSupplier.Id
                 : SupplierComboBox.SelectedValue is int id && id > 0 ? id : (int?)null;
-            var rows = await _reports.GetExpiringStockAsync(days, supplier); ResultsGrid.ItemsSource = rows; TotalCostText.Text = rows.Sum(x => x.TotalCost).ToString("N3");
+            var rows = await _reports.GetExpiringStockAsync(days, supplier); ResultsGrid.ItemsSource = rows; TotalCostText.Text = rows.Sum(x => x.TotalCost).ToString("N2");
         }
         private async void SupplierComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
@@ -134,7 +134,7 @@ namespace RaccoonWarehouse.Stocks.Reports
 
                 var lastRow = rowNumber - 1;
                 sheet.Range(6, 1, lastRow, headers.Length).CreateTable();
-                sheet.Range(7, 5, lastRow, 7).Style.NumberFormat.Format = "#,##0.000";
+                sheet.Range(7, 5, lastRow, 7).Style.NumberFormat.Format = "#,##0.00";
                 sheet.Range(7, 8, lastRow, 8).Style.DateFormat.Format = "yyyy-mm-dd";
                 sheet.Columns(1, headers.Length).AdjustToContents(6, lastRow);
                 foreach (var column in sheet.Columns(1, headers.Length))

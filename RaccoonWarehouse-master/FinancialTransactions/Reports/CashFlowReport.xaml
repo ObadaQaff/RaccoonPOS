@@ -233,9 +233,9 @@
                         <DataGridTextColumn Header="الاتجاه" Binding="{Binding Direction}" Width="110"/>
                         <DataGridTextColumn Header="طريقة الدفع" Binding="{Binding Method}" Width="140"/>
 
-                        <DataGridTextColumn Header="داخل" Binding="{Binding AmountIn}" Width="120"/>
-                        <DataGridTextColumn Header="خارج" Binding="{Binding AmountOut}" Width="120"/>
-                        <DataGridTextColumn Header="صافي" Binding="{Binding Net}" Width="120"/>
+                        <DataGridTextColumn Header="داخل" Binding="{Binding AmountIn, StringFormat={}{0:0.00}}" Width="120"/>
+                        <DataGridTextColumn Header="خارج" Binding="{Binding AmountOut, StringFormat={}{0:0.00}}" Width="120"/>
+                        <DataGridTextColumn Header="صافي" Binding="{Binding Net, StringFormat={}{0:0.00}}" Width="120"/>
 
                         <DataGridTextColumn Header="المصدر" Binding="{Binding SourceType}" Width="180"/>
                         <DataGridTextColumn Header="رقم السند" Binding="{Binding DocumentNumber}" Width="140"/>

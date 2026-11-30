@@ -105,7 +105,7 @@
                         <TextBlock Text="الأصناف غير المتوازنة" Foreground="#CFE3F3" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center"/>
                         <TextBlock x:Name="VarianceCountTextBlock" Text="0" Foreground="White" FontSize="24" FontWeight="Bold" HorizontalAlignment="Center"/>
                         <TextBlock Text="إجمالي الكميات المعروضة" Foreground="#CFE3F3" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,10,0,0"/>
-                        <TextBlock x:Name="DisplayedQuantityTotalTextBlock" Text="0.00000" Foreground="White" FontSize="22" FontWeight="Bold" HorizontalAlignment="Center"/>
+                        <TextBlock x:Name="DisplayedQuantityTotalTextBlock" Text="0.00" Foreground="White" FontSize="22" FontWeight="Bold" HorizontalAlignment="Center"/>
                     </StackPanel>
                 </Border>
 
@@ -176,9 +176,9 @@
                         <DataGridTextColumn Header="كود الصنف" Binding="{Binding ITEMCODE}" ElementStyle="{StaticResource ProductValueTextStyle}" Width="140"/>
                         <DataGridTextColumn Header="اسم الصنف" Binding="{Binding ProductName}" ElementStyle="{StaticResource ProductValueTextStyle}" Width="280"/>
                         <DataGridTextColumn Header="الوحدة" Binding="{Binding UnitName}" Width="140"/>
-                        <DataGridTextColumn Header="الرصيد الحالي" Binding="{Binding CurrentQuantity}" Width="140"/>
-                        <DataGridTextColumn Header="الحد الأدنى" Binding="{Binding MinimumQuantity}" Width="140"/>
-                        <DataGridTextColumn Header="الفرق" Binding="{Binding VarianceQuantity}" Width="120"/>
+                        <DataGridTextColumn Header="الرصيد الحالي" Binding="{Binding CurrentQuantity, StringFormat={}{0:0.00}}" Width="140"/>
+                        <DataGridTextColumn Header="الحد الأدنى" Binding="{Binding MinimumQuantity, StringFormat={}{0:0.00}}" Width="140"/>
+                        <DataGridTextColumn Header="الفرق" Binding="{Binding VarianceQuantity, StringFormat={}{0:0.00}}" Width="120"/>
                         <DataGridTextColumn Header="الحالة" Binding="{Binding StatusText}" Width="140"/>
                     </DataGrid.Columns>
                 </DataGrid>

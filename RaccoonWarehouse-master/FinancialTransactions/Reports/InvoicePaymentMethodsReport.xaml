@@ -33,7 +33,7 @@
                 <StackPanel Grid.Column="1" Margin="6,0"><TextBlock x:Name="ToLabel" Text="To date" FontWeight="SemiBold"/><DatePicker x:Name="ToDatePicker" Height="36"/></StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Bottom" Margin="12,0">
                     <TextBlock x:Name="CountLabel" Text="Invoices:" VerticalAlignment="Center" Foreground="#667"/><TextBlock x:Name="CountText" Text="0" VerticalAlignment="Center" FontWeight="Bold" Margin="6,0,18,0"/>
-                    <TextBlock x:Name="TotalLabel" Text="Total:" VerticalAlignment="Center" Foreground="#667"/><TextBlock x:Name="TotalText" Text="0.00000" VerticalAlignment="Center" FontWeight="Bold" Margin="6,0"/>
+                    <TextBlock x:Name="TotalLabel" Text="Total:" VerticalAlignment="Center" Foreground="#667"/><TextBlock x:Name="TotalText" Text="0.00" VerticalAlignment="Center" FontWeight="Bold" Margin="6,0"/>
                 </StackPanel>
                 <Button Grid.Column="3" x:Name="GenerateButton" Content="Show report" Style="{StaticResource PrimaryButtonStyle}" Click="GenerateButton_Click" Margin="6,0"/>
                 <StackPanel Grid.Column="4" Orientation="Horizontal">
@@ -46,13 +46,13 @@
             <StackPanel>
                 <TextBlock x:Name="PaymentTotalsLabel" Text="Payment method totals" FontWeight="Bold" Margin="4,0,0,8"/>
                 <UniformGrid Columns="7">
-                    <StackPanel><TextBlock x:Name="CashTotalLabel" Text="Cash" HorizontalAlignment="Center"/><TextBlock x:Name="CashTotalText" Text="0.00000" HorizontalAlignment="Center" FontWeight="Bold"/></StackPanel>
-                    <StackPanel><TextBlock x:Name="VisaTotalLabel" Text="Visa" HorizontalAlignment="Center"/><TextBlock x:Name="VisaTotalText" Text="0.00000" HorizontalAlignment="Center" FontWeight="Bold"/></StackPanel>
-                    <StackPanel><TextBlock x:Name="MasterTotalLabel" Text="Master" HorizontalAlignment="Center"/><TextBlock x:Name="MasterTotalText" Text="0.00000" HorizontalAlignment="Center" FontWeight="Bold"/></StackPanel>
-                    <StackPanel><TextBlock x:Name="DebitTotalLabel" Text="Debit" HorizontalAlignment="Center"/><TextBlock x:Name="DebitTotalText" Text="0.00000" HorizontalAlignment="Center" FontWeight="Bold"/></StackPanel>
-                    <StackPanel><TextBlock x:Name="CheckTotalLabel" Text="Check" HorizontalAlignment="Center"/><TextBlock x:Name="CheckTotalText" Text="0.00000" HorizontalAlignment="Center" FontWeight="Bold"/></StackPanel>
-                    <StackPanel><TextBlock x:Name="MobileTotalLabel" Text="Mobile" HorizontalAlignment="Center"/><TextBlock x:Name="MobileTotalText" Text="0.00000" HorizontalAlignment="Center" FontWeight="Bold"/></StackPanel>
-                    <StackPanel><TextBlock x:Name="CreditTotalLabel" Text="Credit" HorizontalAlignment="Center"/><TextBlock x:Name="CreditTotalText" Text="0.00000" HorizontalAlignment="Center" FontWeight="Bold"/></StackPanel>
+                    <StackPanel><TextBlock x:Name="CashTotalLabel" Text="Cash" HorizontalAlignment="Center"/><TextBlock x:Name="CashTotalText" Text="0.00" HorizontalAlignment="Center" FontWeight="Bold"/></StackPanel>
+                    <StackPanel><TextBlock x:Name="VisaTotalLabel" Text="Visa" HorizontalAlignment="Center"/><TextBlock x:Name="VisaTotalText" Text="0.00" HorizontalAlignment="Center" FontWeight="Bold"/></StackPanel>
+                    <StackPanel><TextBlock x:Name="MasterTotalLabel" Text="Master" HorizontalAlignment="Center"/><TextBlock x:Name="MasterTotalText" Text="0.00" HorizontalAlignment="Center" FontWeight="Bold"/></StackPanel>
+                    <StackPanel><TextBlock x:Name="DebitTotalLabel" Text="Debit" HorizontalAlignment="Center"/><TextBlock x:Name="DebitTotalText" Text="0.00" HorizontalAlignment="Center" FontWeight="Bold"/></StackPanel>
+                    <StackPanel><TextBlock x:Name="CheckTotalLabel" Text="Check" HorizontalAlignment="Center"/><TextBlock x:Name="CheckTotalText" Text="0.00" HorizontalAlignment="Center" FontWeight="Bold"/></StackPanel>
+                    <StackPanel><TextBlock x:Name="MobileTotalLabel" Text="Mobile" HorizontalAlignment="Center"/><TextBlock x:Name="MobileTotalText" Text="0.00" HorizontalAlignment="Center" FontWeight="Bold"/></StackPanel>
+                    <StackPanel><TextBlock x:Name="CreditTotalLabel" Text="Credit" HorizontalAlignment="Center"/><TextBlock x:Name="CreditTotalText" Text="0.00" HorizontalAlignment="Center" FontWeight="Bold"/></StackPanel>
                 </UniformGrid>
             </StackPanel>
         </Border>
@@ -63,14 +63,14 @@
                     <DataGridTextColumn x:Name="DateColumn" Header="Date" Binding="{Binding Date, StringFormat=yyyy-MM-dd}" Width="125"/>
                     <DataGridTextColumn x:Name="CustomerColumn" Header="Customer" Binding="{Binding CustomerName}" Width="190"/>
                     <DataGridTextColumn x:Name="CashierColumn" Header="Cashier" Binding="{Binding CashierName}" Width="150"/>
-                    <DataGridTextColumn x:Name="InvoiceTotalColumn" Header="Invoice total" Binding="{Binding InvoiceTotal, StringFormat=0.00000}" Width="135"/>
-                    <DataGridTextColumn x:Name="CashColumn" Header="Cash" Binding="{Binding CashAmount, StringFormat=0.00000}" Width="115"/>
-                    <DataGridTextColumn x:Name="VisaColumn" Header="Visa" Binding="{Binding VisaAmount, StringFormat=0.00000}" Width="115"/>
-                    <DataGridTextColumn x:Name="MasterColumn" Header="Master" Binding="{Binding MasterAmount, StringFormat=0.00000}" Width="115"/>
-                    <DataGridTextColumn x:Name="DebitColumn" Header="Debit" Binding="{Binding DebitAmount, StringFormat=0.00000}" Width="115"/>
-                    <DataGridTextColumn x:Name="CheckColumn" Header="Check" Binding="{Binding CheckAmount, StringFormat=0.00000}" Width="115"/>
-                    <DataGridTextColumn x:Name="MobileColumn" Header="Mobile" Binding="{Binding MobileAmount, StringFormat=0.00000}" Width="115"/>
-                    <DataGridTextColumn x:Name="CreditColumn" Header="Credit" Binding="{Binding CreditAmount, StringFormat=0.00000}" Width="115"/>
+                    <DataGridTextColumn x:Name="InvoiceTotalColumn" Header="Invoice total" Binding="{Binding InvoiceTotal, StringFormat=N2}" Width="135"/>
+                    <DataGridTextColumn x:Name="CashColumn" Header="Cash" Binding="{Binding CashAmount, StringFormat=N2}" Width="115"/>
+                    <DataGridTextColumn x:Name="VisaColumn" Header="Visa" Binding="{Binding VisaAmount, StringFormat=N2}" Width="115"/>
+                    <DataGridTextColumn x:Name="MasterColumn" Header="Master" Binding="{Binding MasterAmount, StringFormat=N2}" Width="115"/>
+                    <DataGridTextColumn x:Name="DebitColumn" Header="Debit" Binding="{Binding DebitAmount, StringFormat=N2}" Width="115"/>
+                    <DataGridTextColumn x:Name="CheckColumn" Header="Check" Binding="{Binding CheckAmount, StringFormat=N2}" Width="115"/>
+                    <DataGridTextColumn x:Name="MobileColumn" Header="Mobile" Binding="{Binding MobileAmount, StringFormat=N2}" Width="115"/>
+                    <DataGridTextColumn x:Name="CreditColumn" Header="Credit" Binding="{Binding CreditAmount, StringFormat=N2}" Width="115"/>
                 </DataGrid.Columns>
             </DataGrid>
         </Border>

@@ -391,24 +391,24 @@ namespace RaccoonWarehouse.Reports
                 var totalPurchaseDiscount = purchases.Sum(x => Math.Abs(x.Discount));
                 var netPurchaseAmount = totalPurchases - totalPurchaseReturns;
 
-                TotalSalesText.Text = totalPurchases.ToString("0.00000");
-                TotalReturnsText.Text = totalPurchaseReturns.ToString("0.00000");
-                TotalTaxText.Text = totalPurchaseTax.ToString("0.00000");
-                TotalDiscountText.Text = totalPurchaseDiscount.ToString("0.00000");
-                TotalDisplayedAmountText.Text = netPurchaseAmount.ToString("0.00000");
+                TotalSalesText.Text = totalPurchases.ToString("N2");
+                TotalReturnsText.Text = totalPurchaseReturns.ToString("N2");
+                TotalTaxText.Text = totalPurchaseTax.ToString("N2");
+                TotalDiscountText.Text = totalPurchaseDiscount.ToString("N2");
+                TotalDisplayedAmountText.Text = netPurchaseAmount.ToString("N2");
                 TotalCogsText.Text = "0";
                 GrossProfitText.Text = "0";
 
                 decimal PurchasePaymentTotal(PaymentType paymentType) => data
                     .Sum(x => x.PaymentAmounts.TryGetValue(paymentType, out var amount) ? Math.Abs(amount) : 0m);
 
-                CashTotalText.Text = PurchasePaymentTotal(PaymentType.Cash).ToString("0.00000");
-                VisaTotalText.Text = PurchasePaymentTotal(PaymentType.Visa).ToString("0.00000");
-                MasterTotalText.Text = PurchasePaymentTotal(PaymentType.Master).ToString("0.00000");
-                DebitTotalText.Text = PurchasePaymentTotal(PaymentType.Debit).ToString("0.00000");
-                CheckTotalText.Text = PurchasePaymentTotal(PaymentType.Check).ToString("0.00000");
-                MobileTotalText.Text = PurchasePaymentTotal(PaymentType.MobilePayment).ToString("0.00000");
-                CreditTotalText.Text = PurchasePaymentTotal(PaymentType.Credit).ToString("0.00000");
+                CashTotalText.Text = PurchasePaymentTotal(PaymentType.Cash).ToString("N2");
+                VisaTotalText.Text = PurchasePaymentTotal(PaymentType.Visa).ToString("N2");
+                MasterTotalText.Text = PurchasePaymentTotal(PaymentType.Master).ToString("N2");
+                DebitTotalText.Text = PurchasePaymentTotal(PaymentType.Debit).ToString("N2");
+                CheckTotalText.Text = PurchasePaymentTotal(PaymentType.Check).ToString("N2");
+                MobileTotalText.Text = PurchasePaymentTotal(PaymentType.MobilePayment).ToString("N2");
+                CreditTotalText.Text = PurchasePaymentTotal(PaymentType.Credit).ToString("N2");
                 return;
             }
 
@@ -442,20 +442,20 @@ namespace RaccoonWarehouse.Reports
             decimal PaymentTotal(PaymentType paymentType) => data
                 .Sum(x => x.PaymentAmounts.TryGetValue(paymentType, out var amount) ? amount : 0m);
 
-            CashTotalText.Text = PaymentTotal(PaymentType.Cash).ToString("0.00000");
-            VisaTotalText.Text = PaymentTotal(PaymentType.Visa).ToString("0.00000");
-            MasterTotalText.Text = PaymentTotal(PaymentType.Master).ToString("0.00000");
-            DebitTotalText.Text = PaymentTotal(PaymentType.Debit).ToString("0.00000");
-            CheckTotalText.Text = PaymentTotal(PaymentType.Check).ToString("0.00000");
-            MobileTotalText.Text = PaymentTotal(PaymentType.MobilePayment).ToString("0.00000");
-            CreditTotalText.Text = PaymentTotal(PaymentType.Credit).ToString("0.00000");
+            CashTotalText.Text = PaymentTotal(PaymentType.Cash).ToString("N2");
+            VisaTotalText.Text = PaymentTotal(PaymentType.Visa).ToString("N2");
+            MasterTotalText.Text = PaymentTotal(PaymentType.Master).ToString("N2");
+            DebitTotalText.Text = PaymentTotal(PaymentType.Debit).ToString("N2");
+            CheckTotalText.Text = PaymentTotal(PaymentType.Check).ToString("N2");
+            MobileTotalText.Text = PaymentTotal(PaymentType.MobilePayment).ToString("N2");
+            CreditTotalText.Text = PaymentTotal(PaymentType.Credit).ToString("N2");
 
-            TotalSalesText.Text = totalSales.ToString("0.00000");
-            TotalReturnsText.Text = totalReturns.ToString("0.00000");
-            TotalTaxText.Text = totalTax.ToString("0.00000");
-            TotalDiscountText.Text = totalDiscount.ToString("0.00000");
-            TotalCogsText.Text = totalCogs.ToString("0.00000");
-            GrossProfitText.Text = grossProfit.ToString("0.00000");
+            TotalSalesText.Text = totalSales.ToString("N2");
+            TotalReturnsText.Text = totalReturns.ToString("N2");
+            TotalTaxText.Text = totalTax.ToString("N2");
+            TotalDiscountText.Text = totalDiscount.ToString("N2");
+            TotalCogsText.Text = totalCogs.ToString("N2");
+            GrossProfitText.Text = grossProfit.ToString("N2");
         }
 
         private void ClearSummary()
@@ -481,9 +481,9 @@ namespace RaccoonWarehouse.Reports
 
         private void FillVoucherSummary(CashFlowSummaryDto summary)
         {
-            VoucherReceiptsText.Text = summary.TotalIn.ToString("0.00000");
-            VoucherPaymentsText.Text = summary.TotalOut.ToString("0.00000");
-            VoucherNetText.Text = summary.Net.ToString("0.00000");
+            VoucherReceiptsText.Text = summary.TotalIn.ToString("N2");
+            VoucherPaymentsText.Text = summary.TotalOut.ToString("N2");
+            VoucherNetText.Text = summary.Net.ToString("N2");
         }
 
         private void BackBtn_Click(object sender, RoutedEventArgs e)
