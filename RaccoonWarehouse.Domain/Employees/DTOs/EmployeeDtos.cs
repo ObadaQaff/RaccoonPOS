@@ -8,8 +8,24 @@ public sealed record EmployeeListItemDto(
     string PhoneNumber,
     string? NationalId,
     string? JobTitle,
+    UserRole? Role,
     EmployeeStatus Status,
-    string? PrimaryBranchName);
+    string? PrimaryBranchName)
+{
+    public string RoleLabel => Role switch
+    {
+        UserRole.Admin => "Admin / مدير",
+        UserRole.Casher => "Casher / كاشير",
+        UserRole.Customer => "Customer / عميل",
+        UserRole.Supplier => "Supplier / مورد",
+        UserRole.Manager => "Manager / مدير مستودع",
+        UserRole.HR => "HR / موارد بشرية",
+        UserRole.Doctor => "Doctor / طبيب",
+        UserRole.Pharmacy => "Pharmacy / صيدلية",
+        UserRole.PharmaceuticalWarehouse => "Pharmaceutical warehouse / مستودع أدوية",
+        _ => "—"
+    };
+}
 
 public sealed class EmployeeEditDto
 {
@@ -50,6 +66,22 @@ public sealed class EmployeeBranchAssignmentEditDto
 }
 public sealed record EmployeeShiftDto(int Id, int ShiftTemplateId, string ShiftName, DayOfWeek DayOfWeek, TimeSpan StartTime, TimeSpan EndTime, bool IsOvernight, DateTime StartDate, DateTime? EndDate, bool IsActive);
 public sealed record EmployeeLookupDto(int Id, string Name);
+public sealed record EmployeeUserLookupDto(int Id, int UserNumber, string Name, string? PhoneNumber, UserRole Role)
+{
+    public string RoleLabel => Role switch
+    {
+        UserRole.Admin => "Admin / مدير",
+        UserRole.Casher => "Casher / كاشير",
+        UserRole.Customer => "Customer / عميل",
+        UserRole.Supplier => "Supplier / مورد",
+        UserRole.Manager => "Manager / مدير مستودع",
+        UserRole.HR => "HR / موارد بشرية",
+        UserRole.Doctor => "Doctor / طبيب",
+        UserRole.Pharmacy => "Pharmacy / صيدلية",
+        UserRole.PharmaceuticalWarehouse => "Pharmaceutical warehouse / مستودع أدوية",
+        _ => Role.ToString()
+    };
+}
 
 public sealed class ShiftTemplateEditDto
 {

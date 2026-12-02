@@ -175,6 +175,24 @@ namespace RaccoonWarehouse.Stocks
 
         private async void SaveButton_Click(object sender, RoutedEventArgs e)
         {
+            try
+            {
+                await SaveAdjustmentAsync();
+            }
+            catch (Exception ex)
+            {
+                RaccoonWarehouse.Common.Diagnostics.ErrorLogger.Log("StockAdjustment", "Save stock adjustment", ex);
+                _loadingService.Hide();
+                MessageBox.Show(
+                    $"{UiText.T("خطأ أثناء حفظ التسوية", "Error while saving the adjustment")}: {ex.Message}",
+                    UiText.T("خطأ", "Error"),
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+            }
+        }
+
+        private async Task SaveAdjustmentAsync()
+        {
             if (BatchComboBox.SelectedItem is not StockBatchLookupDto batch)
             {
                 MessageBox.Show(UiText.T("يرجى اختيار دفعة.", "Please select a batch."), UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);

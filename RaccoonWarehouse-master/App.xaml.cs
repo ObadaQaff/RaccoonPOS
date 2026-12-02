@@ -888,6 +888,8 @@ END;";
             // Database
             services.AddDbContext<ApplicationDbContext>(options =>
                 options.UseSqlServer(DatabaseConnectionStringProvider.GetConnectionString()));
+            services.AddDbContextFactory<ApplicationDbContext>(options =>
+                options.UseSqlServer(DatabaseConnectionStringProvider.GetConnectionString()));
             services.AddTransient<IUOW, UOW>();
 
             // AutoMapper
@@ -1083,6 +1085,7 @@ END;";
             services.AddTransient<EmployeesTable>();
             services.AddTransient<EmployeeFeatureSettingsWindow>();
             services.AddTransient<EmployeeProfileWindow>();
+            services.AddTransient<EmployeeUserSearchWindow>();
             services.AddTransient<ShiftManagementWindow>();
             services.AddTransient<HrDashboardWindow>();
             services.AddTransient<HrAttendanceWindow>();

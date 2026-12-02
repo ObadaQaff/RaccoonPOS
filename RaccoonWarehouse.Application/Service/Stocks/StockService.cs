@@ -34,6 +34,7 @@ namespace RaccoonWarehouse.Application.Service.Stocks
         private readonly IInventoryCostingSettingsService? _inventoryCostingSettingsService;
         private readonly IPosProductCatalogService? _posProductCatalogService;
         private readonly IPosProductCatalogRefreshQueue? _posProductCatalogRefreshQueue;
+        private static readonly SemaphoreSlim PosSearchGate = new(1, 1);
 
         public StockService(ApplicationDbContext context, IUOW uow, IMapper mapper)
             : this(context, uow, mapper, null, null, null, null)
@@ -1135,6 +1136,7 @@ namespace RaccoonWarehouse.Application.Service.Stocks
             if (maxResults <= 0 || (terms.Length == 0 && string.IsNullOrWhiteSpace(normalizedBarcode) && (!supplierId.HasValue || supplierId.Value <= 0)))
                 return Result<List<PosProductSearchResultDto>>.Ok(new List<PosProductSearchResultDto>());
 
+            await PosSearchGate.WaitAsync(cancellationToken);
             try
             {
                 if (!string.IsNullOrWhiteSpace(normalizedBarcode) &&
@@ -1302,6 +1304,10 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                 // Return an empty result instead of leaking expected EF cancellation
                 // through the POS search workflow.
                 return Result<List<PosProductSearchResultDto>>.Ok(new List<PosProductSearchResultDto>());
+            }
+            finally
+            {
+                PosSearchGate.Release();
             }
         }
 

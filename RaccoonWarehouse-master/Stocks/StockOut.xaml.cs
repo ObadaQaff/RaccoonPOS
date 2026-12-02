@@ -189,6 +189,7 @@ namespace RaccoonWarehouse.Stocks
             }
             catch (Exception ex)
             {
+                RaccoonWarehouse.Common.Diagnostics.ErrorLogger.Log("StockOut", "Save stock-out document", ex);
                 HideLoadingIfShown();
                 MessageBox.Show($"{UiText.T("حدث خطأ أثناء تحميل البيانات", "An error occurred while loading data")}: {ex.Message}", UiText.T("خطأ", "Error"));
             }

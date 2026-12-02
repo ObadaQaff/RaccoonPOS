@@ -17,6 +17,7 @@ namespace RaccoonWarehouse
         private readonly IUserSession _userSession;
         private readonly ILoadingService _loadingService;
         private bool _customerQuickCreateMode;
+        private bool _employeeQuickCreateMode;
         private UserRole? _quickCreateRole;
 
         private static readonly UserRole[] QuickCreateRoles =
@@ -50,6 +51,35 @@ namespace RaccoonWarehouse
         public void InitializeForCustomerQuickCreate(string? initialName = null, string? initialPhone = null)
         {
             InitializeForAllowedQuickCreate(UserRole.Customer, initialName, initialPhone);
+        }
+
+        public void InitializeForEmployeeQuickCreate(string? initialName = null, string? initialPhone = null)
+        {
+            _customerQuickCreateMode = false;
+            _employeeQuickCreateMode = true;
+            _quickCreateRole = null;
+            Role.IsEnabled = true;
+            Role.Visibility = Visibility.Visible;
+            RolePanel.Visibility = Visibility.Visible;
+            QuickRolePanel.Visibility = Visibility.Collapsed;
+            PasswordPanel.Visibility = Visibility.Collapsed;
+            ConfirmPasswordPanel.Visibility = Visibility.Collapsed;
+            BankDetailsPanel.Visibility = Visibility.Collapsed;
+            CreditDetailsPanel.Visibility = Visibility.Collapsed;
+            Role.SelectedItem = UserRole.Casher;
+            Title = UiText.T("إضافة مستخدم للموظف", "Add Employee User");
+            CreateBtn.Content = UiText.T("إضافة المستخدم", "Add User");
+            FormHintText.Text = UiText.T(
+                "أدخل بيانات المستخدم واختر الدور الذي سيُحفظ مباشرة في حساب المستخدم.",
+                "Enter the user details and choose the role to save directly to the user account.");
+
+            if (!string.IsNullOrWhiteSpace(initialName))
+                FullName.Text = initialName.Trim();
+
+            if (!string.IsNullOrWhiteSpace(initialPhone))
+                PhoneNumber.Text = initialPhone.Trim();
+
+            FullName.Focus();
         }
 
         public void InitializeForAllowedQuickCreate(UserRole initialRole = UserRole.Customer, string? initialName = null, string? initialPhone = null)
@@ -101,9 +131,10 @@ namespace RaccoonWarehouse
                     : Role.SelectedItem is UserRole roleValue ? roleValue : UserRole.Customer;
 
                 var isCustomer = selectedRole == UserRole.Customer;
-                var isQuickCreate = _quickCreateRole.HasValue;
+                var isEmployeeQuickCreate = _employeeQuickCreateMode;
+                var isQuickCreate = _quickCreateRole.HasValue || isEmployeeQuickCreate;
 
-                if (isQuickCreate && !QuickCreateRoles.Contains(selectedRole))
+                if (_quickCreateRole.HasValue && !isEmployeeQuickCreate && !QuickCreateRoles.Contains(selectedRole))
                 {
                     MessageBox.Show(
                         UiText.T("نوع الحساب المختار غير مسموح به من هذه الشاشة.", "The selected account type is not allowed from this screen."),
@@ -178,7 +209,7 @@ namespace RaccoonWarehouse
                 }
                 CreateStatusText.Text = UiText.T("تم", "Done");
                 MessageBox.Show(UiText.T("تمت إضافة المستخدم بنجاح.", "User added successfully."));
-                if (_quickCreateRole.HasValue)
+                if (_quickCreateRole.HasValue || _employeeQuickCreateMode)
                 {
                     DialogResult = true;
                     Close();

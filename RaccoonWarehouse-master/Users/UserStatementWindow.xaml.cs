@@ -249,10 +249,10 @@ namespace RaccoonWarehouse
                     : _statementRole == UserRole.Customer
                         ? UiText.T("العميل", "Customer")
                         : UiText.T("الحساب", "Account");
-                var sheet = workbook.Worksheets.Add(UiText.IsEnglish ? $"{partyLabel} Statement" : $"كشف {partyLabel}");
+                var reportTitle = UiText.T("كشف الحساب", "Account Statement");
+                var sheet = workbook.Worksheets.Add(reportTitle);
                 sheet.RightToLeft = !UiText.IsEnglish;
                 const int columnCount = 12;
-                var reportTitle = UiText.IsEnglish ? $"{partyLabel} statement" : $"كشف حساب {partyLabel}";
                 sheet.Range(1, 1, 1, columnCount).Merge();
                 sheet.Cell(1, 1).Value = reportTitle;
                 sheet.Range(2, 1, 2, columnCount).Merge();
@@ -263,18 +263,50 @@ namespace RaccoonWarehouse
                 sheet.Cell(4, 1).Value = string.IsNullOrWhiteSpace(branding.TaxNumber)
                     ? string.Empty
                     : UiText.T("الرقم الضريبي: ", "Tax number: ") + branding.TaxNumber;
-                sheet.Cell(5, 1).Value = partyLabel;
-                sheet.Cell(5, 2).Value = UserSummaryText.Text;
-                sheet.Cell(6, 1).Value = UiText.T("من تاريخ", "From date");
-                sheet.Cell(6, 2).Value = FromDatePicker.SelectedDate?.ToString("yyyy-MM-dd") ?? string.Empty;
-                sheet.Cell(6, 3).Value = UiText.T("إلى تاريخ", "To date");
-                sheet.Cell(6, 4).Value = ToDatePicker.SelectedDate?.ToString("yyyy-MM-dd") ?? string.Empty;
-                sheet.Cell(7, 1).Value = UiText.T("الرصيد الختامي", "Closing balance");
-                sheet.Cell(7, 2).Value = decimal.TryParse(ClosingText.Text, NumberStyles.Any, CultureInfo.CurrentCulture, out var closing) ? closing : 0m;
-                sheet.Cell(7, 3).Value = UiText.T("إجمالي المدين", "Total debit");
-                sheet.Cell(7, 4).Value = decimal.TryParse(DebitText.Text, NumberStyles.Any, CultureInfo.CurrentCulture, out var debit) ? debit : 0m;
-                sheet.Cell(7, 5).Value = UiText.T("إجمالي الدائن", "Total credit");
-                sheet.Cell(7, 6).Value = decimal.TryParse(CreditText.Text, NumberStyles.Any, CultureInfo.CurrentCulture, out var credit) ? credit : 0m;
+                sheet.Range(5, 1, 5, columnCount).Merge();
+                sheet.Cell(5, 1).Value = UserSummaryText.Text;
+
+                var summaryLabels = new[]
+                {
+                    UiText.T("من تاريخ", "From date"),
+                    UiText.T("إلى تاريخ", "To date"),
+                    UiText.T("الرصيد الافتتاحي", "Opening balance"),
+                    UiText.T("إجمالي المدين", "Total debit"),
+                    UiText.T("إجمالي الدائن", "Total credit"),
+                    UiText.T("الرصيد الختامي", "Closing balance")
+                };
+                var opening = decimal.TryParse(OpeningText.Text, NumberStyles.Any, CultureInfo.CurrentCulture, out var openingValue)
+                    ? openingValue
+                    : 0m;
+                var debit = decimal.TryParse(DebitText.Text, NumberStyles.Any, CultureInfo.CurrentCulture, out var debitValue)
+                    ? debitValue
+                    : 0m;
+                var credit = decimal.TryParse(CreditText.Text, NumberStyles.Any, CultureInfo.CurrentCulture, out var creditValue)
+                    ? creditValue
+                    : 0m;
+                var closing = decimal.TryParse(ClosingText.Text, NumberStyles.Any, CultureInfo.CurrentCulture, out var closingValue)
+                    ? closingValue
+                    : 0m;
+                var summaryValues = new object[]
+                {
+                    FromDatePicker.SelectedDate?.ToString("yyyy-MM-dd") ?? string.Empty,
+                    ToDatePicker.SelectedDate?.ToString("yyyy-MM-dd") ?? string.Empty,
+                    opening,
+                    debit,
+                    credit,
+                    closing
+                };
+
+                for (var summaryIndex = 0; summaryIndex < summaryLabels.Length; summaryIndex++)
+                {
+                    var startColumn = summaryIndex * 2 + 1;
+                    sheet.Range(6, startColumn, 6, startColumn + 1).Merge();
+                    sheet.Range(7, startColumn, 7, startColumn + 1).Merge();
+                    sheet.Cell(6, startColumn).Value = summaryLabels[summaryIndex];
+                    sheet.Cell(7, startColumn).Value = summaryIndex < 2
+                        ? summaryValues[summaryIndex]?.ToString() ?? string.Empty
+                        : (decimal)summaryValues[summaryIndex];
+                }
                 var headers = new[]
                 {
                     UiText.T("التاريخ", "Date"), UiText.T("رقم القيد", "Entry number"), UiText.T("البيان", "Description"),
@@ -293,13 +325,13 @@ namespace RaccoonWarehouse
                     var excelRow = headerRow + rowIndex + 1;
                     sheet.Cell(excelRow, 1).Value = row.EntryDate;
                     sheet.Cell(excelRow, 2).Value = row.EntryNumber;
-                    sheet.Cell(excelRow, 3).Value = row.Description;
-                    sheet.Cell(excelRow, 4).Value = row.Reference;
-                    sheet.Cell(excelRow, 5).Value = row.ReferenceType ?? string.Empty;
+                    sheet.Cell(excelRow, 3).Value = LocalizeExportDescription(row.Description);
+                    sheet.Cell(excelRow, 4).Value = LocalizeExportText(row.Reference);
+                    sheet.Cell(excelRow, 5).Value = LocalizeExportReferenceType(row.ReferenceType);
                     sheet.Cell(excelRow, 6).Value = row.ReferenceId ?? 0;
                     sheet.Cell(excelRow, 7).Value = row.DocumentAmount ?? 0m;
-                    sheet.Cell(excelRow, 8).Value = row.PaymentMethod ?? string.Empty;
-                    sheet.Cell(excelRow, 9).Value = row.DocumentType ?? string.Empty;
+                    sheet.Cell(excelRow, 8).Value = LocalizeExportPaymentMethod(row.PaymentMethod);
+                    sheet.Cell(excelRow, 9).Value = LocalizeExportDocumentType(row.DocumentType);
                     sheet.Cell(excelRow, 10).Value = row.Debit;
                     sheet.Cell(excelRow, 11).Value = row.Credit;
                     sheet.Cell(excelRow, 12).Value = row.RunningBalance;
@@ -312,10 +344,21 @@ namespace RaccoonWarehouse
                 sheet.Row(headerRow).Style.Fill.BackgroundColor = XLColor.FromHtml("#0F766E");
                 sheet.Row(headerRow).Style.Font.FontColor = XLColor.White;
                 sheet.Row(headerRow).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+                sheet.Range(headerRow + 1, 1, headerRow + rows.Count, headers.Length)
+                    .Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+                foreach (var textColumn in new[] { 3, 4, 5, 8, 9 })
+                    sheet.Column(textColumn).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
                 sheet.Column(1).Style.DateFormat.Format = "yyyy-MM-dd";
                 sheet.Columns(7, 7).Style.NumberFormat.Format = "#,##0.00";
                 sheet.Columns(10, 12).Style.NumberFormat.Format = "#,##0.00";
-                sheet.Columns().AdjustToContents();
+                var columnWidths = new[] { 12d, 12d, 24d, 16d, 12d, 12d, 13d, 13d, 14d, 13d, 13d, 14d };
+                for (var columnIndex = 0; columnIndex < columnWidths.Length; columnIndex++)
+                    sheet.Column(columnIndex + 1).Width = columnWidths[columnIndex];
+                sheet.Row(1).Height = 26;
+                sheet.Row(5).Height = 24;
+                sheet.Row(6).Height = 21;
+                sheet.Row(7).Height = 23;
+                sheet.Row(headerRow).Height = 28;
                 sheet.Range(headerRow, 1, headerRow + rows.Count, headers.Length).SetAutoFilter();
                 sheet.SheetView.FreezeRows(headerRow);
                 sheet.PageSetup.PageOrientation = XLPageOrientation.Landscape;
@@ -333,18 +376,16 @@ namespace RaccoonWarehouse
                 sheet.Range(1, 1, 1, headers.Length).Style.Font.FontSize = 16;
                 sheet.Range(1, 1, 1, headers.Length).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
                 sheet.Range(2, 1, 7, headers.Length).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-                if (!string.IsNullOrWhiteSpace(branding.LogoBase64))
-                {
-                    try
-                    {
-                        using var logoStream = new MemoryStream(Convert.FromBase64String(branding.LogoBase64));
-                        sheet.AddPicture(logoStream).MoveTo(sheet.Cell(1, 1)).WithSize(90, 45);
-                    }
-                    catch (FormatException)
-                    {
-                        // Ignore an invalid legacy logo and still export the report text.
-                    }
-                }
+                sheet.Range(5, 1, 7, headers.Length).Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+                sheet.Range(5, 1, 7, headers.Length).Style.Border.InsideBorder = XLBorderStyleValues.Thin;
+                sheet.Range(5, 1, 5, headers.Length).Style.Fill.BackgroundColor = XLColor.FromHtml("#0F766E");
+                sheet.Range(5, 1, 5, headers.Length).Style.Font.FontColor = XLColor.White;
+                sheet.Range(5, 1, 5, headers.Length).Style.Font.Bold = true;
+                sheet.Range(5, 1, 5, headers.Length).Style.Font.FontSize = 13;
+                sheet.Range(6, 1, 6, headers.Length).Style.Fill.BackgroundColor = XLColor.FromHtml("#E6F4F1");
+                sheet.Range(6, 1, 6, headers.Length).Style.Font.Bold = true;
+                sheet.Range(7, 1, 7, headers.Length).Style.Font.Bold = true;
+                sheet.Range(6, 1, 7, headers.Length).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
                 workbook.SaveAs(dialog.FileName);
 
                 MessageBox.Show(UiText.T("تم تصدير كشف الحساب بنجاح.", "The account statement was exported successfully."));
@@ -354,6 +395,90 @@ namespace RaccoonWarehouse
                 MessageBox.Show($"{UiText.T("تعذر تصدير كشف الحساب", "Could not export the account statement")}: {ex.Message}",
                     UiText.T("خطأ", "Error"), MessageBoxButton.OK, MessageBoxImage.Error);
             }
+        }
+
+        private static string LocalizeExportText(string? value)
+        {
+            if (UiText.IsEnglish)
+                return value ?? string.Empty;
+
+            return AccountingTextLocalizer.ToArabic(value);
+        }
+
+        private static string LocalizeExportReferenceType(string? value)
+        {
+            if (UiText.IsEnglish)
+                return value ?? string.Empty;
+
+            return value?.Trim().ToLowerInvariant() switch
+            {
+                "invoice" => "فاتورة",
+                "voucher" => "سند",
+                "stockdocument" => "سند مخزون",
+                "financialtransaction" => "حركة مالية",
+                "stockadjustment" => "تسوية مخزون",
+                _ => LocalizeExportText(value)
+            };
+        }
+
+        private static string LocalizeExportPaymentMethod(string? value)
+        {
+            if (UiText.IsEnglish)
+                return value ?? string.Empty;
+
+            return value?.Trim().ToLowerInvariant() switch
+            {
+                "cash" => "نقدي",
+                "credit" => "آجل",
+                "debit" => "مدين",
+                "check" => "شيك",
+                "mobilepayment" => "دفع إلكتروني",
+                "master" => "ماستر كارد",
+                "visa" => "فيزا",
+                "insurancereceivable" => "ذمم تأمين",
+                _ => LocalizeExportText(value)
+            };
+        }
+
+        private static string LocalizeExportDocumentType(string? value)
+        {
+            if (UiText.IsEnglish)
+                return value ?? string.Empty;
+
+            return value?.Trim().ToLowerInvariant() switch
+            {
+                "sale" => "مبيعات",
+                "return" => "مرتجع مبيعات",
+                "purchase" => "مشتريات",
+                "purchasereturn" => "مرتجع مشتريات",
+                "exchange" => "استبدال",
+                "receipt" => "سند قبض",
+                "payment" => "سند دفع",
+                "sales" => "سند مبيعات",
+                "returnpurchase" => "سند مرتجع مشتريات",
+                "returnsales" => "سند مرتجع مبيعات",
+                "adjustment" => "سند تسوية",
+                _ => LocalizeExportText(value)
+            };
+        }
+
+        private static string LocalizeExportDescription(string? value)
+        {
+            if (UiText.IsEnglish || string.IsNullOrWhiteSpace(value))
+                return value ?? string.Empty;
+
+            var description = value.Trim();
+            description = description.Replace("Posted Sale invoice activity", "حركة فاتورة مبيعات مرحّلة", StringComparison.OrdinalIgnoreCase);
+            description = description.Replace("Posted Sale invoice", "فاتورة مبيعات مرحّلة", StringComparison.OrdinalIgnoreCase);
+            description = description.Replace("Posted Purchase invoice", "فاتورة مشتريات مرحّلة", StringComparison.OrdinalIgnoreCase);
+            description = description.Replace("Posted Return invoice", "فاتورة مرتجع مبيعات مرحّلة", StringComparison.OrdinalIgnoreCase);
+            description = description.Replace("Posted PurchaseReturn invoice", "فاتورة مرتجع مشتريات مرحّلة", StringComparison.OrdinalIgnoreCase);
+            description = description.Replace("Posted Receipt voucher", "سند قبض مرحّل", StringComparison.OrdinalIgnoreCase);
+            description = description.Replace("Posted Payment voucher", "سند دفع مرحّل", StringComparison.OrdinalIgnoreCase);
+
+            return AccountingTextLocalizer.ToArabic(description)
+                .Replace("Posted", "مرحّل", StringComparison.OrdinalIgnoreCase)
+                .Replace("activity", "حركة", StringComparison.OrdinalIgnoreCase);
         }
 
         private void PrintBtn_Click(object sender, RoutedEventArgs e)

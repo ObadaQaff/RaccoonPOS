@@ -18,6 +18,7 @@ namespace RaccoonWarehouse.Application.Service.Stocks
     public sealed class PosProductCatalogService : IPosProductCatalogService
     {
         private readonly ApplicationDbContext _context;
+        private readonly IDbContextFactory<ApplicationDbContext> _contextFactory;
         private static readonly SemaphoreSlim CatalogOperationGate = new(1, 1);
 
         private const string RebuildCatalogSql = """
@@ -257,9 +258,12 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                     target.UpdatedDate = SYSUTCDATETIME();
             """;
 
-        public PosProductCatalogService(ApplicationDbContext context)
+        public PosProductCatalogService(
+            ApplicationDbContext context,
+            IDbContextFactory<ApplicationDbContext> contextFactory)
         {
             _context = context;
+            _contextFactory = contextFactory;
         }
 
         public async Task<IReadOnlyList<PosProductCatalogEntry>> GetCatalogAsync(
@@ -308,11 +312,15 @@ namespace RaccoonWarehouse.Application.Service.Stocks
             await CatalogOperationGate.WaitAsync(cancellationToken);
             try
             {
-                var query = _context.Set<PosProductCatalogEntry>()
+                // Barcode scans can overlap with catalog warm-up and POS search
+                // requests. Use an operation-local context so this read cannot
+                // compete with another operation using the scoped POS context.
+                await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken);
+                var query = context.Set<PosProductCatalogEntry>()
                     .AsNoTracking()
                     .Where(entry => entry.IsActive);
 
-                var barcodeUnitIds = await _context.Set<RaccoonWarehouse.Domain.ProductUnits.ProductUnitBarcode>()
+                var barcodeUnitIds = await context.Set<RaccoonWarehouse.Domain.ProductUnits.ProductUnitBarcode>()
                     .AsNoTracking()
                     .Where(barcodeEntry => barcodeEntry.NormalizedBarcode == normalizedBarcode)
                     .Select(barcodeEntry => barcodeEntry.ProductUnitId)

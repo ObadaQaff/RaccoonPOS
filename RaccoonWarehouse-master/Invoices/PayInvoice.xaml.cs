@@ -2084,6 +2084,7 @@ CreatedDate = InvoiceDatePicker.SelectedDate.Value,
             }
             catch (Exception ex)
             {
+                RaccoonWarehouse.Common.Diagnostics.ErrorLogger.Log("PurchaseInvoice", "Save or post purchase invoice", ex);
                 var details = ex.Message;
                 var inner = ex.InnerException;
                 while (inner != null)

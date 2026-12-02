@@ -347,6 +347,9 @@ namespace RaccoonWarehouse.Invoices
         private List<UserReadDto> _allSuppliers = new();
         private bool _isFilteringCustomers;
         private bool _isNavigatingCustomerChoices;
+        private readonly DispatcherTimer _customerSearchDebounceTimer = new() { Interval = TimeSpan.FromMilliseconds(280) };
+        private string _customerSearchText = string.Empty;
+        private readonly DispatcherTimer _dateTimeTimer = new() { Interval = TimeSpan.FromSeconds(1) };
         private readonly ILoadingService _loading;
         private ObservableCollection<ProductReadDto> Products { get; set; }
             = new ObservableCollection<ProductReadDto>();
@@ -442,6 +445,8 @@ namespace RaccoonWarehouse.Invoices
             UiText.ApplyWindow(this);
             _productSearchResetTimer.Tick += ProductSearchResetTimer_Tick;
             _browseSearchDebounceTimer.Tick += BrowseSearchDebounceTimer_Tick;
+            _customerSearchDebounceTimer.Tick += CustomerSearchDebounceTimer_Tick;
+            _dateTimeTimer.Tick += DateTimeTimer_Tick;
             Loaded += POS_Loaded;
             Closed += POS_Closed;
             ProductUnitService.UnitsChanged += PartialSaleUnitsChanged;
@@ -479,6 +484,8 @@ namespace RaccoonWarehouse.Invoices
                 CurrentCasherName = session.CashierName;
                 InvoiceGrid.ItemsSource = _invoiceLines;
                 CashierName.Text = CurrentCasherName.ToString();
+                UpdateDateTimeDisplay();
+                _dateTimeTimer.Start();
                 ProductSearchBox.Clear();
                 BarcodeTextBox.Clear();
 
@@ -716,12 +723,28 @@ namespace RaccoonWarehouse.Invoices
             ProductUnitService.UnitsChanged -= PartialSaleUnitsChanged;
             _productSearchResetTimer.Tick -= ProductSearchResetTimer_Tick;
             _browseSearchDebounceTimer.Tick -= BrowseSearchDebounceTimer_Tick;
+            _customerSearchDebounceTimer.Stop();
+            _customerSearchDebounceTimer.Tick -= CustomerSearchDebounceTimer_Tick;
+            _dateTimeTimer.Stop();
+            _dateTimeTimer.Tick -= DateTimeTimer_Tick;
             _browseLoadCts?.Cancel();
             _browseLoadCts?.Dispose();
         }
         private string GenerateInvoiceNumber()
         {
             return (DateTime.Now.Ticks % 90000 + 10000).ToString();
+        }
+
+        private void DateTimeTimer_Tick(object? sender, EventArgs e)
+        {
+            UpdateDateTimeDisplay();
+        }
+
+        private void UpdateDateTimeDisplay()
+        {
+            var now = DateTime.Now;
+            CurrentDateTextBlock.Text = now.ToString("yyyy/MM/dd");
+            CurrentTimeTextBlock.Text = now.ToString("hh:mm:ss tt");
         }
         //Create new invoice
         private void CreateNewInvoice()
@@ -2495,13 +2518,8 @@ namespace RaccoonWarehouse.Invoices
                 source.FractionalPartsPerUnit != decimal.Truncate(source.FractionalPartsPerUnit))
                 return false;
 
-            var tapeUnit = units.FirstOrDefault(unit => ProductUnitService.IsTapeUnitName(unit.Unit?.Name));
-            var hasValidParts = source.FractionalPartsPerUnit >= 2m &&
-                                source.FractionalPartsPerUnit == decimal.Truncate(source.FractionalPartsPerUnit);
-            var fractionalPrice = source.FractionalSalePrice
-                ?? (hasValidParts ? Math.Round(source.SalePrice / source.FractionalPartsPerUnit, 3, MidpointRounding.AwayFromZero) : tapeUnit?.SalePrice);
-            var fractionalCost = source.FractionalSaleCost
-                ?? (hasValidParts ? Math.Round(source.PurchasePrice / source.FractionalPartsPerUnit, 3, MidpointRounding.AwayFromZero) : tapeUnit?.PurchasePrice);
+            var fractionalPrice = source.FractionalSalePrice;
+            var fractionalCost = source.FractionalSaleCost;
             if (fractionalPrice is null or <= 0m || fractionalCost is null or < 0m)
                 return false;
 
@@ -2646,6 +2664,20 @@ namespace RaccoonWarehouse.Invoices
                 }
                 if (unitPriceOverride.HasValue)
                     line.UnitPrice = unitPriceOverride.Value;
+                if (quantity != decimal.Truncate(quantity))
+                {
+                    // Preserve the partial-sale resolution through FEFO line
+                    // splitting so a selected lot's regular sale price cannot
+                    // overwrite the configured per-piece price.
+                    line.PartialSaleResolved = true;
+                    line.BaseQuantity = ProductUnitService.TryConvertPartialQuantityToBaseQuantity(
+                        quantity,
+                        selectedUnit.FractionalPartsPerUnit,
+                        selectedUnit.QuantityPerUnit,
+                        out var resolvedBaseQuantity)
+                        ? resolvedBaseQuantity
+                        : line.BaseQuantity;
+                }
 
                 LogPosTiming("add item apply pricing", timing, stepTiming);
             }
@@ -2738,7 +2770,8 @@ namespace RaccoonWarehouse.Invoices
                     PartialSaleResolved = templateLine.PartialSaleResolved,
                     // A manually selected lot supplies the lot-specific sale
                     // price. Automatic FEFO keeps the existing transaction price.
-                    UnitPrice = useSelectedLotSalePrice && allocation.SalePrice > 0m
+                    UnitPrice = !templateLine.PartialSaleResolved &&
+                        useSelectedLotSalePrice && allocation.SalePrice > 0m
                         ? allocation.SalePrice
                         : templateLine.UnitPrice,
                     UnitCost = allocation.PurchasePrice,
@@ -3015,7 +3048,8 @@ namespace RaccoonWarehouse.Invoices
                     ProductUnit = templateLine.ProductUnit,
                     // Preserve the transaction price while FEFO selects the
                     // stock lot and cost.
-                    UnitPrice = useSelectedLotSalePrice && allocation.SalePrice > 0m
+                    UnitPrice = !templateLine.PartialSaleResolved &&
+                        useSelectedLotSalePrice && allocation.SalePrice > 0m
                         ? allocation.SalePrice
                         : templateLine.UnitPrice,
                     UnitCost = allocation.PurchasePrice,
@@ -4153,33 +4187,46 @@ namespace RaccoonWarehouse.Invoices
 
         private void CustomerComboBox_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
         {
-            if (sender is not ComboBox combo)
-                return;
-
-            combo.IsDropDownOpen = true;
+            // Do not show the complete customer list just because the field
+            // received focus. The list is opened only after a search is typed.
+            if (sender is ComboBox combo)
+                combo.IsDropDownOpen = false;
         }
 
         private void CustomerComboBox_PreviewTextInput(object sender, TextCompositionEventArgs e)
         {
             CustomerComboBox.SelectedItem = null;
-            Dispatcher.BeginInvoke(new Action(() => FilterCustomerList(CustomerComboBox.Text)),
-                System.Windows.Threading.DispatcherPriority.Input);
+            ScheduleCustomerSearch();
         }
 
         private void CustomerComboBox_KeyUp(object sender, KeyEventArgs e)
         {
-            if (e.Key == Key.Back || e.Key == Key.Delete)
+            if (e.Key != Key.Up && e.Key != Key.Down && e.Key != Key.Enter &&
+                e.Key != Key.Escape && e.Key != Key.Tab)
             {
                 CustomerComboBox.SelectedItem = null;
-                FilterCustomerList(CustomerComboBox.Text);
+                ScheduleCustomerSearch();
             }
+        }
+
+        private void ScheduleCustomerSearch()
+        {
+            _customerSearchText = CustomerComboBox.Text?.Trim() ?? string.Empty;
+            _customerSearchDebounceTimer.Stop();
+            _customerSearchDebounceTimer.Start();
+        }
+
+        private void CustomerSearchDebounceTimer_Tick(object? sender, EventArgs e)
+        {
+            _customerSearchDebounceTimer.Stop();
+            FilterCustomerList(_customerSearchText);
         }
 
         private void FilterCustomerList(string? text)
         {
             var searchText = text ?? string.Empty;
             var filtered = string.IsNullOrWhiteSpace(searchText)
-                ? _allCustomers?.ToList() ?? new List<UserReadDto>()
+                ? new List<UserReadDto>()
                 : _allCustomers?
                     .Where(customer => (customer.Name ?? string.Empty)
                         .Contains(searchText, StringComparison.CurrentCultureIgnoreCase))
@@ -5558,6 +5605,7 @@ namespace RaccoonWarehouse.Invoices
             }
             catch (Exception ex)
             {
+                RaccoonWarehouse.Common.Diagnostics.ErrorLogger.Log("POS", "Process payment and save invoice", ex);
                 if (loadingShown)
                 {
                     _loading.Hide();

@@ -400,6 +400,14 @@ namespace RaccoonWarehouse.Products
 
             var fractionalSalePrice = ParseOptionalFractionalValue(FractionalSalePriceTextBox.Text, "Partial Sale Price", true);
             var fractionalSaleCost = ParseOptionalFractionalValue(FractionalSaleCostTextBox.Text, "Partial Sale Cost", false);
+            if (allowFractionalSale &&
+                (!fractionalSalePrice.HasValue || !fractionalSaleCost.HasValue))
+            {
+                MessageBox.Show(UiText.T(
+                    "يجب إدخال سعر البيع والتكلفة للبيع الجزئي.",
+                    "Partial sale price and cost are required when fractional sale is enabled."));
+                return;
+            }
 
             var selectedUnitId = (int)UnitComboBox.SelectedValue;
             if (_productUnits.Any(u => u.UnitId == selectedUnitId))
@@ -958,6 +966,7 @@ namespace RaccoonWarehouse.Products
             }
             catch (Exception ex)
             {
+                RaccoonWarehouse.Common.Diagnostics.ErrorLogger.Log("Product", "Create product", ex);
                 MessageBox.Show($"{UiText.T("خطأ", "Error")}: {ex.Message}", UiText.T("استثناء", "Exception"), MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }

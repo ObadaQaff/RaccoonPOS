@@ -16,7 +16,7 @@ public sealed class VoucherPrintDataService
     private readonly ApplicationDbContext _db;
     private readonly DocumentBrandingService _branding;
     public VoucherPrintDataService(ApplicationDbContext db,DocumentBrandingService branding)
-        =>_db=db;
+        =>(_db,_branding)=(db,branding);
     public async Task<VoucherPrintData> LoadAsync(int id,VoucherType expectedType)
     {
 if(id<=0)throw new ArgumentException("احفظ السند قبل الطباعة. / Save the voucher before printing.");

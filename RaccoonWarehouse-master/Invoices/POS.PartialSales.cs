@@ -113,6 +113,31 @@ public partial class POS
             ShowPartialSaleCatalogNotReady();
             return new(false, input);
         }
+        if (_pendingPartialSaleProducts.Contains(line.ProductId) ||
+            source.FractionalSalePrice == null || source.FractionalSaleCost == null)
+        {
+            // A product editor may have updated the unit in another window or
+            // process while POS still holds the previous catalog snapshot.
+            // Refresh before falling back to normal-price-per-part arithmetic.
+            var refreshVersion = _partialSaleRefreshVersions.GetValueOrDefault(line.ProductId) + 1;
+            _partialSaleRefreshVersions[line.ProductId] = refreshVersion;
+            _pendingPartialSaleProducts.Add(line.ProductId);
+            await RefreshPartialSaleCatalogUnitsAsync(line.ProductId, refreshVersion);
+
+            if (!ProductSearchWindow.TryGetCachedProductUnits(line.ProductId, out units) ||
+                _pendingPartialSaleProducts.Contains(line.ProductId))
+            {
+                ShowPartialSaleCatalogNotReady();
+                return new(false, input);
+            }
+
+            source = units.FirstOrDefault(unit => unit.Id == line.ProductUnitId);
+            if (source == null)
+            {
+                ShowPartialSaleCatalogNotReady();
+                return new(false, input);
+            }
+        }
         if (ProductUnitService.IsTapeUnitName(source.Unit?.Name))
         {
             MessageBox.Show(this,
@@ -126,13 +151,10 @@ public partial class POS
             ShowPartialSaleCatalogNotReady();
             return new(false, input);
         }
-        var legacyTape = units.FirstOrDefault(unit => ProductUnitService.IsTapeUnitName(unit.Unit?.Name));
         var hasValidParts = source.FractionalPartsPerUnit >= 2m &&
                             source.FractionalPartsPerUnit == decimal.Truncate(source.FractionalPartsPerUnit);
-        var fractionalSalePrice = source.FractionalSalePrice
-            ?? (hasValidParts ? Math.Round(source.SalePrice / source.FractionalPartsPerUnit, 3, MidpointRounding.AwayFromZero) : legacyTape?.SalePrice);
-        var fractionalSaleCost = source.FractionalSaleCost
-            ?? (hasValidParts ? Math.Round(source.PurchasePrice / source.FractionalPartsPerUnit, 3, MidpointRounding.AwayFromZero) : legacyTape?.PurchasePrice);
+        var fractionalSalePrice = source.FractionalSalePrice;
+        var fractionalSaleCost = source.FractionalSaleCost;
         if (!source.AllowFractionalSale || fractionalSalePrice == null || fractionalSaleCost == null)
         {
             var invoiceBeforeSetup = _currentInvoice;

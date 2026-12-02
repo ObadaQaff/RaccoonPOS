@@ -14,7 +14,7 @@ namespace RaccoonWarehouse.Common.Loading
 
         public void Show()
         {
-            Application.Current.Dispatcher.Invoke(() =>
+            RunOnDispatcher(() =>
             {
                 if (_window == null)
                 {
@@ -26,7 +26,7 @@ namespace RaccoonWarehouse.Common.Loading
 
         public void Hide()
         {
-            Application.Current.Dispatcher.Invoke(() =>
+            RunOnDispatcher(() =>
             {
                 _window?.Close();
                 _window = null;
@@ -35,7 +35,7 @@ namespace RaccoonWarehouse.Common.Loading
 
         public void UpdateProgress(int progress, string? message = null, string? hint = null)
         {
-            Application.Current.Dispatcher.Invoke(() =>
+            RunOnDispatcher(() =>
             {
                 if (_window == null)
                 {
@@ -56,6 +56,28 @@ namespace RaccoonWarehouse.Common.Loading
                     _window.HintText.Visibility = Visibility.Visible;
                 }
             });
+        }
+
+        private static void RunOnDispatcher(Action action)
+        {
+            try
+            {
+                var application = Application.Current;
+                var dispatcher = application?.Dispatcher;
+                if (dispatcher == null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+                    return;
+
+                if (dispatcher.CheckAccess())
+                    action();
+                else
+                    dispatcher.Invoke(action);
+            }
+            catch (InvalidOperationException)
+            {
+                // The application may be closing while a background operation
+                // reaches its finally block. Loading UI must not mask the real
+                // operation error during shutdown.
+            }
         }
     }
 

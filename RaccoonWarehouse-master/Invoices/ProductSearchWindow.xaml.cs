@@ -166,6 +166,7 @@ namespace RaccoonWarehouse.Invoices
             SetLoadingState(true);
             _searchDebounceTimer.Tick += SearchDebounceTimer_Tick;
             Loaded += ProductSearchWindow_Loaded;
+            Activated += ProductSearchWindow_Activated;
             Closed += ProductSearchWindow_Closed;
             RaccoonWarehouse.Common.CatalogRefreshNotifier.CatalogChanged
                 += ProductCatalogChanged;
@@ -206,7 +207,6 @@ namespace RaccoonWarehouse.Invoices
                 {
                     SearchTextBox.Focus();
                     Keyboard.Focus(SearchTextBox);
-                    SearchTextBox.SelectAll();
                 }, DispatcherPriority.Input);
             }
             finally
@@ -220,6 +220,21 @@ namespace RaccoonWarehouse.Invoices
                 if (HasSearchCriteria())
                     await RunSearchSafelyAsync();
             }
+        }
+
+        private void ProductSearchWindow_Activated(object? sender, EventArgs e)
+        {
+            if (_isClosing || !IsLoaded || !SearchTextBox.IsEnabled)
+                return;
+
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (!_isClosing && IsLoaded && SearchTextBox.IsEnabled)
+                {
+                    SearchTextBox.Focus();
+                    Keyboard.Focus(SearchTextBox);
+                }
+            }, DispatcherPriority.Input);
         }
 
         private void SetLoadingState(bool isLoading)

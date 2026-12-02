@@ -1261,4 +1261,19 @@
   "الاعتماد والترحيل والدفع وإدارة الأمان مستقلة عن الإضافة والتعديل.": "Approval, posting, payments and security administration are independent of Create / Edit.",
   "عرض": "View",
   "عرض الخطط": "View plans"
+  ,"اختيار مستخدم": "Select User"
+  ,"بحث عن مستخدم": "Search for a user"
+  ,"يمكنك البحث بالاسم أو رقم المستخدم أو الهاتف.": "You can search by name, user number, or phone."
+  ,"حساب المستخدم المرتبط": "Linked user account"
+  ,"إزالة الربط": "Remove link"
+  ,"اختيار": "Select"
+  ,"إلغاء": "Cancel"
+  ,"الاسم": "Name"
+  ,"رقم المستخدم": "User number"
+  ,"الهاتف": "Phone"
+  ,"الدور": "Role"
+  ,"لا توجد نتائج.": "No results."
+  ,"إضافة مستخدم": "Add user"
+  ,"تعذر تحديث دور المستخدم.": "Unable to update user role."
+  ,"تفاصيل العقد": "Contract details"
 }

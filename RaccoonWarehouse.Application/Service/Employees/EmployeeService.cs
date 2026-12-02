@@ -14,11 +14,13 @@ namespace RaccoonWarehouse.Application.Service.Employees;
 
 public interface IEmployeeService
 {
-    Task<IReadOnlyList<EmployeeListItemDto>> SearchAsync(string? search, bool includeInactive = false, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<EmployeeListItemDto>> SearchAsync(string? search, EmployeeStatus? status = EmployeeStatus.Active, UserRole? userRole = null, EmploymentContractType? contractType = null, int? primaryBranchId = null, int? shiftTemplateId = null, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<UserRole>> GetEmployeeRolesAsync(CancellationToken cancellationToken = default);
     Task<EmployeeDetailsDto?> GetAsync(int id, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<EmployeeLookupDto>> GetBranchesAsync(CancellationToken cancellationToken = default);
     Task<Result<int>> CreateBranchAsync(string code, string name, CancellationToken cancellationToken = default);
-    Task<IReadOnlyList<EmployeeLookupDto>> GetUsersAsync(CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<EmployeeUserLookupDto>> GetUsersAsync(CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<EmployeeUserLookupDto>> SearchUsersAsync(string? search, CancellationToken cancellationToken = default);
     Task<Result<int>> SaveBranchAssignmentAsync(EmployeeBranchAssignmentEditDto model, CancellationToken cancellationToken = default);
     Task<Result> DeactivateBranchAssignmentAsync(int id, CancellationToken cancellationToken = default);
     Task<Result<int>> SaveAsync(EmployeeEditDto model, CancellationToken cancellationToken = default);
@@ -45,13 +47,25 @@ public sealed class EmployeeService : IEmployeeService
     }
     private void Require(PermissionLevel level) { if (_permissions != null && !_permissions.HasPermission("Employees", level)) throw new UnauthorizedAccessException("Employees permission denied."); }
 
-    public async Task<IReadOnlyList<EmployeeListItemDto>> SearchAsync(string? search, bool includeInactive = false, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<EmployeeListItemDto>> SearchAsync(string? search, EmployeeStatus? status = EmployeeStatus.Active, UserRole? userRole = null, EmploymentContractType? contractType = null, int? primaryBranchId = null, int? shiftTemplateId = null, CancellationToken cancellationToken = default)
     {
         RequireEnabled();
         Require(PermissionLevel.View);
         var query = _db.Employees.AsNoTracking().AsQueryable();
-        if (!includeInactive)
-            query = query.Where(x => x.Status == EmployeeStatus.Active);
+        if (status.HasValue)
+            query = query.Where(x => x.Status == status.Value);
+
+        if (userRole.HasValue)
+            query = query.Where(x => x.User != null && x.User.Role == userRole.Value);
+
+        if (contractType.HasValue)
+            query = query.Where(x => x.ContractType == contractType.Value);
+
+        if (primaryBranchId.HasValue && primaryBranchId.Value > 0)
+            query = query.Where(x => x.PrimaryBranchId == primaryBranchId.Value);
+
+        if (shiftTemplateId.HasValue && shiftTemplateId.Value > 0)
+            query = query.Where(x => x.ShiftAssignments.Any(a => a.IsActive && a.ShiftTemplateId == shiftTemplateId.Value));
 
         if (!string.IsNullOrWhiteSpace(search))
         {
@@ -59,10 +73,23 @@ public sealed class EmployeeService : IEmployeeService
             query = query.Where(x => x.FullName.Contains(search) || x.PhoneNumber.Contains(search) || (x.NationalId != null && x.NationalId.Contains(search)));
         }
 
-        var rows = await query.OrderBy(x => x.FullName).Take(200).ToListAsync(cancellationToken);
+        var rows = await query.Include(x => x.User).OrderBy(x => x.FullName).Take(200).ToListAsync(cancellationToken);
         var branchIds = rows.Select(x => x.PrimaryBranchId).Distinct().ToList();
         var branchNames = await _db.Branches.AsNoTracking().Where(x => branchIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, x => x.Name, cancellationToken);
-        return rows.Select(x => new EmployeeListItemDto(x.Id, x.FullName, x.PhoneNumber, x.NationalId, x.JobTitle, x.Status, branchNames.TryGetValue(x.PrimaryBranchId, out var branchName) ? branchName : null)).ToList();
+        return rows.Select(x => new EmployeeListItemDto(x.Id, x.FullName, x.PhoneNumber, x.NationalId, x.JobTitle, x.User?.Role, x.Status, branchNames.TryGetValue(x.PrimaryBranchId, out var branchName) ? branchName : null)).ToList();
+    }
+
+    public async Task<IReadOnlyList<UserRole>> GetEmployeeRolesAsync(CancellationToken cancellationToken = default)
+    {
+        RequireEnabled();
+        Require(PermissionLevel.View);
+
+        return await _db.Employees.AsNoTracking()
+            .Where(x => x.User != null)
+            .Select(x => x.User!.Role)
+            .Distinct()
+            .OrderBy(x => x)
+            .ToListAsync(cancellationToken);
     }
 
     public async Task<EmployeeDetailsDto?> GetAsync(int id, CancellationToken cancellationToken = default)
@@ -88,11 +115,27 @@ public sealed class EmployeeService : IEmployeeService
         return await _db.Branches.AsNoTracking().Where(x => x.IsActive).OrderBy(x => x.Name).Select(x => new EmployeeLookupDto(x.Id, x.Name)).ToListAsync(cancellationToken);
     }
 
-    public async Task<IReadOnlyList<EmployeeLookupDto>> GetUsersAsync(CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<EmployeeUserLookupDto>> GetUsersAsync(CancellationToken cancellationToken = default)
+        => await SearchUsersAsync(null, cancellationToken);
+
+    public async Task<IReadOnlyList<EmployeeUserLookupDto>> SearchUsersAsync(string? search, CancellationToken cancellationToken = default)
     {
         RequireEnabled();
         Require(PermissionLevel.View);
-        return await _db.Set<User>().AsNoTracking().OrderBy(x => x.Name).Select(x => new EmployeeLookupDto(x.Id, x.Name)).ToListAsync(cancellationToken);
+
+        var query = _db.Set<User>().AsNoTracking().AsQueryable();
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            var numericTerm = int.TryParse(term, out var numericValue);
+            query = query.Where(x => x.Name.Contains(term)
+                || (x.PhoneNumber != null && x.PhoneNumber.Contains(term))
+                || (numericTerm && (x.Id == numericValue || x.UserNumber == numericValue)));
+        }
+
+        return await query.OrderBy(x => x.Name).Take(100)
+            .Select(x => new EmployeeUserLookupDto(x.Id, x.UserNumber, x.Name, x.PhoneNumber, x.Role))
+            .ToListAsync(cancellationToken);
     }
 
     public async Task<Result<int>> CreateBranchAsync(string code, string name, CancellationToken cancellationToken = default)
@@ -166,7 +209,10 @@ public sealed class EmployeeService : IEmployeeService
         entity.PhoneNumber = model.PhoneNumber.Trim();
         entity.NationalId = string.IsNullOrWhiteSpace(model.NationalId) ? null : model.NationalId.Trim();
         entity.Address = model.Address?.Trim(); entity.Email = model.Email?.Trim(); entity.EmploymentDate = model.EmploymentDate;
-        entity.Status = model.Status; entity.JobTitle = model.JobTitle?.Trim(); entity.MonthlyBasicSalary = model.MonthlyBasicSalary;
+        entity.Status = model.Status;
+        if (model.JobTitle is not null)
+            entity.JobTitle = model.JobTitle.Trim();
+        entity.MonthlyBasicSalary = model.MonthlyBasicSalary;
         entity.SocialSecurityEnrolled = model.SocialSecurityEnrolled; entity.SocialSecurityNumber = model.SocialSecurityNumber?.Trim(); entity.SocialSecurityEnrollmentDate = model.SocialSecurityEnrollmentDate;
         entity.ContractType = model.ContractType; entity.ContractStartDate = model.ContractStartDate; entity.ContractEndDate = model.ContractEndDate;
         entity.PrimaryBranchId = model.PrimaryBranchId; entity.UserId = model.UserId; entity.UpdatedDate = DateTime.Now;

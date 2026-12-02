@@ -417,6 +417,11 @@ namespace RaccoonWarehouse.Application.Service.Products
                  u.FractionalPartsPerUnit != decimal.Truncate(u.FractionalPartsPerUnit))))
                 return "عدد الأجزاء للبيع الجزئي يجب أن يكون رقماً صحيحاً أكبر من 1. / Parts per package must be a whole number greater than 1.";
 
+            if (unitsDto.Any(u => u.AllowFractionalSale &&
+                (!u.FractionalSalePrice.HasValue || u.FractionalSalePrice.Value <= 0m ||
+                 !u.FractionalSaleCost.HasValue || u.FractionalSaleCost.Value < 0m)))
+                return "يجب حفظ سعر البيع والتكلفة للبيع الجزئي. / Partial sale price and cost must be saved.";
+
             if (unitsDto.GroupBy(u => u.UnitId).Any(g => g.Count() > 1))
                 return "لا يمكن تكرار نفس الوحدة أكثر من مرة لنفس الصنف.";
 
