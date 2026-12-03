@@ -4,10 +4,11 @@
         xmlns:fa="http://schemas.fontawesome.io/icons/"
         Title="تقرير الجرد"
         WindowStartupLocation="CenterScreen"
-        Width="1800"
-        Height="900"
-        MinWidth="1500"
-        MinHeight="720"
+        Width="1300"
+        Height="800"
+        MinWidth="900"
+        MinHeight="600"
+        ResizeMode="CanResize"
         Background="#EEF3F7"
         FlowDirection="RightToLeft">
 
@@ -160,6 +161,12 @@
                                FontSize="15"
                                Margin="0,6,0,0"
                                HorizontalAlignment="Right"/>
+                    <TextBlock Text="ملاحظة: سعر البيع المعروض هو السعر المستخدم في نقطة البيع حسب وحدة البيع الحالية."
+                               Foreground="#E2F2FA"
+                               FontSize="11"
+                               Margin="0,6,0,0"
+                               TextWrapping="Wrap"
+                               HorizontalAlignment="Right"/>
                 </StackPanel>
             </Grid>
         </Border>
@@ -177,7 +184,9 @@
                     CornerRadius="22"
                     Padding="18"
                     Margin="0,0,0,14">
-                <Grid>
+                <ScrollViewer HorizontalScrollBarVisibility="Auto"
+                              VerticalScrollBarVisibility="Disabled">
+                <Grid MinWidth="1260">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
@@ -275,6 +284,7 @@
                     </Button>
 
                 </Grid>
+                </ScrollViewer>
             </Border>
 
             <Border Grid.Row="1"

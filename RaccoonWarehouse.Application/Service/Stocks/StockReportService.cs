@@ -108,6 +108,10 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                 {
                     var sample = group.First();
                     var saleUnit = GetSaleUnit(sample.Product, sample.ProductUnit);
+                    var saleUnitStock = saleUnit == null
+                        ? null
+                        : group.FirstOrDefault(stock => stock.ProductUnitId == saleUnit.Id);
+                    saleUnitStock ??= sample;
                     var nearestLot = nearestLots.TryGetValue(group.Key, out var lot) ? lot : null;
                     var totalBaseQuantity = group.Sum(GetNormalizedStockQuantity);
                     var saleUnitFactor = GetUnitFactor(saleUnit);
@@ -133,8 +137,16 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                         MinimumQuantity = sample.Product?.MiniQuantity is decimal minimumQuantity
                             ? (saleUnitFactor > 0 ? minimumQuantity / saleUnitFactor : minimumQuantity)
                             : null,
-                        PurchasePrice = nearestLot?.PurchasePrice ?? sample.PurchasePrice,
-                        SalePrice = nearestLot?.SalePrice ?? sample.SalePrice,
+                        // POS uses the selected unit's stock snapshot price and
+                        // falls back to the product-unit price. Keep this report
+                        // aligned with that same display-price rule instead of
+                        // using the nearest lot's price.
+                        PurchasePrice = saleUnitStock.PurchasePrice > 0m
+                            ? saleUnitStock.PurchasePrice
+                            : saleUnit?.PurchasePrice ?? saleUnitStock.ProductUnit?.PurchasePrice ?? 0m,
+                        SalePrice = saleUnitStock.SalePrice > 0m
+                            ? saleUnitStock.SalePrice
+                            : saleUnit?.SalePrice ?? saleUnitStock.ProductUnit?.SalePrice ?? 0m,
                         NearestExpiryDate = nearestLot?.ExpiryDate,
                         Lots = currentLots
                     };

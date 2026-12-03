@@ -508,8 +508,8 @@ namespace RaccoonWarehouse.Products
             };
 
             row.Children.Add(CreateReadOnlyUnitPanel(UiText.T("آخر تكلفة بدون ضريبة", "Last cost without tax"), costUnit.LastCostWithoutTax.ToString("0.000"), 160));
-            row.Children.Add(CreateReadOnlyUnitPanel(UiText.T("متوسط التكلفة بدون ضريبة", "Average cost without tax"), costUnit.AverageCostWithoutTax.ToString("0.000"), 170));
-            row.Children.Add(CreateReadOnlyUnitPanel(UiText.T("متوسط التكلفة شامل الضريبة", "Average cost incl. tax"), costUnit.AverageCostIncludingTax.ToString("0.000"), 170));
+            row.Children.Add(CreateReadOnlyUnitPanel(UiText.T("تكلفة اللوت بدون ضريبة", "Lot cost without tax"), costUnit.AverageCostWithoutTax.ToString("0.000"), 170));
+            row.Children.Add(CreateReadOnlyUnitPanel(UiText.T("تكلفة اللوت شامل الضريبة", "Lot cost incl. tax"), costUnit.AverageCostIncludingTax.ToString("0.000"), 170));
             row.Children.Add(CreateReadOnlyUnitPanel(UiText.T("سعر البيع الحالي", "Current sale price"), (saleUnit?.SalePrice ?? 0m).ToString("0.000"), 150));
 
             UnitCostSummaryStackPanel.Children.Add(row);
@@ -527,9 +527,12 @@ namespace RaccoonWarehouse.Products
 
             foreach (var unit in _productUnits)
             {
-                unit.AverageCostWithoutTax = Math.Round(Math.Max(unit.PurchasePrice, 0m), 3);
+                var displayCost = latestCostByUnit.TryGetValue(unit.Id, out var latestCost)
+                    ? latestCost
+                    : unit.PurchasePrice;
+                unit.AverageCostWithoutTax = Math.Round(Math.Max(displayCost, 0m), 3);
                 unit.CostWithoutTax = unit.AverageCostWithoutTax;
-                unit.AverageCostIncludingTax = ToTaxInclusiveCost(unit.PurchasePrice, taxExempt, taxRate);
+                unit.AverageCostIncludingTax = ToTaxInclusiveCost(displayCost, taxExempt, taxRate);
                 unit.LastCostIncludingTax = latestCostByUnit.TryGetValue(unit.Id, out var lastCost)
                     ? ToTaxInclusiveCost(lastCost, taxExempt, taxRate)
                     : 0m;

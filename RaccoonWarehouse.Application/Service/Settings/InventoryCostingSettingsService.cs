@@ -11,11 +11,14 @@ public interface IInventoryCostingSettingsService
     Task EnsureDefaultsAsync();
     Task<InventoryCostingMethod> GetCurrentMethodAsync();
     Task<Result<InventoryCostingMethod>> SetCurrentMethodAsync(InventoryCostingMethod method);
+    Task<bool> GetLegacyClearanceModeAsync();
+    Task<Result<bool>> SetLegacyClearanceModeAsync(bool enabled);
 }
 
 public sealed class InventoryCostingSettingsService : IInventoryCostingSettingsService
 {
     public const string InventoryCostingMethodKey = "InventoryCostingMethod";
+    public const string LegacyClearanceModeKey = "LegacyStockClearanceMode";
 
     private readonly ApplicationDbContext _dbContext;
 
@@ -75,5 +78,51 @@ public sealed class InventoryCostingSettingsService : IInventoryCostingSettingsS
         await _dbContext.SaveChangesAsync();
 
         return Result<InventoryCostingMethod>.Ok(method, "Inventory costing method saved.");
+    }
+
+    public async Task<bool> GetLegacyClearanceModeAsync()
+    {
+        await EnsureLegacyClearanceDefaultAsync();
+
+        var value = await _dbContext.AppSettings
+            .Where(x => x.Key == LegacyClearanceModeKey)
+            .Select(x => x.Value)
+            .FirstOrDefaultAsync();
+
+        return bool.TryParse(value, out var enabled) && enabled;
+    }
+
+    public async Task<Result<bool>> SetLegacyClearanceModeAsync(bool enabled)
+    {
+        await EnsureLegacyClearanceDefaultAsync();
+
+        var setting = await _dbContext.AppSettings
+            .FirstAsync(x => x.Key == LegacyClearanceModeKey);
+
+        setting.Value = enabled.ToString();
+        setting.UpdatedDate = DateTime.Now;
+        await _dbContext.SaveChangesAsync();
+
+        return Result<bool>.Ok(enabled, "Legacy stock clearance mode saved.");
+    }
+
+    private async Task EnsureLegacyClearanceDefaultAsync()
+    {
+        var setting = await _dbContext.AppSettings
+            .FirstOrDefaultAsync(x => x.Key == LegacyClearanceModeKey);
+
+        if (setting != null)
+            return;
+
+        _dbContext.AppSettings.Add(new AppSetting
+        {
+            Key = LegacyClearanceModeKey,
+            Value = bool.FalseString,
+            Description = "Temporarily allows legacy stock clearance sales from expired lots.",
+            CreatedDate = DateTime.Now,
+            UpdatedDate = DateTime.Now
+        });
+
+        await _dbContext.SaveChangesAsync();
     }
 }

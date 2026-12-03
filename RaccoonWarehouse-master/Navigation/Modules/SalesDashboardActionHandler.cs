@@ -41,6 +41,7 @@ namespace RaccoonWarehouse.Navigation.Modules
                 "Reports.Sales" or
                 "Reports.CreditSales" or
                 "Reports.InvoiceProfit" or
+                "Reports.InvoiceCostRepairPreview" or
                 "Reports.ShiftSummary" or
                 "Reports.PaymentsReceipts" or
                 "Reports.InvoicePaymentMethods";
@@ -112,6 +113,9 @@ namespace RaccoonWarehouse.Navigation.Modules
                     break;
                 case "Reports.InvoiceProfit":
                     context.OpenReportWindow(() => WindowManager.Show<InvoicesProfitBrowser>(WindowSizeType.LargeRectangle));
+                    break;
+                case "Reports.InvoiceCostRepairPreview":
+                    context.OpenReportWindow(() => WindowManager.Show<InvoiceCostRepairPreview>(WindowSizeType.LargeRectangle));
                     break;
                 case "Reports.ShiftSummary":
                     context.OpenReportWindow(() => WindowManager.Show<DailySalesReport>(WindowSizeType.LargeRectangle));

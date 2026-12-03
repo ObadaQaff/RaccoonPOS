@@ -100,6 +100,11 @@ namespace RaccoonWarehouse.Helpers
             {
                 if (_updating || sender is not TextBox textBox) return;
 
+                // Ignore text changes caused by initial binding/selection setup.
+                // Only user-focused typing should filter and open the dropdown.
+                if (!textBox.IsKeyboardFocusWithin)
+                    return;
+
                 // WPF can raise TextChanged when SelectedIndex is initialized,
                 // before the report has explicitly refreshed the helper cache.
                 // Capture the original supplier source before filtering it away.

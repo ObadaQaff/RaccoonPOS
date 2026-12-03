@@ -1,0 +1,35 @@
+<Window x:Class="RaccoonWarehouse.Reports.InvoiceCostRepairPreview"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="معاينة إصلاح تكاليف الفواتير / Invoice Cost Repair Preview"
+        Height="760" Width="1500" WindowStartupLocation="CenterScreen"
+        Background="#F2F6FA" FlowDirection="RightToLeft">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <TextBlock Grid.Row="0" Text="معاينة تكاليف الفواتير الصفرية / Zero-cost invoice preview"
+                   FontSize="22" FontWeight="Bold" Foreground="#245B86" Margin="0,0,0,12"/>
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,12">
+            <DatePicker x:Name="FromDatePicker" Width="160" Margin="0,0,8,0"/>
+            <DatePicker x:Name="ToDatePicker" Width="160" Margin="0,0,8,0"/>
+            <Button Content="تحديث / Refresh" Width="130" Click="RefreshButton_Click"/>
+            <TextBlock x:Name="SummaryText" VerticalAlignment="Center" Margin="16,0,0,0" Foreground="#555"/>
+        </StackPanel>
+        <DataGrid x:Name="PreviewGrid" Grid.Row="2" AutoGenerateColumns="False" IsReadOnly="True"
+                  CanUserAddRows="False" AlternatingRowBackground="#F7FAFD">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="رقم الفاتورة / Invoice" Binding="{Binding InvoiceNumber}" Width="150"/>
+                <DataGridTextColumn Header="التاريخ / Date" Binding="{Binding InvoiceDate, StringFormat=yyyy-MM-dd HH:mm}" Width="150"/>
+                <DataGridTextColumn Header="الصنف / Product" Binding="{Binding ProductName}" Width="260"/>
+                <DataGridTextColumn Header="الكمية / Qty" Binding="{Binding Quantity, StringFormat=N3}" Width="100"/>
+                <DataGridTextColumn Header="التكلفة الحالية / Current" Binding="{Binding CurrentUnitCost, StringFormat=N3}" Width="140"/>
+                <DataGridTextColumn Header="تكلفة اللوت / Suggested" Binding="{Binding SuggestedUnitCost, StringFormat=N3}" Width="150"/>
+                <DataGridTextColumn Header="أرقام اللوت / Lots" Binding="{Binding StockLotIds}" Width="180"/>
+                <DataGridTextColumn Header="الحالة / Status" Binding="{Binding Status}" Width="240"/>
+            </DataGrid.Columns>
+        </DataGrid>
+    </Grid>
+</Window>

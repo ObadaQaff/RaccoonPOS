@@ -8,6 +8,7 @@ using RaccoonWarehouse.Application.Service.Settings;
 using RaccoonWarehouse.Core.Common;
 using RaccoonWarehouse.Core.Interface;
 using RaccoonWarehouse.Data;
+using RaccoonWarehouse.Data.Repository;
 using RaccoonWarehouse.Domain.Enums;
 using RaccoonWarehouse.Domain.Products;
 using RaccoonWarehouse.Domain.Products.DTOs;
@@ -34,10 +35,11 @@ namespace RaccoonWarehouse.Application.Service.Stocks
         private readonly IInventoryCostingSettingsService? _inventoryCostingSettingsService;
         private readonly IPosProductCatalogService? _posProductCatalogService;
         private readonly IPosProductCatalogRefreshQueue? _posProductCatalogRefreshQueue;
+        private readonly IDbContextFactory<ApplicationDbContext>? _contextFactory;
         private static readonly SemaphoreSlim PosSearchGate = new(1, 1);
 
         public StockService(ApplicationDbContext context, IUOW uow, IMapper mapper)
-            : this(context, uow, mapper, null, null, null, null)
+            : this(context, uow, mapper, null, null, null, null, null)
         {
         }
 
@@ -48,7 +50,8 @@ namespace RaccoonWarehouse.Application.Service.Stocks
             IAccountingService? accountingService,
             IInventoryCostingSettingsService? inventoryCostingSettingsService = null,
             IPosProductCatalogService? posProductCatalogService = null,
-            IPosProductCatalogRefreshQueue? posProductCatalogRefreshQueue = null) : base(context, uow, mapper)
+            IPosProductCatalogRefreshQueue? posProductCatalogRefreshQueue = null,
+            IDbContextFactory<ApplicationDbContext>? contextFactory = null) : base(context, uow, mapper)
         {
             _uow = uow;
             _mapper = mapper;
@@ -56,6 +59,7 @@ namespace RaccoonWarehouse.Application.Service.Stocks
             _inventoryCostingSettingsService = inventoryCostingSettingsService;
             _posProductCatalogService = posProductCatalogService;
             _posProductCatalogRefreshQueue = posProductCatalogRefreshQueue;
+            _contextFactory = contextFactory;
         }
 
         public override Task<Result<StockWriteDto>> UpdateAsync(StockWriteDto dto)
@@ -254,12 +258,13 @@ namespace RaccoonWarehouse.Application.Service.Stocks
 
             var requestedFactor = unit.QuantityPerUnit > 0 ? unit.QuantityPerUnit : 1m;
             var today = DateTime.Today;
+            var includeExpiredLots = await IncludeExpiredLotsForLegacyClearanceAsync();
             var lots = await _uow.GetRepository<StockLot>()
                 .GetAllAsQueryable()
                 .AsNoTracking()
                 .Where(lot => lot.ProductId == productId &&
                               lot.Status == BatchStatus.Active &&
-                              (!lot.ExpiryDate.HasValue || lot.ExpiryDate.Value.Date >= today) &&
+                              (includeExpiredLots || !lot.ExpiryDate.HasValue || lot.ExpiryDate.Value.Date >= today) &&
                               (lot.RemainingBaseQuantity > 0 || lot.RemainingQuantity > 0))
                 .OrderBy(lot => lot.ExpiryDate == null ? 1 : 0)
                 .ThenBy(lot => lot.ExpiryDate)
@@ -327,6 +332,7 @@ namespace RaccoonWarehouse.Application.Service.Stocks
             var unitRepo = _uow.GetRepository<ProductUnit>();
             var lotRepo = _uow.GetRepository<StockLot>();
             var today = DateTime.Today;
+            var includeExpiredLots = await IncludeExpiredLotsForLegacyClearanceAsync();
 
             var selectedUnit = await unitRepo.GetAllAsQueryable()
                 .FirstOrDefaultAsync(unit => unit.Id == productUnitId && unit.ProductId == productId);
@@ -339,7 +345,7 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                 .Where(lot =>
                     lot.ProductId == productId &&
                     lot.Status == BatchStatus.Active &&
-                    (!lot.ExpiryDate.HasValue || lot.ExpiryDate.Value >= today) &&
+                    (includeExpiredLots || !lot.ExpiryDate.HasValue || lot.ExpiryDate.Value >= today) &&
                     (lot.RemainingBaseQuantity > 0 || lot.RemainingQuantity > 0)
                     )
                 .Select(lot => lot.RemainingBaseQuantity > 0
@@ -366,6 +372,7 @@ namespace RaccoonWarehouse.Application.Service.Stocks
             var unitIds = keys.Select(x => x.ProductUnitId).ToList();
             var productIds = keys.Select(x => x.ProductId).Distinct().ToList();
             var today = DateTime.Today;
+            var includeExpiredLots = await IncludeExpiredLotsForLegacyClearanceAsync();
             var unitRepo = _uow.GetRepository<ProductUnit>();
             var lotRepo = _uow.GetRepository<StockLot>();
 
@@ -377,7 +384,7 @@ namespace RaccoonWarehouse.Application.Service.Stocks
             var totalsByProduct = await lotRepo.GetAllAsQueryable()
                 .Where(lot => productIds.Contains(lot.ProductId) &&
                               lot.Status == BatchStatus.Active &&
-                              (!lot.ExpiryDate.HasValue || lot.ExpiryDate.Value >= today) &&
+                              (includeExpiredLots || !lot.ExpiryDate.HasValue || lot.ExpiryDate.Value >= today) &&
                               (lot.RemainingBaseQuantity > 0 || lot.RemainingQuantity > 0)
                               )
                 .GroupBy(lot => lot.ProductId)
@@ -699,6 +706,7 @@ namespace RaccoonWarehouse.Application.Service.Stocks
 
             var unitIds = items.Select(x => x.ProductUnitId).Distinct().ToList();
             var productIds = items.Select(x => x.ProductId).Distinct().ToList();
+            var includeExpiredLots = await IncludeExpiredLotsForLegacyClearanceAsync();
             var selectedUnits = await unitRepo.GetAllAsQueryable()
                 .AsNoTracking()
                 .Where(unit => unitIds.Contains(unit.Id))
@@ -708,7 +716,8 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                 .AsNoTracking()
                 .Where(lot => productIds.Contains(lot.ProductId) &&
                               lot.Status == BatchStatus.Active &&
-                               (lot.RemainingBaseQuantity > 0 || lot.RemainingQuantity > 0)
+                              (includeExpiredLots || !lot.ExpiryDate.HasValue || lot.ExpiryDate.Value.Date >= DateTime.Today) &&
+                              (lot.RemainingBaseQuantity > 0 || lot.RemainingQuantity > 0)
                               )
                 .OrderBy(lot => lot.ProductId)
                 .ThenBy(lot => lot.ExpiryDate == null ? 1 : 0)
@@ -740,7 +749,7 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                     var productLots = lotsByProduct.TryGetValue(request.ProductId, out var availableProductLots)
                         ? availableProductLots
                         : new List<StockLot>();
-                    lots = OrderAvailableLots(productLots, costingMethod).ToList();
+                    lots = OrderAvailableLots(productLots, costingMethod, null, includeExpiredLots).ToList();
                     orderedLotsByProduct[request.ProductId] = lots;
                 }
 
@@ -880,10 +889,12 @@ namespace RaccoonWarehouse.Application.Service.Stocks
             if (pageSize <= 0)
                 pageSize = 60;
 
+            var includeExpiredLots = await IncludeExpiredLotsForLegacyClearanceAsync();
+
             var stockRepo = _uow.GetRepository<Stock>();
             var baseQuery = stockRepo.GetAllAsQueryable()
                 .AsNoTracking()
-                .Where(s => s.Quantity > 0 && s.Product != null);
+                .Where(s => (includeExpiredLots || s.Quantity > 0) && s.Product != null);
 
             if (subCategoryId.HasValue)
                 baseQuery = baseQuery.Where(s => s.Product!.SubCategoryId == subCategoryId.Value);
@@ -932,6 +943,7 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                     s.Product.TaxRate,
                     s.SalePrice,
                     AverageCost = s.ProductUnit != null ? s.ProductUnit.PurchasePrice : 0m,
+                    UnitSalePrice = s.ProductUnit != null ? s.ProductUnit.SalePrice : 0m,
                     IsDefaultSaleUnit = s.ProductUnit != null && s.ProductUnit.IsDefaultSaleUnit,
                     QuantityPerUnit = s.ProductUnit != null && s.ProductUnit.QuantityPerUnit > 0
                         ? s.ProductUnit.QuantityPerUnit
@@ -995,14 +1007,21 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                             SubCategoryId = preferred.SubCategoryId,
                             TaxExempt = preferred.TaxExempt,
                             TaxRate = preferred.TaxRate,
-                            CurrentSalePrice = preferred.SalePrice,
+                            CurrentSalePrice = preferred.SalePrice > 0m
+                                ? preferred.SalePrice
+                                : preferred.UnitSalePrice,
                             LastCostIncludingTax = ToTaxInclusiveCost(
                                 latestCostByProductUnit.TryGetValue(
-                                    (preferred.ProductId, preferred.ProductUnitId), out var lastCost) ? lastCost : 0m,
+                                    (preferred.ProductId, preferred.ProductUnitId), out var lastCost)
+                                    ? lastCost
+                                    : preferred.AverageCost,
                                 preferred.TaxExempt,
                                 preferred.TaxRate),
                             AverageCostIncludingTax = ToTaxInclusiveCost(
-                                preferred.AverageCost,
+                                latestCostByProductUnit.TryGetValue(
+                                    (preferred.ProductId, preferred.ProductUnitId), out var lotCostForDisplay)
+                                    ? lotCostForDisplay
+                                    : preferred.AverageCost,
                                 preferred.TaxExempt,
                                 preferred.TaxRate),
                             AvailableQuantity = availableBaseByProduct.TryGetValue(
@@ -1275,8 +1294,8 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                             StockQuantity = baseQuantityByProduct.TryGetValue(product.Id, out var totalBaseQuantity)
                                 ? totalBaseQuantity / (unit.QuantityPerUnit > 0 ? unit.QuantityPerUnit : 1m)
                                 : 0m,
-                            StockPurchasePrice = stock?.PurchasePrice ?? unit.PurchasePrice,
-                            StockSalePrice = stock?.SalePrice ?? unit.SalePrice,
+                            StockPurchasePrice = stock?.PurchasePrice > 0m ? stock.PurchasePrice : unit.PurchasePrice,
+                            StockSalePrice = stock?.SalePrice > 0m ? stock.SalePrice : unit.SalePrice,
                             AllowFractionalSale = unit.AllowFractionalSale,
                             FractionalPartsPerUnit = unit.FractionalPartsPerUnit,
                             FractionalPartName = unit.FractionalPartName,
@@ -1393,6 +1412,7 @@ namespace RaccoonWarehouse.Application.Service.Stocks
             var productUnitRepo = _uow.GetRepository<ProductUnit>();
             var unitRepo = _uow.GetRepository<Unit>();
             var now = NowInJordan();
+            var includeExpiredLots = await IncludeExpiredLotsForLegacyClearanceAsync();
             var touchedKeys = new HashSet<(int ProductId, int ProductUnitId)>();
             var outgoingProductIds = items
                 .Where(item => item.Quantity < 0)
@@ -1407,7 +1427,7 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                 : await lotRepo.GetAllAsQueryable()
                     .Where(lot => outgoingProductIds.Contains(lot.ProductId) &&
                                   lot.Status == BatchStatus.Active &&
-                                  (!lot.ExpiryDate.HasValue || lot.ExpiryDate.Value >= now.Date || (lot.SourcePurchaseLineId.HasValue && returnSources.Contains(lot.SourcePurchaseLineId.Value))) &&
+                                  (includeExpiredLots || !lot.ExpiryDate.HasValue || lot.ExpiryDate.Value >= now.Date || (lot.SourcePurchaseLineId.HasValue && returnSources.Contains(lot.SourcePurchaseLineId.Value))) &&
                                   (lot.RemainingBaseQuantity > 0 || lot.RemainingQuantity > 0)
                                   )
                     .ToListAsync();
@@ -1487,9 +1507,10 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                         : Math.Abs(dto.Quantity) * requestedFactor;
                     outgoingLotsByProduct.TryGetValue(dto.ProductId, out var availableLots);
                     var candidates = OrderAvailableLots(
-                        GetAvailableLots(availableLots ?? Enumerable.Empty<StockLot>(), dto),
+                        GetAvailableLots(availableLots ?? Enumerable.Empty<StockLot>(), dto, includeExpiredLots),
                         costingMethod,
-                        dto).ToList();
+                        dto,
+                        includeExpiredLots).ToList();
                     var totalAvailableBeforeConsumption = candidates.Sum(GetEffectiveRemainingBaseQuantity) / requestedFactor;
 
                     if (dto.SourcePurchaseLineId.HasValue && totalAvailableBeforeConsumption < Math.Abs(dto.Quantity))
@@ -1615,6 +1636,36 @@ namespace RaccoonWarehouse.Application.Service.Stocks
             foreach (var key in averageCostKeys)
                 await UpdateProductUnitAverageCostAsync(productUnitRepo, lotRepo, key.ProductId, key.ProductUnitId, now);
             LogStockTiming("product average cost synchronization", totalTiming, stepTiming);
+
+            var latestCardPrices = items
+                .Where(item => item.Quantity > 0 &&
+                               item.TransactionType == TransactionType.Purchase &&
+                               item.UpdateCatalogAverageCost &&
+                               item.PurchasePrice.GetValueOrDefault() > 0m &&
+                               item.SalePrice.GetValueOrDefault() > 0m)
+                .GroupBy(item => (item.ProductId, item.ProductUnitId))
+                .Select(group => new
+                {
+                    group.Key.ProductId,
+                    group.Key.ProductUnitId,
+                    LatestPurchasePrice = group.Last().PurchasePrice!.Value,
+                    LatestSalePrice = group.Last().SalePrice!.Value
+                })
+                .ToList();
+
+            foreach (var latest in latestCardPrices)
+            {
+                var unit = await productUnitRepo.GetAllAsQueryable()
+                    .FirstOrDefaultAsync(item => item.Id == latest.ProductUnitId && item.ProductId == latest.ProductId);
+                if (unit == null)
+                    continue;
+
+                unit.PurchasePrice = latest.LatestPurchasePrice;
+                unit.SalePrice = latest.LatestSalePrice;
+                unit.UpdatedDate = now;
+                await productUnitRepo.UpdateAsync(unit);
+            }
+            LogStockTiming("latest product-card prices synchronization", totalTiming, stepTiming);
 
             await _uow.CommitAsync();
             LogStockTiming("stock final database save", totalTiming, stepTiming);
@@ -1750,11 +1801,12 @@ namespace RaccoonWarehouse.Application.Service.Stocks
 
         private static IEnumerable<StockLot> GetAvailableLots(
             IEnumerable<StockLot> lots,
-            StockMovementPostDto? hint = null)
+            StockMovementPostDto? hint = null,
+            bool includeExpiredLots = false)
         {
             var availableLots = lots.Where(lot =>
                 lot.Status == BatchStatus.Active &&
-                (!lot.ExpiryDate.HasValue || lot.ExpiryDate.Value.Date >= DateTime.Today || hint?.SourcePurchaseLineId.HasValue == true) &&
+                (includeExpiredLots || !lot.ExpiryDate.HasValue || lot.ExpiryDate.Value.Date >= DateTime.Today || hint?.SourcePurchaseLineId.HasValue == true) &&
                 GetEffectiveRemainingBaseQuantity(lot) > 0
                 );
 
@@ -1796,11 +1848,12 @@ namespace RaccoonWarehouse.Application.Service.Stocks
         private static IEnumerable<StockLot> OrderAvailableLots(
             IEnumerable<StockLot> lots,
             InventoryCostingMethod costingMethod,
-            StockMovementPostDto? hint = null)
+            StockMovementPostDto? hint = null,
+            bool includeExpiredLots = false)
         {
             var ordered = lots.Where(lot =>
                 lot.Status == BatchStatus.Active &&
-                (!lot.ExpiryDate.HasValue || lot.ExpiryDate.Value.Date >= DateTime.Today || hint?.SourcePurchaseLineId.HasValue == true) &&
+                (includeExpiredLots || !lot.ExpiryDate.HasValue || lot.ExpiryDate.Value.Date >= DateTime.Today || hint?.SourcePurchaseLineId.HasValue == true) &&
                 GetEffectiveRemainingBaseQuantity(lot) > 0
                 );
 
@@ -1853,6 +1906,12 @@ namespace RaccoonWarehouse.Application.Service.Stocks
             return await _inventoryCostingSettingsService.GetCurrentMethodAsync();
         }
 
+        private async Task<bool> IncludeExpiredLotsForLegacyClearanceAsync()
+        {
+            return _inventoryCostingSettingsService != null
+                && await _inventoryCostingSettingsService.GetLegacyClearanceModeAsync();
+        }
+
         private static decimal ConvertLotCostToRequestedUnit(StockLot lot, decimal requestedFactor)
         {
             var lotFactor = lot.QuantityPerUnitSnapshot > 0 ? lot.QuantityPerUnitSnapshot : 1m;
@@ -1866,7 +1925,8 @@ namespace RaccoonWarehouse.Application.Service.Stocks
             IGenericRepository<Stock> stockRepo,
             IGenericRepository<StockLot> lotRepo,
             IEnumerable<(int ProductId, int ProductUnitId)> touchedKeys,
-            DateTime now)
+            DateTime now,
+            bool? includeExpiredLotsOverride = null)
         {
             var keys = touchedKeys
                 .Distinct()
@@ -1876,12 +1936,14 @@ namespace RaccoonWarehouse.Application.Service.Stocks
 
             var productIds = keys.Select(key => key.ProductId).Distinct().ToList();
             var productUnitIds = keys.Select(key => key.ProductUnitId).Distinct().ToList();
+            var includeExpiredLots = includeExpiredLotsOverride
+                ?? await IncludeExpiredLotsForLegacyClearanceAsync();
             var lotsQueryTiming = Stopwatch.StartNew();
             var lots = await lotRepo.GetAllAsQueryable()
                 .Where(l => productIds.Contains(l.ProductId) &&
                             productUnitIds.Contains(l.ProductUnitId) &&
                             l.Status == BatchStatus.Active &&
-                            (!l.ExpiryDate.HasValue || l.ExpiryDate.Value >= now.Date) &&
+                            (includeExpiredLots || !l.ExpiryDate.HasValue || l.ExpiryDate.Value >= now.Date) &&
                             l.RemainingQuantity > 0
                             )
                 .ToListAsync();
@@ -1955,11 +2017,12 @@ namespace RaccoonWarehouse.Application.Service.Stocks
             int productUnitId,
             DateTime now)
         {
+            var includeExpiredLots = await IncludeExpiredLotsForLegacyClearanceAsync();
             var lots = await lotRepo.GetAllAsQueryable()
                 .Where(l => l.ProductId == productId &&
                             l.ProductUnitId == productUnitId &&
                             l.Status == BatchStatus.Active &&
-                            (!l.ExpiryDate.HasValue || l.ExpiryDate.Value >= now.Date) &&
+                            (includeExpiredLots || !l.ExpiryDate.HasValue || l.ExpiryDate.Value >= now.Date) &&
                             l.RemainingQuantity > 0
                             )
                 .OrderBy(l => l.ExpiryDate == null ? 1 : 0)
@@ -1997,6 +2060,62 @@ namespace RaccoonWarehouse.Application.Service.Stocks
             stock.UpdatedDate = now;
             await stockRepo.UpdateAsync(stock);
 
+        }
+
+        public async Task RefreshAllStockSummariesAsync()
+        {
+            // This operation can outlive the settings dialog's scoped service
+            // when the user closes the window while the full recalculation is
+            // still running. Use a dedicated context/UOW for the whole job.
+            if (_contextFactory != null)
+            {
+                await using var refreshContext = await _contextFactory.CreateDbContextAsync();
+                refreshContext.Database.SetCommandTimeout(180);
+                using var refreshUow = new UOW(refreshContext, _mapper);
+
+                var includeExpiredLots = await refreshContext.AppSettings
+                    .AsNoTracking()
+                    .Where(setting => setting.Key == InventoryCostingSettingsService.LegacyClearanceModeKey)
+                    .Select(setting => setting.Value)
+                    .FirstOrDefaultAsync() is string enabledValue
+                    && bool.TryParse(enabledValue, out var enabled)
+                    && enabled;
+                var lotRepo = refreshUow.GetRepository<StockLot>();
+                var stockRepo = refreshUow.GetRepository<Stock>();
+                var now = NowInJordan();
+                var keys = await lotRepo.GetAllAsQueryable()
+                    .Where(lot => lot.Status == BatchStatus.Active &&
+                                  (lot.RemainingBaseQuantity > 0 || lot.RemainingQuantity > 0))
+                    .Select(lot => new { lot.ProductId, lot.ProductUnitId })
+                    .Distinct()
+                    .ToListAsync();
+
+                await SyncStockSummariesAsync(
+                    stockRepo,
+                    lotRepo,
+                    keys.Select(key => (key.ProductId, key.ProductUnitId)),
+                    now,
+                    includeExpiredLots);
+                await refreshUow.CommitAsync();
+                return;
+            }
+
+            var lotRepoFallback = _uow.GetRepository<StockLot>();
+            var stockRepoFallback = _uow.GetRepository<Stock>();
+            var fallbackNow = NowInJordan();
+            var keysFallback = await lotRepoFallback.GetAllAsQueryable()
+                .Where(lot => lot.Status == BatchStatus.Active &&
+                              (lot.RemainingBaseQuantity > 0 || lot.RemainingQuantity > 0))
+                .Select(lot => new { lot.ProductId, lot.ProductUnitId })
+                .Distinct()
+                .ToListAsync();
+
+            await SyncStockSummariesAsync(
+                stockRepoFallback,
+                lotRepoFallback,
+                keysFallback.Select(key => (key.ProductId, key.ProductUnitId)),
+                fallbackNow);
+            await _uow.CommitAsync();
         }
 
         private async Task<bool> IsLotUsedAsync(StockLot lot)
@@ -2130,6 +2249,7 @@ namespace RaccoonWarehouse.Application.Service.Stocks
             bool refreshCatalog = true,
             bool refreshStockSummary = true);
         Task RefreshStockSummariesAsync(IEnumerable<int> productIds, CancellationToken cancellationToken = default);
+        Task RefreshAllStockSummariesAsync();
         Task<Result<List<StockLotAllocationDto>>> AllocateOutgoingAsync(IEnumerable<StockAllocationRequestDto> requests);
         Task<Result<decimal>> GetAvailableQuantityInUnitAsync(int productId, int productUnitId);
         Task<Result<List<StockAvailabilityDto>>> GetAvailableQuantitiesInUnitsAsync(IEnumerable<StockAllocationRequestDto> requests);

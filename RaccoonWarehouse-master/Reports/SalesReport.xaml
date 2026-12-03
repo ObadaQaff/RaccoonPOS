@@ -73,6 +73,40 @@
             <Setter Property="IsReadOnly" Value="True"/>
         </Style>
 
+        <Style x:Key="SummaryCardBaseStyle" TargetType="Border">
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="BorderBrush" Value="#D0D7DD"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="12"/>
+            <Setter Property="Padding" Value="10"/>
+            <Setter Property="Margin" Value="6"/>
+        </Style>
+
+        <Style x:Key="SummaryPrimaryCardStyle" TargetType="Border" BasedOn="{StaticResource SummaryCardBaseStyle}">
+            <Setter Property="Background" Value="#EAF3FF"/>
+            <Setter Property="BorderBrush" Value="#8DB9EA"/>
+        </Style>
+
+        <Style x:Key="SummarySuccessCardStyle" TargetType="Border" BasedOn="{StaticResource SummaryCardBaseStyle}">
+            <Setter Property="Background" Value="#F4FBF7"/>
+            <Setter Property="BorderBrush" Value="#B9DEC8"/>
+        </Style>
+
+        <Style x:Key="SummaryWarningCardStyle" TargetType="Border" BasedOn="{StaticResource SummaryCardBaseStyle}">
+            <Setter Property="Background" Value="#FFF9EE"/>
+            <Setter Property="BorderBrush" Value="#E7D3A3"/>
+        </Style>
+
+        <Style x:Key="SummaryDangerCardStyle" TargetType="Border" BasedOn="{StaticResource SummaryCardBaseStyle}">
+            <Setter Property="Background" Value="#FFF7F7"/>
+            <Setter Property="BorderBrush" Value="#E8C4C4"/>
+        </Style>
+
+        <Style x:Key="SummarySecondaryCardStyle" TargetType="Border" BasedOn="{StaticResource SummaryCardBaseStyle}">
+            <Setter Property="Background" Value="#F7FAFD"/>
+            <Setter Property="BorderBrush" Value="#C8D5E2"/>
+        </Style>
+
     </Window.Resources>
 
     <Grid>
@@ -87,12 +121,14 @@
 
         <!-- HEADER -->
         <Border Background="#2478D4" Grid.Row="0">
+            <Grid>
             <TextBlock x:Name="ReportHeaderText" Text="تقرير المبيعات"
                        Foreground="White"
                        FontSize="24"
                        FontWeight="Bold"
                        VerticalAlignment="Center"
                        HorizontalAlignment="Center"/>
+            </Grid>
         </Border>
 
         <!-- CONTENT -->
@@ -242,35 +278,49 @@
 
             <!-- SUMMARY CARDS -->
             <UniformGrid x:Name="SummaryCardsGrid" Grid.Row="1" Columns="7" Margin="0,0,0,12">
-                <Border x:Name="TotalSalesCard" Background="White" CornerRadius="12" BorderBrush="#D0D7DD" BorderThickness="1" Padding="10" Margin="6">
+                <Border x:Name="TotalSalesCard" Style="{StaticResource SummaryPrimaryCardStyle}">
                     <StackPanel>
                         <TextBlock x:Name="TotalSalesLabel" Text="إجمالي البيع" Foreground="#666"/>
-                        <TextBlock x:Name="TotalSalesText" FontSize="18" FontWeight="Bold"/>
+                        <TextBlock x:Name="TotalSalesText" FontSize="20" FontWeight="Bold" Foreground="#1559A6"/>
                     </StackPanel>
                 </Border>
 
-                <Border x:Name="TotalTaxCard" Background="White" CornerRadius="12" BorderBrush="#D0D7DD" BorderThickness="1" Padding="10" Margin="6">
+                <Border x:Name="TotalDocumentsCard" Style="{StaticResource SummarySecondaryCardStyle}">
+                    <StackPanel>
+                        <TextBlock x:Name="TotalDocumentsLabel" Text="عدد الفواتير / Invoice count" Foreground="#666"/>
+                        <TextBlock x:Name="TotalDocumentsText" FontSize="19" FontWeight="Bold" Foreground="#245B86"/>
+                    </StackPanel>
+                </Border>
+
+                <Border x:Name="AverageInvoiceCard" Style="{StaticResource SummarySecondaryCardStyle}">
+                    <StackPanel>
+                        <TextBlock x:Name="AverageInvoiceLabel" Text="متوسط الفاتورة / Average invoice" Foreground="#666"/>
+                        <TextBlock x:Name="AverageInvoiceText" FontSize="19" FontWeight="Bold" Foreground="#245B86"/>
+                    </StackPanel>
+                </Border>
+
+                <Border x:Name="TotalTaxCard" Style="{StaticResource SummaryWarningCardStyle}">
                     <StackPanel>
                         <TextBlock Text="الضريبة" Foreground="#666"/>
                         <TextBlock x:Name="TotalTaxText" FontSize="18" FontWeight="Bold"/>
                     </StackPanel>
                 </Border>
 
-                <Border Background="White" CornerRadius="12" BorderBrush="#D0D7DD" BorderThickness="1" Padding="10" Margin="6">
+                <Border x:Name="TotalDiscountCard" Style="{StaticResource SummarySecondaryCardStyle}">
                     <StackPanel>
                         <TextBlock Text="الخصم" Foreground="#666"/>
                         <TextBlock x:Name="TotalDiscountText" FontSize="18" FontWeight="Bold"/>
                     </StackPanel>
                 </Border>
 
-                <Border Background="White" CornerRadius="12" BorderBrush="#D0D7DD" BorderThickness="1" Padding="10" Margin="6">
+                <Border x:Name="TotalReturnsCard" Style="{StaticResource SummaryDangerCardStyle}">
                     <StackPanel>
                         <TextBlock x:Name="TotalReturnsLabel" Text="المرتجعات" Foreground="#666"/>
                         <TextBlock x:Name="TotalReturnsText" FontSize="18" FontWeight="Bold"/>
                     </StackPanel>
                 </Border>
 
-                <Border x:Name="TotalDisplayedAmountCard" Visibility="Collapsed" Background="White" CornerRadius="12" BorderBrush="#D0D7DD" BorderThickness="1" Padding="10" Margin="6">
+                <Border x:Name="TotalDisplayedAmountCard" Visibility="Collapsed" Style="{StaticResource SummaryPrimaryCardStyle}">
                     <StackPanel>
                         <TextBlock Text="صافي المشتريات / Net purchases" Foreground="#666"/>
                         <TextBlock x:Name="TotalDisplayedAmountText" FontSize="18" FontWeight="Bold"/>
@@ -279,17 +329,17 @@
 
                
 
-                <Border x:Name="TotalCogsCard" Background="White" CornerRadius="12" BorderBrush="#D0D7DD" BorderThickness="1" Padding="10" Margin="6">
+                <Border x:Name="TotalCogsCard" Style="{StaticResource SummarySecondaryCardStyle}">
                     <StackPanel>
                         <TextBlock Text="COGS" Foreground="#666"/>
                         <TextBlock x:Name="TotalCogsText" FontSize="18" FontWeight="Bold"/>
                     </StackPanel>
                 </Border>
 
-                <Border x:Name="GrossProfitCard" Background="White" CornerRadius="12" BorderBrush="#D0D7DD" BorderThickness="1" Padding="10" Margin="6">
+                <Border x:Name="GrossProfitCard" Style="{StaticResource SummarySuccessCardStyle}">
                     <StackPanel>
                         <TextBlock Text="الربح" Foreground="#666"/>
-                        <TextBlock x:Name="GrossProfitText" FontSize="18" FontWeight="Bold"/>
+                        <TextBlock x:Name="GrossProfitText" FontSize="20" FontWeight="Bold" Foreground="#267A45"/>
                     </StackPanel>
                 </Border>
             </UniformGrid>

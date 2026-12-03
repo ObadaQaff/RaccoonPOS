@@ -944,7 +944,7 @@
                                                        HorizontalAlignment="Center"/>
 
                                             <TextBlock Grid.Row="4"
-                                                       Text="{Binding AverageCostIncludingTax, StringFormat=Avg: {0:N3}}"
+                                                       Text="{Binding AverageCostIncludingTax, StringFormat=Lot: {0:N3}}"
                                                        FontSize="9"
                                                        Foreground="{StaticResource AppTextBrush}"
                                                        HorizontalAlignment="Center"/>

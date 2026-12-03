@@ -204,6 +204,15 @@ namespace RaccoonWarehouse.Navigation
                     return;
 
                 var workArea = SystemParameters.WorkArea;
+
+                // A XAML MinWidth/MinHeight can otherwise prevent a window
+                // from being resized onto a smaller display. Keep the window
+                // usable without clipping while preserving its normal bounds
+                // on larger displays.
+                window.MinWidth = Math.Min(window.MinWidth, workArea.Width);
+                window.MinHeight = Math.Min(window.MinHeight, workArea.Height);
+                window.MaxWidth = workArea.Width;
+                window.MaxHeight = workArea.Height;
                 var width = window.Width > 0 ? window.Width : window.ActualWidth;
                 var height = window.Height > 0 ? window.Height : window.ActualHeight;
 

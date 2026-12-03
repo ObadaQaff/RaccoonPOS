@@ -21,7 +21,9 @@ using RaccoonWarehouse.Domain.Products;
 using RaccoonWarehouse.Domain.Products.DTOs;
 using RaccoonWarehouse.Domain.Reports.Financial.Dtos;
 using RaccoonWarehouse.Domain.Reports.Financial.Filters;
+using RaccoonWarehouse.Domain.Reports.Invoices.Dtos;
 using RaccoonWarehouse.Domain.Reports.Sales.Dtos;
+using RaccoonWarehouse.Domain.StockTransactions;
 using RaccoonWarehouse.Domain.Users;
 using RaccoonWarehouse.Domain.Users.DTOs;
 using RaccoonWarehouse.Domain.Vouchers.DTOs;
@@ -1883,7 +1885,102 @@ namespace RaccoonWarehouse.Application.Service.Invoices
                     $"Failed to determine the sales report date range: {ex.Message}");
             }
         }
+
+        public async Task<Result<List<InvoiceCostRepairPreviewDto>>> GetZeroCostInvoiceRepairPreviewAsync(
+            DateTime? from = null,
+            DateTime? to = null)
+        {
+            var invoiceRepo = _uow.GetRepository<Invoice>();
+            var lineRepo = _uow.GetRepository<InvoiceLine>();
+            var transactionRepo = _uow.GetRepository<StockTransaction>();
+
+            var invoiceQuery = invoiceRepo.GetAllAsQueryable()
+                .AsNoTracking()
+                .Where(invoice => invoice.InvoiceType == InvoiceType.Sale ||
+                                  invoice.InvoiceType == InvoiceType.EndpointOrder);
+
+            if (from.HasValue)
+                invoiceQuery = invoiceQuery.Where(invoice => invoice.CreatedDate >= from.Value);
+            if (to.HasValue)
+                invoiceQuery = invoiceQuery.Where(invoice => invoice.CreatedDate <= to.Value);
+
+            var zeroCostLines = await lineRepo.GetAllAsQueryable()
+                .AsNoTracking()
+                .Where(line => line.UnitCost == 0m &&
+                               invoiceQuery.Select(invoice => invoice.Id).Contains(line.InvoiceId))
+                .Select(line => new
+                {
+                    line.Id,
+                    line.InvoiceId,
+                    line.ProductId,
+                    line.ProductUnitId,
+                    ProductName = line.Product != null ? line.Product.Name : null,
+                    line.Quantity,
+                    InvoiceNumber = line.Invoice!.InvoiceNumber,
+                    InvoiceDate = line.Invoice.CreatedDate
+                })
+                .ToListAsync();
+
+            if (zeroCostLines.Count == 0)
+                return Result<List<InvoiceCostRepairPreviewDto>>.Ok(new List<InvoiceCostRepairPreviewDto>());
+
+            var invoiceIds = zeroCostLines.Select(line => line.InvoiceId).Distinct().ToList();
+            var productIds = zeroCostLines.Select(line => line.ProductId).Distinct().ToList();
+            var unitIds = zeroCostLines.Select(line => line.ProductUnitId).Distinct().ToList();
+
+            var transactions = await transactionRepo.GetAllAsQueryable()
+                .AsNoTracking()
+                .Where(transaction => transaction.InvoiceId.HasValue &&
+                                      invoiceIds.Contains(transaction.InvoiceId.Value) &&
+                                      productIds.Contains(transaction.ProductId) &&
+                                      unitIds.Contains(transaction.ProductUnitId) &&
+                                      transaction.BaseQuantity < 0 &&
+                                      transaction.StockLotId.HasValue)
+                .Select(transaction => new
+                {
+                    InvoiceId = transaction.InvoiceId!.Value,
+                    transaction.ProductId,
+                    transaction.ProductUnitId,
+                    transaction.StockLotId,
+                    LotCost = transaction.StockLot != null ? transaction.StockLot.PurchasePrice : 0m
+                })
+                .ToListAsync();
+
+            var previews = zeroCostLines.Select(line =>
+            {
+                var matches = transactions
+                    .Where(transaction => transaction.InvoiceId == line.InvoiceId &&
+                                          transaction.ProductId == line.ProductId &&
+                                          transaction.ProductUnitId == line.ProductUnitId)
+                    .ToList();
+                var lotIds = matches.Where(match => match.StockLotId.HasValue)
+                    .Select(match => match.StockLotId!.Value).Distinct().ToList();
+                var costs = matches.Where(match => match.LotCost > 0m)
+                    .Select(match => match.LotCost).Distinct().ToList();
+
+                return new InvoiceCostRepairPreviewDto
+                {
+                    InvoiceId = line.InvoiceId,
+                    InvoiceNumber = line.InvoiceNumber,
+                    InvoiceDate = line.InvoiceDate,
+                    InvoiceLineId = line.Id,
+                    ProductId = line.ProductId,
+                    ProductUnitId = line.ProductUnitId,
+                    ProductName = line.ProductName,
+                    Quantity = line.Quantity,
+                    SuggestedUnitCost = costs.Count == 1 ? costs[0] : null,
+                    Status = costs.Count == 1
+                        ? "Ready"
+                        : costs.Count == 0 ? "No positive lot cost found" : "Multiple lot costs; review required",
+                    StockLotIds = lotIds
+                };
+            }).OrderByDescending(item => item.InvoiceDate).ThenBy(item => item.ProductName).ToList();
+
+            return Result<List<InvoiceCostRepairPreviewDto>>.Ok(previews);
+        }
+
     }
+
     public interface IInvoiceService : IGenericService<Invoice, InvoiceWriteDto, InvoiceReadDto>
     {
 
@@ -1925,6 +2022,7 @@ namespace RaccoonWarehouse.Application.Service.Invoices
         Task<Result<List<InvoiceReadDto>>> GetHeldPOSInvoicesAsync();
         Task<Result<(FinancialSummaryDto summary, List<SalesReportRowDto> rows)>>
                 GetSalesReportAsync(FinancialSummaryFilterDto filter, InvoiceType? type = null, bool? isPOS = null, bool includePurchases = false);
+        Task<Result<List<InvoiceCostRepairPreviewDto>>> GetZeroCostInvoiceRepairPreviewAsync(DateTime? from = null, DateTime? to = null);
         Task<Result<(DateTime? from, DateTime? to)>> GetSalesReportDateRangeAsync(bool includePurchases = false);
     }
 }

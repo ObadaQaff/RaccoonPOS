@@ -449,9 +449,6 @@ namespace RaccoonWarehouse.Application.Service.Products
             if (alternateBarcodes.Count != alternateBarcodes.Distinct(StringComparer.OrdinalIgnoreCase).Count())
                 return "لا يمكن تكرار الرمز المماثل / Alternate barcodes must be unique.";
 
-            if (productDto.ITEMCODE.HasValue && alternateBarcodes.Any(barcode => barcode == productDto.ITEMCODE.Value.ToString()))
-                return "الرمز المماثل يجب أن يختلف عن الباركود الرئيسي / An alternate barcode must differ from the primary barcode.";
-
             var existingUnitIds = unitsDto
                 .Where(dto => dto.Id > 0)
                 .Select(dto => dto.Id)
@@ -470,6 +467,41 @@ namespace RaccoonWarehouse.Application.Service.Products
                 .Select(barcode => barcode.NormalizedBarcode)
                 .ToListAsync();
             existingAlternate.AddRange(existingIndexedAlternate);
+
+            // Existing imported data may contain the product's primary barcode
+            // as an alternate barcode on the same product unit. Re-saving the
+            // product (for example, changing only its sale price) must not treat
+            // that unchanged value as a newly conflicting barcode. A primary
+            // barcode is still rejected when it belongs to another product/unit.
+            if (productDto.ITEMCODE.HasValue &&
+                alternateBarcodes.Any(barcode => barcode == productDto.ITEMCODE.Value.ToString()))
+            {
+                var primaryBarcode = productDto.ITEMCODE.Value.ToString();
+                var belongsToSameProduct = await unitRepo.GetAllAsQueryable()
+                    .Where(unit => existingUnitIds.Contains(unit.Id))
+                    .Where(unit => unit.AlternateBarcode != null && unit.AlternateBarcode == primaryBarcode)
+                    .AnyAsync();
+
+                var belongsToSameProductIndexedBarcode = await barcodeRepo.GetAllAsQueryable()
+                    .Where(barcode => barcode.NormalizedBarcode == primaryBarcode)
+                    .Where(barcode => existingUnitIds.Contains(barcode.ProductUnitId))
+                    .AnyAsync();
+
+                if (belongsToSameProduct || belongsToSameProductIndexedBarcode)
+                {
+                    // Imported/legacy records may copy the primary barcode into
+                    // the alternate-barcode field. It is not an additional
+                    // barcode and must not block saving unrelated edits such as
+                    // changing the sale price.
+                    alternateBarcodes = alternateBarcodes
+                        .Where(barcode => !string.Equals(barcode, primaryBarcode, StringComparison.OrdinalIgnoreCase))
+                        .ToList();
+                }
+                else
+                {
+                    return "الرمز المماثل يجب أن يختلف عن الباركود الرئيسي / An alternate barcode must differ from the primary barcode.";
+                }
+            }
 
             if (alternateBarcodes.Any(barcode => existingAlternate.Any(existing =>
                     string.Equals(existing, barcode, StringComparison.OrdinalIgnoreCase))))

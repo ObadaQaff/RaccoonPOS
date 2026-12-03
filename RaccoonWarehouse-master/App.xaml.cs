@@ -966,7 +966,8 @@ END;";
                 sp.GetRequiredService<IAccountingService>(),
                 sp.GetRequiredService<IInventoryCostingSettingsService>(),
                 sp.GetRequiredService<IPosProductCatalogService>(),
-                sp.GetRequiredService<IPosProductCatalogRefreshQueue>()));
+                sp.GetRequiredService<IPosProductCatalogRefreshQueue>(),
+                sp.GetRequiredService<IDbContextFactory<ApplicationDbContext>>()));
             services.AddScoped<IStockTransactionService, StockTransactionService>();
             services.AddScoped<IStockDocumentService>(sp => new StockDocumentService(
                 sp.GetRequiredService<ApplicationDbContext>(),
@@ -1184,6 +1185,7 @@ END;";
             services.AddTransient<SearchSalesInvoiceWindow>();
             services.AddTransient<SearchVoucherWindow>();
             services.AddTransient<InvoicesProfitBrowser>();
+            services.AddTransient<InvoiceCostRepairPreview>();
             services.AddTransient<DailySalesReport>();
             services.AddTransient<ShiftSearchWindow>();
             services.AddTransient<Invoices.POS>();

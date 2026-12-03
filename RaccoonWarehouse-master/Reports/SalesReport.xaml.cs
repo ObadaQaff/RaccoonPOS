@@ -164,7 +164,7 @@ namespace RaccoonWarehouse.Reports
                     PosFilterPanel.Visibility = Visibility.Collapsed;
                     VoucherSummaryGrid.Visibility = Visibility.Collapsed;
                     TotalDisplayedAmountCard.Visibility = Visibility.Visible;
-                    SummaryCardsGrid.Columns = 5;
+                    SummaryCardsGrid.Columns = 7;
                     TotalCogsCard.Visibility = Visibility.Collapsed;
                     GrossProfitCard.Visibility = Visibility.Collapsed;
                     if (SalesReportGrid.Columns.Count > 9)
@@ -174,6 +174,8 @@ namespace RaccoonWarehouse.Reports
                     }
                     ReportHeaderText.Text = UiText.T("تقرير المشتريات", "Purchase Report");
                     TotalSalesLabel.Text = UiText.T("إجمالي الشراء", "Total purchases");
+                    TotalDocumentsLabel.Text = UiText.T("عدد فواتير الشراء", "Purchase invoice count");
+                    AverageInvoiceLabel.Text = UiText.T("متوسط فاتورة الشراء", "Average purchase invoice");
                     TotalReturnsLabel.Text = UiText.T("مرتجعات الشراء", "Purchase returns");
                 }
                 else
@@ -189,8 +191,12 @@ namespace RaccoonWarehouse.Reports
                     PosFilterPanel.Visibility = Visibility.Visible;
                     VoucherSummaryGrid.Visibility = Visibility.Visible;
                     TotalDisplayedAmountCard.Visibility = Visibility.Collapsed;
-                    SummaryCardsGrid.Columns = 7;
+                    SummaryCardsGrid.Columns = 9;
+                    TotalDocumentsLabel.Text = UiText.T("عدد الفواتير", "Invoice count");
+                    AverageInvoiceLabel.Text = UiText.T("متوسط الفاتورة", "Average invoice");
                 }
+
+                OrderSummaryCards();
 
                 InvoiceTypeComboBox.SelectedIndex = 0;
 
@@ -379,6 +385,31 @@ namespace RaccoonWarehouse.Reports
             }
         }
 
+        private void OrderSummaryCards()
+        {
+            var discountCard = (UIElement)((FrameworkElement)TotalDiscountText.Parent!).Parent!;
+            var returnsCard = (UIElement)((FrameworkElement)TotalReturnsText.Parent!).Parent!;
+
+            var orderedCards = new UIElement[]
+            {
+                TotalSalesCard,
+                TotalDocumentsCard,
+                GrossProfitCard,
+                TotalCogsCard,
+                TotalTaxCard,
+                discountCard,
+                returnsCard,
+                AverageInvoiceCard,
+                TotalDisplayedAmountCard
+            };
+
+            foreach (var card in orderedCards)
+                SummaryCardsGrid.Children.Remove(card);
+
+            foreach (var card in orderedCards)
+                SummaryCardsGrid.Children.Add(card);
+        }
+
         private void FillSummary(List<SalesReportRowDto> data)
         {
             if (_purchaseReportMode)
@@ -392,6 +423,8 @@ namespace RaccoonWarehouse.Reports
                 var netPurchaseAmount = totalPurchases - totalPurchaseReturns;
 
                 TotalSalesText.Text = totalPurchases.ToString("N2");
+                TotalDocumentsText.Text = purchases.Count.ToString("N0");
+                AverageInvoiceText.Text = (purchases.Count == 0 ? 0m : totalPurchases / purchases.Count).ToString("N2");
                 TotalReturnsText.Text = totalPurchaseReturns.ToString("N2");
                 TotalTaxText.Text = totalPurchaseTax.ToString("N2");
                 TotalDiscountText.Text = totalPurchaseDiscount.ToString("N2");
@@ -430,7 +463,7 @@ namespace RaccoonWarehouse.Reports
             }
 
             var countedSales = data.Where(IsCountedSale).ToList();
-            decimal totalSales = countedSales.Sum(x => x.SubTotal);
+            decimal totalSales = countedSales.Sum(x => x.Total);
             decimal totalReturns = data.Where(IsReturn).Sum(x => x.ReturnAmount);
             decimal totalTax = countedSales.Sum(x => x.TotalTax);
             decimal totalDiscount = countedSales.Sum(x => x.Discount);
@@ -451,6 +484,8 @@ namespace RaccoonWarehouse.Reports
             CreditTotalText.Text = PaymentTotal(PaymentType.Credit).ToString("N2");
 
             TotalSalesText.Text = totalSales.ToString("N2");
+            TotalDocumentsText.Text = countedSales.Count.ToString("N0");
+            AverageInvoiceText.Text = (countedSales.Count == 0 ? 0m : totalSales / countedSales.Count).ToString("N2");
             TotalReturnsText.Text = totalReturns.ToString("N2");
             TotalTaxText.Text = totalTax.ToString("N2");
             TotalDiscountText.Text = totalDiscount.ToString("N2");
@@ -461,6 +496,8 @@ namespace RaccoonWarehouse.Reports
         private void ClearSummary()
         {
             TotalSalesText.Text = "0";
+            TotalDocumentsText.Text = "0";
+            AverageInvoiceText.Text = "0.00";
             TotalReturnsText.Text = "0";
             TotalDisplayedAmountText.Text = "0";
             TotalTaxText.Text = "0";
