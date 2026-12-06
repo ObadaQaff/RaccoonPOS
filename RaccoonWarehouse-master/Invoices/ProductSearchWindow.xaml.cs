@@ -1,4 +1,5 @@
 using RaccoonWarehouse.Application.Service.Products;
+using RaccoonWarehouse.Application.Service.Sales;
 using RaccoonWarehouse.Application.Service.Stocks;
 using RaccoonWarehouse.Application.Service.Users;
 using RaccoonWarehouse.Domain.Products.DTOs;
@@ -33,6 +34,7 @@ using System.Windows.Shapes;
 using System.Windows.Threading;
 using System.Threading;
 using RaccoonWarehouse.Helpers.Localization;
+using RaccoonWarehouse.Common.Loading;
 using RaccoonWarehouse.Helpers;
 using RaccoonWarehouse.Application.Service.Settings;
 using RaccoonWarehouse.Domain.Settings;
@@ -81,9 +83,14 @@ namespace RaccoonWarehouse.Invoices
     /// </summary>
     public partial class ProductSearchWindow : Window
     {
+        public static event Action? CatalogSnapshotReloaded;
+
+        public static void NotifyCatalogSnapshotReloaded()
+            => CatalogSnapshotReloaded?.Invoke();
+
         static ProductSearchWindow()
         {
-            PosProductCatalogRefreshQueue.CatalogRefreshed += InvalidateCatalogCache;
+            PosProductCatalogRefreshQueue.CatalogRefreshed += RefreshCachedProductStock;
             RaccoonWarehouse.Common.CatalogRefreshNotifier.CatalogChanged
                 += (_, _) => InvalidateCatalogCache();
         }
@@ -94,10 +101,13 @@ namespace RaccoonWarehouse.Invoices
         private static Task<List<PosProductSearchResultDto>>? _catalogLoadTask;
         private static DateTimeOffset _catalogLoadedAt;
         private static readonly TimeSpan CatalogCacheLifetime = TimeSpan.FromMinutes(10);
+        private static Dictionary<string, IReadOnlyList<PosProductSearchResultDto>> _barcodeIndex
+            = new(StringComparer.OrdinalIgnoreCase);
         private readonly IProductService _productService;
         private readonly IStockService _stockService;
         private readonly IUserService _userService;
         private readonly IPosRowColorRuleService? _rowColorRuleService;
+        private readonly ILoadingService? _loadingService;
         private readonly IReadOnlyList<PosRowColorRule>? _preloadedColorRules;
         private readonly Func<ProductSearchRow, Task<bool>>? _onAddProduct;
         private readonly bool _hasPreloadedSupplierLookup;
@@ -108,6 +118,7 @@ namespace RaccoonWarehouse.Invoices
         private CancellationTokenSource? _searchCancellation;
         private int _searchVersion;
         private bool _isAddingProduct;
+        private bool _suppressSearchTextChanged;
         private bool _isInitializing;
         private bool _isClosing;
         private bool _isRefreshingColorRules;
@@ -134,7 +145,8 @@ namespace RaccoonWarehouse.Invoices
             IPosRowColorRuleService? rowColorRuleService = null,
             string ruleScope = "ProductSearch",
             IEnumerable<RaccoonWarehouse.Domain.Users.DTOs.UserReadDto>? preloadedSupplierLookupItems = null,
-            IReadOnlyList<PosRowColorRule>? preloadedColorRules = null)
+            IReadOnlyList<PosRowColorRule>? preloadedColorRules = null,
+            ILoadingService? loadingService = null)
         {
             
             InitializeComponent();
@@ -143,6 +155,7 @@ namespace RaccoonWarehouse.Invoices
             _stockService = stockService;
             _userService = userService;
             _rowColorRuleService = rowColorRuleService;
+            _loadingService = loadingService;
             _preloadedColorRules = preloadedColorRules?.Count > 0
                 ? preloadedColorRules
                 : null;
@@ -170,7 +183,8 @@ namespace RaccoonWarehouse.Invoices
             Closed += ProductSearchWindow_Closed;
             RaccoonWarehouse.Common.CatalogRefreshNotifier.CatalogChanged
                 += ProductCatalogChanged;
-            PosProductCatalogRefreshQueue.CatalogRefreshed += RefreshStockResults;
+            CatalogSnapshotReloaded += CatalogSnapshotReloadedHandler;
+            PosProductCatalogRefreshQueue.CatalogRefreshed += CatalogRefreshed;
             PosRowColorRuleService.RulesChanged += PosRowColorRuleService_RulesChanged;
         }
 
@@ -178,8 +192,16 @@ namespace RaccoonWarehouse.Invoices
         {
             _isInitializing = true;
             SetLoadingState(true);
+            _loadingService?.Show();
+            _loadingService?.UpdateProgress(
+                0,
+                UiText.T("جاري فتح بحث المنتجات...", "Opening product search..."),
+                UiText.T("تجهيز بيانات البحث", "Preparing search data"));
             try
             {
+                if (_loadingService != null)
+                    await Dispatcher.Yield(DispatcherPriority.Render);
+
                 try
                 {
                     await WarmCatalogCacheAsync();
@@ -204,15 +226,20 @@ namespace RaccoonWarehouse.Invoices
                 else
                     await LoadSupplierFilterAsync();
                 await Dispatcher.BeginInvoke(() =>
-                {
-                    SearchTextBox.Focus();
-                    Keyboard.Focus(SearchTextBox);
-                }, DispatcherPriority.Input);
+                    FocusProductNameSearchBox(selectAll: true), DispatcherPriority.Input);
             }
             finally
             {
+                _loadingService?.UpdateProgress(
+                    100,
+                    UiText.T("اكتمل فتح بحث المنتجات", "Product search is ready"),
+                    UiText.T("يمكنك الآن البحث عن المنتجات", "You can now search for products"));
+                _loadingService?.Hide();
                 _isInitializing = false;
                 SetLoadingState(false);
+                await Dispatcher.BeginInvoke(
+                    () => FocusProductNameSearchBox(selectAll: true),
+                    DispatcherPriority.Input);
 
                 // A debounce tick can occur while the catalog is warming and
                 // be deferred by PerformSearchAsync. Run it once after the
@@ -228,13 +255,19 @@ namespace RaccoonWarehouse.Invoices
                 return;
 
             Dispatcher.BeginInvoke(() =>
-            {
-                if (!_isClosing && IsLoaded && SearchTextBox.IsEnabled)
-                {
-                    SearchTextBox.Focus();
-                    Keyboard.Focus(SearchTextBox);
-                }
-            }, DispatcherPriority.Input);
+                () => FocusProductNameSearchBox(selectAll: true),
+                DispatcherPriority.Input);
+        }
+
+        private void FocusProductNameSearchBox(bool selectAll)
+        {
+            if (_isClosing || !IsLoaded || !SearchTextBox.IsEnabled)
+                return;
+
+            SearchTextBox.Focus();
+            Keyboard.Focus(SearchTextBox);
+            if (selectAll)
+                SearchTextBox.SelectAll();
         }
 
         private void SetLoadingState(bool isLoading)
@@ -251,16 +284,40 @@ namespace RaccoonWarehouse.Invoices
         {
             _isClosing = true;
             PosRowColorRuleService.RulesChanged -= PosRowColorRuleService_RulesChanged;
-            PosProductCatalogRefreshQueue.CatalogRefreshed -= RefreshStockResults;
+            PosProductCatalogRefreshQueue.CatalogRefreshed -= CatalogRefreshed;
             RaccoonWarehouse.Common.CatalogRefreshNotifier.CatalogChanged
                 -= ProductCatalogChanged;
+            CatalogSnapshotReloaded -= CatalogSnapshotReloadedHandler;
             _searchDebounceTimer.Stop();
             _searchCancellation?.Cancel();
             _searchCancellation?.Dispose();
             _searchCancellation = null;
         }
 
+        private void CatalogSnapshotReloadedHandler()
+        {
+            if (_isClosing || !IsLoaded)
+                return;
+
+            Dispatcher.BeginInvoke(new Action(async () =>
+            {
+                if (_isClosing || !IsLoaded || _isInitializing)
+                    return;
+
+                _searchCancellation?.Cancel();
+                _searchDebounceTimer.Stop();
+
+                if (_rowColorRuleService != null)
+                    await RefreshColorRulesAsync();
+                else if (HasSearchCriteria())
+                    await RunSearchSafelyAsync();
+            }), DispatcherPriority.Background);
+        }
+
         private void ProductCatalogChanged(object? sender, EventArgs e)
+            => RefreshStockResults();
+
+        private void CatalogRefreshed(IReadOnlyList<int> productIds)
             => RefreshStockResults();
 
         private void RefreshStockResults()
@@ -415,7 +472,11 @@ namespace RaccoonWarehouse.Invoices
                 _partialSaleUnitIndex[productId] = snapshot;
                 PartialSaleUnitOverrides[productId] = (++_partialSaleUnitVersion, snapshot);
                 if (_catalogLoadTask?.IsCompletedSuccessfully == true)
-                    _catalogLoadTask = Task.FromResult(PatchCatalogUnits(_catalogLoadTask.Result, productId, snapshot));
+                {
+                    var updated = PatchCatalogUnits(_catalogLoadTask.Result, productId, snapshot);
+                    _catalogLoadTask = Task.FromResult(updated);
+                    _barcodeIndex = BuildBarcodeIndex(updated);
+                }
             }
         }
 
@@ -441,6 +502,63 @@ namespace RaccoonWarehouse.Invoices
                         IsDefaultPurchaseUnit = row.IsDefaultPurchaseUnit,
                         Unit = new UnitReadDto { Name = row.UnitName ?? "" }
                     }).ToArray());
+
+        private static Dictionary<string, IReadOnlyList<PosProductSearchResultDto>> BuildBarcodeIndex(
+            IReadOnlyList<PosProductSearchResultDto> catalog)
+        {
+            var index = new Dictionary<string, List<PosProductSearchResultDto>>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var row in catalog)
+            {
+                var barcodes = new[]
+                {
+                    row.ItemCode?.ToString(),
+                    row.AlternateBarcode
+                };
+
+                foreach (var barcode in barcodes
+                             .Select(BarcodeLookup.Normalize)
+                             .Where(value => !string.IsNullOrWhiteSpace(value))
+                             .Distinct(StringComparer.OrdinalIgnoreCase))
+                {
+                    if (!index.TryGetValue(barcode!, out var rows))
+                    {
+                        rows = new List<PosProductSearchResultDto>();
+                        index[barcode!] = rows;
+                    }
+
+                    rows.Add(row);
+                }
+            }
+
+            return index.ToDictionary(
+                entry => entry.Key,
+                entry => (IReadOnlyList<PosProductSearchResultDto>)entry.Value
+                    .GroupBy(row => (row.ProductId, row.ProductUnitId))
+                    .Select(group => group.First())
+                    .ToList(),
+                StringComparer.OrdinalIgnoreCase);
+        }
+
+        public static bool TryGetCachedBarcodeRows(
+            string barcode,
+            out IReadOnlyList<PosProductSearchResultDto> rows)
+        {
+            lock (CatalogCacheSync)
+            {
+                if (_catalogLoadTask?.IsCompletedSuccessfully == true &&
+                    DateTimeOffset.UtcNow - _catalogLoadedAt < CatalogCacheLifetime &&
+                    _barcodeIndex.TryGetValue(barcode, out var cachedRows))
+                {
+                    rows = cachedRows;
+                    return true;
+                }
+
+            }
+
+            rows = Array.Empty<PosProductSearchResultDto>();
+            return false;
+        }
 
         private static List<PosProductSearchResultDto> PatchCatalogUnits(
             IReadOnlyList<PosProductSearchResultDto> catalog, int productId, IReadOnlyList<ProductUnitReadDto> units)
@@ -490,7 +608,83 @@ namespace RaccoonWarehouse.Invoices
                 // query is still running.
                 if (_catalogLoadTask?.IsCompleted != false)
                     _catalogLoadTask = null;
+                _barcodeIndex = new Dictionary<string, IReadOnlyList<PosProductSearchResultDto>>(
+                    StringComparer.OrdinalIgnoreCase);
                 _partialSaleCatalogLoadGeneration++;
+            }
+        }
+
+        private static void RefreshCachedProductStock(IReadOnlyList<int> productIds)
+        {
+            if (productIds.Count == 0)
+                return;
+
+            // The refresh queue raises this event from its background worker.
+            // Complete the targeted cache patch before notifying open windows,
+            // so a search never runs against the previous stock snapshot.
+            RefreshCachedProductStockAsync(productIds).GetAwaiter().GetResult();
+        }
+
+        private static async Task RefreshCachedProductStockAsync(IReadOnlyList<int> productIds)
+        {
+            try
+            {
+                var app = System.Windows.Application.Current as RaccoonWarehouse.App;
+                if (app?.ServiceProvider == null)
+                    return;
+
+                using var scope = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions
+                    .CreateScope(app.ServiceProvider);
+                var stockService = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions
+                    .GetRequiredService<IStockService>(scope.ServiceProvider);
+                var result = await stockService.GetPosProductStockAsync(productIds);
+                if (!result.Success)
+                    return;
+
+                var stockRows = (result.Data ?? new List<PosProductSearchResultDto>())
+                    .GroupBy(row => (row.ProductId, row.ProductUnitId))
+                    .ToDictionary(group => group.Key, group => group.First());
+                var affectedProducts = productIds.ToHashSet();
+
+                lock (CatalogCacheSync)
+                {
+                    if (_catalogLoadTask?.IsCompletedSuccessfully != true)
+                        return;
+
+                    var updated = _catalogLoadTask.Result
+                        .Select(row =>
+                        {
+                            if (!affectedProducts.Contains(row.ProductId))
+                                return row;
+
+                            if (stockRows.TryGetValue((row.ProductId, row.ProductUnitId), out var stock))
+                            {
+                                row.StockQuantity = stock.StockQuantity;
+                                row.StockPurchasePrice = stock.StockPurchasePrice;
+                                row.StockSalePrice = stock.StockSalePrice;
+                                row.ExpiryDate = stock.ExpiryDate;
+                                row.AvailableToSale = stock.AvailableToSale;
+                                row.StockStatus = stock.StockStatus;
+                            }
+                            else
+                            {
+                                row.StockQuantity = 0m;
+                                row.AvailableToSale = false;
+                                row.StockStatus = "OutOfStock";
+                            }
+
+                            return row;
+                        })
+                        .ToList();
+
+                    _catalogLoadTask = Task.FromResult(updated);
+                    _barcodeIndex = BuildBarcodeIndex(updated);
+                    _catalogLoadedAt = DateTimeOffset.UtcNow;
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[POS catalog cache] Targeted stock refresh failed: {ex}");
             }
         }
 
@@ -541,6 +735,7 @@ namespace RaccoonWarehouse.Invoices
                 foreach (var entry in pending.Where(entry => entry.Value.Units != null))
                     rows = PatchCatalogUnits(rows, entry.Key, entry.Value.Units!);
                 _partialSaleUnitIndex = IndexCatalogUnits(rows);
+                _barcodeIndex = BuildBarcodeIndex(rows);
                 foreach (var entry in pending.Where(entry => entry.Value.Units == null))
                     _partialSaleUnitIndex.Remove(entry.Key);
                 foreach (var id in PartialSaleUnitOverrides.Where(entry => entry.Value.Version <= startedUnitVersion)
@@ -672,6 +867,9 @@ namespace RaccoonWarehouse.Invoices
 
         private void SearchTextBox_TextChanged(object sender, TextChangedEventArgs e)
         {
+            if (_suppressSearchTextChanged)
+                return;
+
             _searchDebounceTimer.Stop();
             _searchDebounceTimer.Start();
         }
@@ -808,6 +1006,7 @@ namespace RaccoonWarehouse.Invoices
                 return;
 
             _searchDebounceTimer.Stop();
+            var timing = System.Diagnostics.Stopwatch.StartNew();
             try
             {
                 _isAddingProduct = true;
@@ -820,13 +1019,33 @@ namespace RaccoonWarehouse.Invoices
                 if (_onAddProduct != null && !await _onAddProduct(row))
                     return;
 
+                var callbackElapsed = timing.ElapsedMilliseconds;
+                PosPerformanceLogger.Write(
+                    "product search add callback",
+                    callbackElapsed,
+                    callbackElapsed);
+
                 row.CanAdd = false;
                 _disabledProductKeys.Add(BuildProductKey(row.Product, row.SelectedUnit?.Id));
-                SearchTextBox.Clear();
-                _products.Clear();
-                SearchTextBox.Focus();
-                Keyboard.Focus(SearchTextBox);
-                SearchTextBox.SelectAll();
+                var uiResetStarted = timing.ElapsedMilliseconds;
+                _suppressSearchTextChanged = true;
+                try
+                {
+                    SearchTextBox.Clear();
+                    _products.Clear();
+                    SearchTextBox.Focus();
+                    Keyboard.Focus(SearchTextBox);
+                    SearchTextBox.SelectAll();
+                }
+                finally
+                {
+                    _suppressSearchTextChanged = false;
+                }
+
+                PosPerformanceLogger.Write(
+                    "product search add UI reset",
+                    timing.ElapsedMilliseconds - uiResetStarted,
+                    timing.ElapsedMilliseconds);
             }
             catch (Exception ex)
             {
@@ -935,13 +1154,28 @@ namespace RaccoonWarehouse.Invoices
                 }
                 else
                 {
-                    // Alternate barcodes are stored in ProductUnitBarcode and
-                    // are intentionally not duplicated into every catalog row.
-                    // Use the indexed service for barcode searches; retain the
-                    // in-memory catalog path for normal name browsing.
-                    var matchedCatalogRows = !string.IsNullOrWhiteSpace(barcode)
-                        ? await SearchCatalogDirectlyAsync(text, barcode, _selectedSupplierId, cancellationToken)
-                        : catalog.Where(row => MatchesCatalogFilter(row, text, barcode, _selectedSupplierId));
+                    IEnumerable<PosProductSearchResultDto> matchedCatalogRows;
+                    if (!string.IsNullOrWhiteSpace(barcode) &&
+                        TryGetCachedBarcodeRows(barcode, out var cachedBarcodeRows))
+                    {
+                        matchedCatalogRows = cachedBarcodeRows
+                            .Where(row => MatchesCatalogFilter(row, text, barcode, _selectedSupplierId));
+                    }
+                    else if (!string.IsNullOrWhiteSpace(barcode))
+                    {
+                        // Indexed alternate/QR barcodes that are not materialized
+                        // in the catalog still use the existing database fallback.
+                        matchedCatalogRows = await SearchCatalogDirectlyAsync(
+                            text,
+                            barcode,
+                            _selectedSupplierId,
+                            cancellationToken);
+                    }
+                    else
+                    {
+                        matchedCatalogRows = catalog.Where(row =>
+                            MatchesCatalogFilter(row, text, barcode, _selectedSupplierId));
+                    }
                     var candidates = matchedCatalogRows
                         .GroupBy(row => row.ProductId)
                         .Where(group => string.IsNullOrWhiteSpace(_selectedColorRuleId) || MatchesSelectedColorRule(group))

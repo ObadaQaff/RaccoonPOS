@@ -9,6 +9,7 @@ namespace RaccoonWarehouse.Application.Service.Stocks
     public interface IPosProductCatalogRefreshQueue
     {
         void Enqueue(IEnumerable<int> productIds, bool refreshStockSummary = false);
+        Task RefreshNowAsync(IEnumerable<int> productIds, bool refreshStockSummary = false);
     }
 
     /// <summary>
@@ -20,19 +21,19 @@ namespace RaccoonWarehouse.Application.Service.Stocks
     {
         private const int MaxDeadlockRetries = 3;
 
-        public static event Action? CatalogRefreshed;
+        public static event Action<IReadOnlyList<int>>? CatalogRefreshed;
 
-        private static void NotifyCatalogRefreshed()
+        private static void NotifyCatalogRefreshed(IReadOnlyList<int> productIds)
         {
             var handlers = CatalogRefreshed;
             if (handlers == null)
                 return;
 
-            foreach (Action handler in handlers.GetInvocationList())
+            foreach (Action<IReadOnlyList<int>> handler in handlers.GetInvocationList())
             {
                 try
                 {
-                    handler();
+                    handler(productIds);
                 }
                 catch (Exception ex)
                 {
@@ -77,6 +78,19 @@ namespace RaccoonWarehouse.Application.Service.Stocks
             }
         }
 
+        public async Task RefreshNowAsync(IEnumerable<int> productIds, bool refreshStockSummary = false)
+        {
+            var ids = productIds
+                .Where(id => id > 0)
+                .Distinct()
+                .ToList();
+
+            if (ids.Count == 0)
+                return;
+
+            await RefreshBatchAsync(ids, refreshStockSummary);
+        }
+
         private async Task ProcessLoopAsync()
         {
             while (await _requests.Reader.WaitToReadAsync())
@@ -92,37 +106,41 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                 if (productIds.Count == 0)
                     continue;
 
-                for (var attempt = 0; attempt <= MaxDeadlockRetries; attempt++)
-                {
-                    try
-                    {
-                        using var scope = _scopeFactory.CreateScope();
-                        if (refreshStockSummary)
-                        {
-                            var stockService = scope.ServiceProvider.GetRequiredService<IStockService>();
-                            await stockService.RefreshStockSummariesAsync(productIds);
-                        }
+                await RefreshBatchAsync(productIds, refreshStockSummary);
+            }
+        }
 
-                        var catalogService = scope.ServiceProvider.GetRequiredService<IPosProductCatalogService>();
-                        await catalogService.RefreshProductsAsync(productIds);
-                        await scope.ServiceProvider.GetRequiredService<IUOW>().CommitAsync();
-                        NotifyCatalogRefreshed();
-                        break;
-                    }
-                    catch (SqlException ex) when (ex.Number == 1205 && attempt < MaxDeadlockRetries)
+        private async Task RefreshBatchAsync(IReadOnlyCollection<int> productIds, bool refreshStockSummary)
+        {
+            for (var attempt = 0; attempt <= MaxDeadlockRetries; attempt++)
+            {
+                try
+                {
+                    using var scope = _scopeFactory.CreateScope();
+                    if (refreshStockSummary)
                     {
-                        var delay = TimeSpan.FromMilliseconds(200 * (attempt + 1));
-                        Debug.WriteLine($"[POS catalog refresh] Deadlock detected; retry {attempt + 1}/{MaxDeadlockRetries} after {delay.TotalMilliseconds:0} ms.");
-                        await Task.Delay(delay);
+                        var stockService = scope.ServiceProvider.GetRequiredService<IStockService>();
+                        await stockService.RefreshStockSummariesAsync(productIds);
                     }
-                    catch (Exception ex)
-                    {
-                        // The stock and invoice transaction has already completed. A later
-                        // stock change will retry the affected product, while the failure is
-                        // retained in the debug output for diagnosis.
-                        Debug.WriteLine($"[POS catalog refresh] {ex}");
-                        break;
-                    }
+
+                    var catalogService = scope.ServiceProvider.GetRequiredService<IPosProductCatalogService>();
+                    await catalogService.RefreshProductsAsync(productIds);
+                    await scope.ServiceProvider.GetRequiredService<IUOW>().CommitAsync();
+                    NotifyCatalogRefreshed(productIds.ToList());
+                    return;
+                }
+                catch (SqlException ex) when (ex.Number == 1205 && attempt < MaxDeadlockRetries)
+                {
+                    var delay = TimeSpan.FromMilliseconds(200 * (attempt + 1));
+                    Debug.WriteLine($"[POS catalog refresh] Deadlock detected; retry {attempt + 1}/{MaxDeadlockRetries} after {delay.TotalMilliseconds:0} ms.");
+                    await Task.Delay(delay);
+                }
+                catch (Exception ex)
+                {
+                    // The stock and invoice transaction has already completed. Keep the
+                    // failure isolated so a cache refresh cannot make a saved invoice fail.
+                    Debug.WriteLine($"[POS catalog refresh] {ex}");
+                    return;
                 }
             }
         }

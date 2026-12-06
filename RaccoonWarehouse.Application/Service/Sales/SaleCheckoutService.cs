@@ -197,9 +197,6 @@ namespace RaccoonWarehouse.Application.Service.Sales
                 if (insuranceSnapshot != null)
                     await _uow.CommitAsync();
                 await transaction.CommitAsync();
-                _posProductCatalogRefreshQueue?.Enqueue(
-                    affectedProductIds,
-                    refreshStockSummary: true);
                 LogTiming("checkout transaction commit", timing, stepTiming);
                 PosPerformanceLogger.Write("checkout total", timing.ElapsedMilliseconds, timing.ElapsedMilliseconds);
                 await _auditLogService.WriteAsync(new AuditEvent(

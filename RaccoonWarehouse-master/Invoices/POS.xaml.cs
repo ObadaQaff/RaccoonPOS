@@ -321,7 +321,11 @@ namespace RaccoonWarehouse.Invoices
 
             var barcodeColumn = GetBarcodeColumn(grid);
             if (barcodeColumn != null)
-                MoveGridFocusToCell(grid, emptyLine, barcodeColumn);
+            {
+                grid.Dispatcher.BeginInvoke(
+                    new Action(() => MoveGridFocusToCell(grid, emptyLine, barcodeColumn)),
+                    System.Windows.Threading.DispatcherPriority.Input);
+            }
         }
 
         private static bool HeaderMatches(DataGridColumn column, string arabicHeader)
@@ -399,6 +403,9 @@ namespace RaccoonWarehouse.Invoices
         private readonly IPosRowColorRuleService _rowColorRuleService;
         private IReadOnlyList<PosRowColorRule> _startupColorRules = Array.Empty<PosRowColorRule>();
         private bool _isRefreshingPosData;
+        private readonly TaskCompletionSource _posStartupReady =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private bool _isOpeningProductSearch;
 
         #region Construction and initialization
         public POS(
@@ -466,10 +473,12 @@ namespace RaccoonWarehouse.Invoices
         // ===================== WINDOW LIFECYCLE AND INITIAL DATA =====================
         private async void POS_Loaded(object sender, RoutedEventArgs e)
         {
+            var startupCompleted = false;
             try
             {
                 UiText.ApplyTranslations(this);
                 _loading.Show();
+                IsEnabled = false;
                 _loading.UpdateProgress(
                     0,
                     UiText.T("جاري تجهيز نقطة البيع...", "Preparing the point of sale..."),
@@ -524,6 +533,7 @@ namespace RaccoonWarehouse.Invoices
                     100,
                     UiText.T("اكتمل تحميل كتالوج المنتجات", "Product catalog loaded"),
                     UiText.T("نقطة البيع جاهزة", "Point of sale is ready"));
+                startupCompleted = true;
 
                 // The product-card/category browse area is hidden. Products for
                 // the invoice selector are loaded lazily when its dropdown opens.
@@ -535,7 +545,13 @@ namespace RaccoonWarehouse.Invoices
             }
             finally
             {
+                if (startupCompleted)
+                    _posStartupReady.TrySetResult();
+                else
+                    _posStartupReady.TrySetCanceled();
+
                 _loading.Hide();
+                IsEnabled = true;
                 FocusBarcodeGridCellDeferred();
 
             }
@@ -591,9 +607,20 @@ namespace RaccoonWarehouse.Invoices
                     UiText.T("جاري تحديث كتالوج المنتجات...", "Refreshing the product catalog..."),
                     UiText.T("تحميل قواعد الألوان", "Loading color rules"));
 
-                await WarmProductCatalogInBackgroundAsync();
+                _loading.UpdateProgress(
+                    45,
+                    UiText.T("جاري تحديث ملخصات المخزون...", "Refreshing stock summaries..."),
+                    UiText.T("مزامنة الكميات الجديدة", "Synchronizing new quantities"));
+                await _stockService.RefreshAllStockSummariesAsync();
+
+                _loading.UpdateProgress(
+                    70,
+                    UiText.T("جاري إعادة تحميل كتالوج المنتجات...", "Reloading the product catalog..."),
+                    UiText.T("تحديث الأسعار واللوتات والكميات", "Updating prices, lots, and quantities"));
+                _startupColorRules = await WarmProductCatalogInBackgroundAsync();
                 await LoadBrowseSubCategoriesAsync();
                 await ReloadBrowseAsync();
+                ProductSearchWindow.NotifyCatalogSnapshotReloaded();
 
                 // Reclassify existing invoice rows using the refreshed color rules.
                 RecalculateTotals();
@@ -1762,12 +1789,13 @@ namespace RaccoonWarehouse.Invoices
             InvoiceLineWriteDto line,
             ProductReadDto product,
             int? preferredUnitId = null,
-            decimal? knownUnitPurchasePrice = null)
+            decimal? knownUnitPurchasePrice = null,
+            bool deferProductResolution = false)
         {
             var shouldApplyDefaultDiscount = line.UnitPrice == 0m
                 && line.LineDiscountAmount == 0m;
 
-            if (!HasHydratedUnits(product))
+            if (!deferProductResolution && !HasHydratedUnits(product))
                 product = await ResolveProductWithUnitsAsync(product);
 
             var productUnits = product.ProductUnits?.ToList() ?? new List<ProductUnitReadDto>();
@@ -2281,8 +2309,16 @@ namespace RaccoonWarehouse.Invoices
             // Use that GTIN for the same lookup used by a normal barcode scan.
             var lookupBarcode = normalizedBarcode;
 
-            var searchResult = await _stockService.SearchPosProductsAsync(null, lookupBarcode, 100);
-            var rows = searchResult?.Data ?? new List<PosProductSearchResultDto>();
+            List<PosProductSearchResultDto> rows;
+            if (ProductSearchWindow.TryGetCachedBarcodeRows(lookupBarcode, out var cachedRows))
+            {
+                rows = cachedRows.ToList();
+            }
+            else
+            {
+                var searchResult = await _stockService.SearchPosProductsAsync(null, lookupBarcode, 100);
+                rows = searchResult?.Data ?? new List<PosProductSearchResultDto>();
+            }
             var productGroups = rows.GroupBy(row => row.ProductId).ToList();
 
             var exactGroup = productGroups.FirstOrDefault(group => group.Any(row =>
@@ -2397,26 +2433,62 @@ namespace RaccoonWarehouse.Invoices
                         string.Equals(unit.AlternateBarcode.Trim(), barcode.Trim(), StringComparison.OrdinalIgnoreCase))?
                     .Id;
 
+                var selectedUnitId = preferredUnitId
+                    ?? ProductUnitSelector.GetDefaultSaleUnit(product.ProductUnits ?? Array.Empty<ProductUnitReadDto>())?.Id
+                    ?? product.ProductUnits?.FirstOrDefault()?.Id;
+                decimal? cachedAvailableQuantity = null;
+                decimal? knownUnitPurchasePrice = null;
+                decimal? cachedSalePrice = null;
+                var deferStockAllocation = false;
+
+                // Use the catalog warmed during POS startup for barcode scans.
+                // Final lot allocation and stock validation remain authoritative
+                // when the invoice is saved.
+                if (ProductSearchWindow.TryGetCachedBarcodeRows(barcode, out var cachedRows))
+                {
+                    var cachedRow = cachedRows.FirstOrDefault(row => row.ProductUnitId == selectedUnitId);
+                    if (cachedRow == null || cachedRow.StockQuantity <= 0m)
+                    {
+                        ShowPaymentValidationMessage(
+                            UiText.T("هذا الصنف غير متوفر حالياً في المخزون.", "This product is currently unavailable in stock."),
+                            UiText.T("تنبيه", "Notice"),
+                            MessageBoxButton.OK,
+                            MessageBoxImage.Information);
+                        return false;
+                    }
+
+                    cachedAvailableQuantity = cachedRow.StockQuantity;
+                    knownUnitPurchasePrice = cachedRow.StockPurchasePrice > 0m
+                        ? cachedRow.StockPurchasePrice
+                        : cachedRow.UnitPurchasePrice;
+                    cachedSalePrice = cachedRow.StockSalePrice > 0m
+                        ? cachedRow.StockSalePrice
+                        : cachedRow.UnitSalePrice;
+                    deferStockAllocation = true;
+                }
+
                 if (targetLine != null)
                 {
-                    var selectedUnitId = preferredUnitId
-                        ?? ProductUnitSelector.GetDefaultSaleUnit(product.ProductUnits ?? Array.Empty<ProductUnitReadDto>())?.Id
-                        ?? product.ProductUnits?.FirstOrDefault()?.Id;
-
-                    // Use the normal invoice insertion path so barcode-cell entry
-                    // follows the same FEFO and multi-lot selection flow as the
-                    // product browser. The empty barcode row is reused by the
-                    // core method when no matching line already exists.
+                    // Use the same fast insertion path as product search. The
+                    // final invoice save still performs authoritative allocation.
                     return await AddProductToInvoiceCoreAsync(
                         product,
                         moveFocusToQuantity: false,
-                        preferredUnitId: selectedUnitId);
+                        preferredUnitId: selectedUnitId,
+                        unitPriceOverride: cachedSalePrice,
+                        knownUnitPurchasePrice: knownUnitPurchasePrice,
+                        cachedAvailableQuantity: cachedAvailableQuantity,
+                        deferStockAllocation: deferStockAllocation);
                 }
 
                 return await AddProductToInvoiceCoreAsync(
                     product,
                     moveFocusToQuantity: false,
-                    preferredUnitId: preferredUnitId);
+                    preferredUnitId: selectedUnitId,
+                    unitPriceOverride: cachedSalePrice,
+                    knownUnitPurchasePrice: knownUnitPurchasePrice,
+                    cachedAvailableQuantity: cachedAvailableQuantity,
+                    deferStockAllocation: deferStockAllocation);
             }
             finally
             {
@@ -2508,7 +2580,7 @@ namespace RaccoonWarehouse.Invoices
 
         private async Task<bool> TryResolveConfiguredPartialSaleAsync(InvoiceLineWriteDto line)
         {
-            if (!ProductSearchWindow.TryGetCachedProductUnits(line.ProductId, out var units))
+            if (!TryGetPartialSaleUnits(line, out var units))
                 return false;
 
             var source = units.FirstOrDefault(unit => unit.Id == line.ProductUnitId);
@@ -2536,7 +2608,9 @@ namespace RaccoonWarehouse.Invoices
             int? preferredUnitId = null,
             decimal quantity = 1m,
             decimal? unitPriceOverride = null,
-            decimal? knownUnitPurchasePrice = null)
+            decimal? knownUnitPurchasePrice = null,
+            decimal? cachedAvailableQuantity = null,
+            bool deferStockAllocation = false)
         {
             await _addProductGate.WaitAsync();
             try
@@ -2547,7 +2621,9 @@ namespace RaccoonWarehouse.Invoices
                     preferredUnitId,
                     quantity,
                     unitPriceOverride,
-                    knownUnitPurchasePrice);
+                    knownUnitPurchasePrice,
+                    cachedAvailableQuantity,
+                    deferStockAllocation);
             }
             finally
             {
@@ -2561,7 +2637,9 @@ namespace RaccoonWarehouse.Invoices
             int? preferredUnitId = null,
             decimal quantity = 1m,
             decimal? unitPriceOverride = null,
-            decimal? knownUnitPurchasePrice = null)
+            decimal? knownUnitPurchasePrice = null,
+            decimal? cachedAvailableQuantity = null,
+            bool deferStockAllocation = false)
         {
             if (product == null || quantity <= 0)
             {
@@ -2597,8 +2675,11 @@ namespace RaccoonWarehouse.Invoices
             if (!ValidateProductSalePolicy(product))
                 return false;
 
-            var availableBeforeInsert = await GetAvailableQuantityForProductUnitAsync(product.Id, selectedUnit.Id);
-            if (availableBeforeInsert <= 0m)
+            var availableBeforeInsert = cachedAvailableQuantity;
+            if (!deferStockAllocation)
+                availableBeforeInsert = await GetAvailableQuantityForProductUnitAsync(product.Id, selectedUnit.Id);
+
+            if (!deferStockAllocation && availableBeforeInsert <= 0m)
             {
                 ShowPaymentValidationMessage(
                     $"The item {product.Name} is currently unavailable in stock and was not added to the invoice.",
@@ -2607,7 +2688,7 @@ namespace RaccoonWarehouse.Invoices
                 return false;
             }
 
-            if (quantity != decimal.Truncate(quantity))
+            if (!deferStockAllocation && quantity != decimal.Truncate(quantity))
             {
                 var partialLine = new InvoiceLineWriteDto
                 {
@@ -2657,7 +2738,12 @@ namespace RaccoonWarehouse.Invoices
                 }
 
                 line.Quantity = quantity;
-                if (!await ApplyLinePricingFromProductAsync(line, product, selectedUnit.Id, knownUnitPurchasePrice))
+                if (!await ApplyLinePricingFromProductAsync(
+                        line,
+                        product,
+                        selectedUnit.Id,
+                        knownUnitPurchasePrice,
+                        deferProductResolution: deferStockAllocation))
                 {
                     MessageBox.Show(UiText.T("لا توجد وحدات معرفة لهذا الصنف.", "There are no units defined for this item."), UiText.T("تنبيه", "Notice"));
                     return false;
@@ -2683,13 +2769,15 @@ namespace RaccoonWarehouse.Invoices
             }
             // 3. Allocate available stock using FEFO and refresh line snapshots.
             var targetUnitId = selectedUnit.Id;
-            var availableAfterAllocation = await SplitDraftLinesByFefoAsync(product.Id, targetUnitId);
+            var availableAfterAllocation = deferStockAllocation
+                ? null
+                : await SplitDraftLinesByFefoAsync(product.Id, targetUnitId);
             LogPosTiming("add item FEFO allocation", timing, stepTiming);
             // SplitDraftLinesByFefoAsync already performs the authoritative
             // allocation check. If no split is needed (for example, a manually
             // discounted existing line), retain the initial availability value
             // instead of issuing another database lookup.
-            var refreshedAvailableQuantity = availableAfterAllocation ?? availableBeforeInsert;
+            var refreshedAvailableQuantity = availableAfterAllocation ?? availableBeforeInsert ?? 0m;
             LogPosTiming("add item available quantity", timing, stepTiming);
             foreach (var invoiceLine in _invoiceLines.Where(l => l.ProductId == product.Id && l.ProductUnitId == targetUnitId))
             {
@@ -4064,10 +4152,21 @@ namespace RaccoonWarehouse.Invoices
 
         #region Customer, return, and exchange workflows
         // ===================== CUSTOMER AND INVOICE ACTIONS =====================
-        private void SearchProductBtn_Click(object sender, RoutedEventArgs e)
+        private async void SearchProductBtn_Click(object sender, RoutedEventArgs e)
         {
+            if (_isOpeningProductSearch)
+                return;
+
+            _isOpeningProductSearch = true;
             try
             {
+                // POS startup owns the shared catalog and lookup warm-up. Do not
+                // open a partially initialized search window while that work is
+                // still running; ProductSearchWindow will then reuse completed
+                // caches and open without a second loading delay.
+                if (!_posStartupReady.Task.IsCompletedSuccessfully)
+                    await _posStartupReady.Task;
+
                 var disabledKeys = _invoiceLines
                     .Select(l => $"{l.ProductId}:{l.ProductUnitId}")
                     .ToList();
@@ -4102,21 +4201,24 @@ namespace RaccoonWarehouse.Invoices
                             selectedUnitId,
                             out var cachedPurchasePrice)
                             ? cachedPurchasePrice
-                            : (decimal?)null;
+                            : row.SelectedUnit?.PurchasePrice;
                         var added = await AddProductToInvoiceAsync(
                             row.Product,
                             true,
                             row.SelectedUnit?.Id,
                             row.Quantity,
                             unitPriceOverride: row.SalePrice,
-                            knownUnitPurchasePrice: knownUnitPurchasePrice);
+                            knownUnitPurchasePrice: knownUnitPurchasePrice,
+                            cachedAvailableQuantity: availableForSelectedUnit,
+                            deferStockAllocation: true);
                         return added;
                     },
                     disabledKeys,
                     _rowColorRuleService,
                     ruleScope: "ProductSearch",
                     preloadedSupplierLookupItems: _allSuppliers,
-                    preloadedColorRules: _startupColorRules)
+                    preloadedColorRules: _startupColorRules,
+                    loadingService: _loading)
                 {
                     Owner = this
                 };
@@ -4124,10 +4226,19 @@ namespace RaccoonWarehouse.Invoices
                 searchWindow.ShowDialog();
                 FocusBarcodeGridCellDeferred();
             }
+            catch (OperationCanceledException)
+            {
+                // POS startup failed or was interrupted; its startup handler
+                // already reported the original error to the user.
+            }
             catch (Exception ex)
             {
                 MessageBox.Show($"تعذر فتح نافذة البحث: {ex.Message}", "خطأ");
                 FocusBarcodeInput();
+            }
+            finally
+            {
+                _isOpeningProductSearch = false;
             }
         }
 
@@ -7199,6 +7310,10 @@ namespace RaccoonWarehouse.Invoices
 
                 // 4. Complete the atomic checkout, then print and reset the draft.
                 _currentInvoice.DeferAccountingPosting = true;
+                _loading.UpdateProgress(
+                    85,
+                    UiText.T("جاري حفظ الفاتورة...", "Saving the invoice..."),
+                    UiText.T("يرجى الانتظار قليلاً", "Please wait a moment"));
                 var checkoutResult = await _saleCheckoutService.CompleteAsync(new SaleCheckoutRequest
                 {
                     Invoice = _currentInvoice,
@@ -7213,6 +7328,8 @@ namespace RaccoonWarehouse.Invoices
                     MessageBox.Show(checkoutResult.Message ?? UiText.T("فشل حفظ الفاتورة", "Failed to save the invoice."), UiText.T("خطأ", "Error"));
                     return;
                 }
+
+                EnqueueCatalogRefreshAfterCheckout(expandedLines);
 
                 if (_activeCustomerRequestSale != null)
                 {
@@ -7246,7 +7363,6 @@ namespace RaccoonWarehouse.Invoices
                 if (printChoice == MessageBoxResult.Yes)
                     await PrintSavedSmallInvoiceAsync(checkoutResult.Data.SavedInvoice.Id);
 
-                ProductSearchWindow.InvalidateCatalogCache();
                 ResetPOS();
                 FocusBarcodeGridCellDeferred();
             }
@@ -7265,6 +7381,36 @@ namespace RaccoonWarehouse.Invoices
                     _loading.Hide();
 
                 _isProcessingPayment = false;
+            }
+        }
+
+        private void EnqueueCatalogRefreshAfterCheckout(IEnumerable<InvoiceLineWriteDto> lines)
+        {
+            var productIds = lines
+                .Select(line => line.ProductId)
+                .Where(productId => productId > 0)
+                .Distinct()
+                .ToList();
+
+            if (productIds.Count == 0)
+                return;
+
+            try
+            {
+                var refreshQueue = _serviceProvider.GetRequiredService<
+                    RaccoonWarehouse.Application.Service.Stocks.IPosProductCatalogRefreshQueue>();
+                // The invoice transaction has already committed. Queue only the
+                // affected products so the POS can finish immediately while the
+                // dedicated refresh worker updates stock summaries and the shared
+                // catalog cache without blocking the UI thread.
+                refreshQueue.Enqueue(productIds, refreshStockSummary: true);
+            }
+            catch (Exception ex)
+            {
+                // The invoice is already committed. Failure to enqueue a derived
+                // cache refresh must not make a successful sale look like a failed
+                // checkout.
+                System.Diagnostics.Debug.WriteLine($"[POS catalog refresh] Failed to enqueue targeted refresh: {ex}");
             }
         }
 

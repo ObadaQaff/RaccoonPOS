@@ -101,12 +101,11 @@ public partial class POS
 
         // The full catalog is indexed once when loaded. No product, unit or
         // stock query is made here to decide whether the shortcut is allowed.
-        if (!ProductSearchWindow.TryGetCachedProductUnits(line.ProductId, out var units))
+        if (!TryGetPartialSaleUnits(line, out var units))
         {
             ShowPartialSaleCatalogNotReady();
             return new(false, input);
         }
-        _pendingPartialSaleProducts.Remove(line.ProductId);
         var source = units.FirstOrDefault(unit => unit.Id == line.ProductUnitId);
         if (source == null)
         {
@@ -124,7 +123,7 @@ public partial class POS
             _pendingPartialSaleProducts.Add(line.ProductId);
             await RefreshPartialSaleCatalogUnitsAsync(line.ProductId, refreshVersion);
 
-            if (!ProductSearchWindow.TryGetCachedProductUnits(line.ProductId, out units) ||
+            if (!TryGetPartialSaleUnits(line, out units) ||
                 _pendingPartialSaleProducts.Contains(line.ProductId))
             {
                 ShowPartialSaleCatalogNotReady();
@@ -137,6 +136,10 @@ public partial class POS
                 ShowPartialSaleCatalogNotReady();
                 return new(false, input);
             }
+        }
+        else
+        {
+            _pendingPartialSaleProducts.Remove(line.ProductId);
         }
         if (ProductUnitService.IsTapeUnitName(source.Unit?.Name))
         {
@@ -268,6 +271,27 @@ public partial class POS
         _hydratedProductUnits[line.ProductId] = units.ToList();
         RecalculateLineFromCurrentValues(line);
         return new(true, input);
+    }
+
+    private static bool TryGetPartialSaleUnits(
+        InvoiceLineWriteDto line,
+        out IReadOnlyList<ProductUnitReadDto> units)
+    {
+        if (ProductSearchWindow.TryGetCachedProductUnits(line.ProductId, out units))
+            return true;
+
+        // The shared catalog cache is an optimization, not the source of
+        // truth for a line that was already added to the invoice. Product
+        // selection hydrates the same unit metadata onto SelectedProduct, so
+        // use it while the shared cache is unavailable or refreshing.
+        if (line.SelectedProduct?.ProductUnits is { Count: > 0 } selectedUnits)
+        {
+            units = selectedUnits.ToList();
+            return true;
+        }
+
+        units = Array.Empty<ProductUnitReadDto>();
+        return false;
     }
 
     private void ShowInvalidPartialSaleQuantity()

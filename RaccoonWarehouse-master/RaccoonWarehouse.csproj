@@ -7,6 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <PlatformTarget>x64</PlatformTarget>
+    <AssemblyName>The System</AssemblyName>
 	  <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
 	  <Product>The System</Product>
 	  <AssemblyTitle>The System</AssemblyTitle>

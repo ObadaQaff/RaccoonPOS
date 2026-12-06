@@ -1,0 +1,51 @@
+ROCCOPOS Client Builder
+========================
+
+العربي
+------
+هذه أداة مستقلة تقوم ببناء آخر نسخة من The System وتجهيز ملف التثبيت النهائي الخاص بعميل أو صيدلية.
+
+ماذا تفعل؟
+- تبني آخر نسخة Release من المشروع.
+- تنشئ نسخة win-x64 Self-contained.
+- تضع Connection String الخاصة بالعميل داخل appsettings.json الناتج فقط.
+- تنسخ شعار العميل إلى Assets.
+- تغيّر اسم التطبيق المنشور إلى The System.exe.
+- تضع إعدادات الاتصال وشعار العميل داخل ملف التثبيت.
+- تنشئ ملفًا واحدًا جاهزًا للإرسال: The System Setup.exe.
+- تنشئ بجانبه ملف The System Setup-Ar-En.txt يحتوي بيانات العميل وتاريخ البناء وSHA256.
+- تحذف ملفات البناء المؤقتة تلقائيًا بعد الانتهاء؛ لا يتم ترك ZIP أو مجلد Package للتسليم.
+
+الاستخدام:
+RoccoposClientBuilder.exe --source "مسار المشروع" --connection-string "Connection String" --client-name "اسم العميل" --logo "مسار الشعار"
+
+مثال:
+RoccoposClientBuilder.exe --source "C:\Users\obadaqafisheh\source\repos\ROCCOPOS" --connection-string "ضع الاتصال هنا" --client-name "Test Pharmacy" --logo "C:\logos\logo.jpg"
+
+ملاحظات:
+- لا تستخدم قاعدة الإنتاج أثناء الاختبار.
+- لا تضع Connection String في Git أو في ملفات عامة.
+- الناتج النهائي هو ملف تثبيت واحد؛ لا تحتاج إلى إرسال appsettings.json أو Assets منفصلين.
+- استخدم --dry-run للتأكد من المسارات بدون تنفيذ Publish.
+
+English
+-------
+This standalone tool builds the latest The System release and creates one client/pharmacy installer.
+
+What it does:
+- Builds the latest Release version.
+- Publishes a self-contained win-x64 application.
+- Injects the client connection string into the installer payload.
+- Copies the client logo into the installer payload.
+- Produces exactly one deliverable installer: The System Setup.exe.
+- Produces an adjacent The System Setup-Ar-En.txt file with client/build metadata and SHA256.
+- Removes temporary publish, setup, and ZIP files automatically; no ZIP is delivered.
+
+Usage:
+RoccoposClientBuilder.exe --source "repo path" --connection-string "connection string" --client-name "client name" --logo "logo path"
+
+Notes:
+- Do not use a production database for testing.
+- Never commit or publicly share connection strings.
+- Send The System Setup.exe and its adjacent metadata text file. No extra appsettings.json or Assets files are required.
+- Use --dry-run to validate paths without publishing.

@@ -267,6 +267,16 @@ public partial class PurchaseRequestEditorWindow : Window
 
     private async void SaveDraft_Click(object sender, RoutedEventArgs e)
     {
+        await SaveAsync(submitAfterSave: false);
+    }
+
+    private async void Submit_Click(object sender, RoutedEventArgs e)
+    {
+        await SaveAsync(submitAfterSave: true);
+    }
+
+    private async Task SaveAsync(bool submitAfterSave)
+    {
         if (_isSaving)
             return;
         if (_lines.Count == 0)
@@ -304,6 +314,22 @@ public partial class PurchaseRequestEditorWindow : Window
 
             _editingId = result.Data?.Id ?? _editingId;
             RequestNumberTextBox.Text = result.Data?.RequestNumber ?? RequestNumberTextBox.Text;
+
+            if (submitAfterSave && _editingId.HasValue)
+            {
+                var submitResult = await _service.SubmitAsync(_editingId.Value);
+                if (!submitResult.Success)
+                {
+                    MessageBox.Show(submitResult.Message, "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                    return;
+                }
+
+                StatusText.Text = "Submitted";
+                _loading.Hide();
+                MessageBox.Show(submitResult.Message, "Submitted", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
             StatusText.Text = "Draft";
             _loading.Hide();
             MessageBox.Show(result.Message, "Saved", MessageBoxButton.OK, MessageBoxImage.Information);
