@@ -182,12 +182,14 @@ internal sealed class ClientPublisher
             ZipFile.CreateFromDirectory(publishDirectory, payloadPath, CompressionLevel.Fastest, includeBaseDirectory: false);
 
             var installerPath = Path.Combine(outputDirectory, "The System Setup.exe");
-            File.Copy(setupTemplate, installerPath, overwrite: true);
-            await AppendPayloadAsync(installerPath, payloadPath);
+            var stagedInstallerPath = Path.Combine(temporaryRoot, "The System Setup.exe");
+            File.Copy(setupTemplate, stagedInstallerPath, overwrite: true);
+            await AppendPayloadAsync(stagedInstallerPath, payloadPath);
 
             Console.WriteLine("[7/8] Creating the client information file...");
             var informationPath = Path.Combine(outputDirectory, "The System Setup-Ar-En.txt");
-            var sha256 = await CalculateSha256Async(installerPath);
+            var stagedInformationPath = Path.Combine(temporaryRoot, "The System Setup-Ar-En.txt");
+            var sha256 = await CalculateSha256Async(stagedInstallerPath);
             var information = $"""
                 The System Setup
                 =================
@@ -204,9 +206,11 @@ internal sealed class ClientPublisher
                 This file documents the installer beside it.
                 هذا الملف يوثق بيانات ملف التثبيت الموجود بجانبه.
                 """;
-            await File.WriteAllTextAsync(informationPath, information, Encoding.UTF8);
+            await File.WriteAllTextAsync(stagedInformationPath, information, Encoding.UTF8);
 
-            Console.WriteLine("[8/8] Verifying the final two-file delivery...");
+            Console.WriteLine("[8/8] Replacing the previous client delivery...");
+            ReplacePreviousDelivery(outputDirectory, stagedInstallerPath, stagedInformationPath);
+            Console.WriteLine("Final delivery contains only the new installer and information file.");
             Console.WriteLine("Completed successfully.");
             Console.WriteLine($"Installer: {installerPath}");
             Console.WriteLine($"Information: {informationPath}");
@@ -218,6 +222,36 @@ internal sealed class ClientPublisher
             if (Directory.Exists(temporaryRoot))
                 Directory.Delete(temporaryRoot, recursive: true);
         }
+    }
+
+    private static void ReplacePreviousDelivery(
+        string outputDirectory,
+        string stagedInstallerPath,
+        string stagedInformationPath)
+    {
+        // The output directory is client-specific. Remove only names produced by
+        // this builder or by its previous ZIP-based version; unrelated files are
+        // deliberately preserved.
+        var knownDeliveryFiles = new[]
+        {
+            "The System Setup.exe",
+            "The System Setup-Ar-En.txt",
+            "The System Setup.zip",
+            "The System Setup Package.zip",
+            "RoccoposClientBuilder.zip",
+            "RaccoonWarehouse.zip",
+            "BuildReport.json"
+        };
+
+        foreach (var fileName in knownDeliveryFiles)
+        {
+            var path = Path.Combine(outputDirectory, fileName);
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+
+        File.Move(stagedInstallerPath, Path.Combine(outputDirectory, "The System Setup.exe"));
+        File.Move(stagedInformationPath, Path.Combine(outputDirectory, "The System Setup-Ar-En.txt"));
     }
 
     private static async Task AppendPayloadAsync(string installerPath, string payloadPath)
