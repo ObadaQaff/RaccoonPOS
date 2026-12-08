@@ -2,7 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Data.SqlClient;
 using RaccoonWarehouse.Core.Interface;
 using System.Diagnostics;
-using System.Threading.Channels;
+using System.Diagnostics.Metrics;
 
 namespace RaccoonWarehouse.Application.Service.Stocks
 {
@@ -43,16 +43,14 @@ namespace RaccoonWarehouse.Application.Service.Stocks
         }
 
         private readonly IServiceScopeFactory _scopeFactory;
-        private readonly Channel<RefreshRequest> _requests = Channel.CreateUnbounded<RefreshRequest>(
-            new UnboundedChannelOptions
-            {
-                SingleReader = true,
-                SingleWriter = false,
-                AllowSynchronousContinuations = false
-            });
-
-        private Task? _worker;
+        private const int BatchSize = 64;
+        private static readonly Meter Metrics = new("ROCCOPOS.PosCatalog");
+        private static readonly Histogram<int> QueueDepth = Metrics.CreateHistogram<int>("pos.catalog.pending.products");
+        private static readonly Histogram<double> QueueWait = Metrics.CreateHistogram<double>("pos.catalog.queue.wait", "ms");
+        private readonly Queue<int> _order = new();
+        private readonly Dictionary<int, RefreshRequest> _pending = new();
         private readonly object _workerLock = new();
+        private bool _running;
 
         public PosProductCatalogRefreshQueue(IServiceScopeFactory scopeFactory)
         {
@@ -61,21 +59,32 @@ namespace RaccoonWarehouse.Application.Service.Stocks
 
         public void Enqueue(IEnumerable<int> productIds, bool refreshStockSummary = false)
         {
-            var hasItems = false;
-            foreach (var productId in productIds.Where(id => id > 0).Distinct())
-            {
-                _requests.Writer.TryWrite(new RefreshRequest(productId, refreshStockSummary));
-                hasItems = true;
-            }
-
-            if (!hasItems)
+            var ids = productIds.Where(id => id > 0).Distinct().ToArray();
+            if (ids.Length == 0)
                 return;
 
+            int depth;
             lock (_workerLock)
             {
-                if (_worker == null || _worker.IsCompleted)
-                    _worker = Task.Run(ProcessLoopAsync);
+                foreach (var id in ids)
+                {
+                    if (_pending.TryGetValue(id, out var pending))
+                    {
+                        if (refreshStockSummary && !pending.RefreshStockSummary)
+                            _pending[id] = pending with { RefreshStockSummary = true };
+                        continue;
+                    }
+                    _pending.Add(id, new RefreshRequest(Stopwatch.GetTimestamp(), refreshStockSummary));
+                    _order.Enqueue(id);
+                }
+                depth = _order.Count;
+                if (!_running)
+                {
+                    _running = true;
+                    _ = Task.Run(ProcessLoopAsync);
+                }
             }
+            QueueDepth.Record(depth);
         }
 
         public async Task RefreshNowAsync(IEnumerable<int> productIds, bool refreshStockSummary = false)
@@ -93,19 +102,27 @@ namespace RaccoonWarehouse.Application.Service.Stocks
 
         private async Task ProcessLoopAsync()
         {
-            while (await _requests.Reader.WaitToReadAsync())
+            while (true)
             {
-                var productIds = new HashSet<int>();
-                var refreshStockSummary = false;
-                while (_requests.Reader.TryRead(out var request))
+                var productIds = new List<int>(BatchSize);
+                bool refreshStockSummary = false;
+                long oldest;
+                lock (_workerLock)
                 {
-                    productIds.Add(request.ProductId);
-                    refreshStockSummary |= request.RefreshStockSummary;
+                    if (_order.Count == 0)
+                    {
+                        _running = false;
+                        return;
+                    }
+                    oldest = _pending[_order.Peek()].Timestamp;
+                    while (productIds.Count < BatchSize && _order.TryDequeue(out var id))
+                    {
+                        _pending.Remove(id, out var request);
+                        productIds.Add(id);
+                        refreshStockSummary |= request.RefreshStockSummary;
+                    }
                 }
-
-                if (productIds.Count == 0)
-                    continue;
-
+                QueueWait.Record(Stopwatch.GetElapsedTime(oldest).TotalMilliseconds);
                 await RefreshBatchAsync(productIds, refreshStockSummary);
             }
         }
@@ -145,6 +162,6 @@ namespace RaccoonWarehouse.Application.Service.Stocks
             }
         }
 
-        private readonly record struct RefreshRequest(int ProductId, bool RefreshStockSummary);
+        private readonly record struct RefreshRequest(long Timestamp, bool RefreshStockSummary);
     }
 }

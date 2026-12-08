@@ -150,6 +150,7 @@ namespace RaccoonWarehouse.Data
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
+            GoalsTasksConfiguration.Configure(modelBuilder);
             modelBuilder.ApplyConfiguration(new CategoryConfiguration());
             modelBuilder.ApplyConfiguration(new AccountConfiguration());
             modelBuilder.ApplyConfiguration(new IntegrationInboxConfiguration());

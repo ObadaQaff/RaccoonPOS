@@ -1268,7 +1268,8 @@ namespace RaccoonWarehouse.Invoices
                     if (quantityEditor != null)
                     {
                         var quantityProcessed = await ProcessQuantityEditAsync(quantityLine, quantityEditor);
-                        _quantityEditsProcessedByEnter.Add(quantityLine);
+                        if (quantityProcessed)
+                            _quantityEditsProcessedByEnter.Add(quantityLine);
                         if (!quantityProcessed)
                         {
                             RecalculateTotals();
@@ -1295,7 +1296,7 @@ namespace RaccoonWarehouse.Invoices
 
                 if (currentItem is InvoiceLineWriteDto currentLine &&
                     HeaderMatches(currentColumn, "الكمية") &&
-                    !currentLine.PartialSaleResolved)
+                    _currentInvoice.InvoiceType != InvoiceType.Sale && !currentLine.PartialSaleResolved)
                 {
                     _pendingFefoEditedLine = currentLine;
                     _hasPendingFefoSplit = true;
@@ -1885,7 +1886,6 @@ namespace RaccoonWarehouse.Invoices
 
         private async Task<bool> ProcessQuantityEditAsync(InvoiceLineWriteDto line, TextBox textBox)
         {
-            line.PartialSaleResolved = false;
             if (!TryParseDecimalInput(textBox.Text, out var quantity) ||
                 quantity <= 0m || HasMoreThanThreeDecimalPlaces(quantity))
             {
@@ -1895,6 +1895,34 @@ namespace RaccoonWarehouse.Invoices
                 return false;
             }
 
+            if (_currentInvoice.InvoiceType == InvoiceType.Sale && quantity == decimal.Truncate(quantity))
+            {
+                var stock = ProductSearchWindow.GetCachedStockQuantity(line.ProductId, line.ProductUnitId);
+                if (stock.HasValue)
+                {
+                    var factor = line.QuantityPerUnitSnapshot > 0m ? line.QuantityPerUnitSnapshot : 1m;
+                    var otherBaseQuantity = _invoiceLines
+                        .Where(other => other != line && other.ProductId == line.ProductId && other.Quantity > 0m)
+                        .Sum(other => other.BaseQuantity);
+                    var available = Math.Max(0m, stock.Value - otherBaseQuantity / factor);
+                    line.AvailableQuantitySnapshot = stock.Value;
+                    if (quantity > available)
+                    {
+                        textBox.Text = line.Quantity.ToString("0.000", CultureInfo.InvariantCulture);
+                        ShowPaymentValidationMessage(
+                            UiText.Translate("الكمية المتوفرة") + $" {available:0.###}",
+                            UiText.T("تنبيه", "Notice"));
+                        return false;
+                    }
+                }
+
+                line.PartialSaleResolved = false;
+                line.Quantity = quantity;
+                RecalculateLineFromCurrentValues(line);
+                return true;
+            }
+
+            line.PartialSaleResolved = false;
             var partialSale = await ResolvePartialSaleAsync(line, quantity);
             if (!partialSale.Success)
             {
@@ -1916,7 +1944,11 @@ namespace RaccoonWarehouse.Invoices
             }
 
             line.Quantity = quantity;
-            var availableQuantity = await GetAvailableQuantityForProductUnitAsync(line.ProductId, line.ProductUnitId);
+            var cachedQuantity = _currentInvoice.InvoiceType == InvoiceType.Sale
+                ? ProductSearchWindow.GetCachedStockQuantity(line.ProductId, line.ProductUnitId)
+                : null;
+            var availableQuantity = cachedQuantity
+                ?? await GetAvailableQuantityForProductUnitAsync(line.ProductId, line.ProductUnitId);
             line.AvailableQuantitySnapshot = availableQuantity;
             if (availableQuantity <= 0m)
             {
@@ -1949,7 +1981,10 @@ namespace RaccoonWarehouse.Invoices
             if (e.EditAction != DataGridEditAction.Commit || e.Row.Item is not InvoiceLineWriteDto line)
                 return;
 
-            if (e.EditingElement is not TextBox textBox)
+            var textBox = e.EditingElement as TextBox;
+            if (textBox == null && HeaderMatches(e.Column, "الكمية"))
+                textBox = FindVisualChild<TextBox>(e.EditingElement);
+            if (textBox == null)
                 return;
 
             var header = e.Column.Header?.ToString();
@@ -2076,6 +2111,13 @@ namespace RaccoonWarehouse.Invoices
             {
                 if (_quantityEditsProcessedByEnter.Remove(line))
                     return;
+
+                if (_currentInvoice.InvoiceType == InvoiceType.Sale)
+                {
+                    await ProcessQuantityEditAsync(line, textBox);
+                    RecalculateTotals();
+                    return;
+                }
 
                 // A new edit must pass through partial-sale validation again.
                 line.PartialSaleResolved = false;
@@ -3334,6 +3376,7 @@ namespace RaccoonWarehouse.Invoices
                 positiveLines.Select((line, index) => new StockAllocationRequestDto
                 {
                     RequestIndex = index,
+                    PreferredStockLotId = line.PreferredStockLotId,
                     ProductId = line.ProductId,
                     ProductUnitId = line.ProductUnitId,
                     Quantity = line.Quantity

@@ -31,6 +31,7 @@ namespace RaccoonWarehouse.Navigation.Modules
                                 new ModuleActionDefinition("Settings.Delegates", "إعدادات نظام المندوبين"),
                                 new ModuleActionDefinition("Settings.Accounting", "إعدادات نظام المحاسبة"),
                                 new ModuleActionDefinition("Settings.Employees", "إعدادات نظام الموظفين"),
+                                new ModuleActionDefinition("Settings.GoalsTasks", UiText.T("إعدادات الأهداف والمهام", "Goals & Tasks Settings")),
                                 new ModuleActionDefinition("Settings.Hr", "إعدادات الموارد البشرية"),
                                 new ModuleActionDefinition("Settings.Permissions", "إدارة مجموعات الصلاحيات"),
                                 new ModuleActionDefinition("Settings.InventoryCosting", UiText.T("طريقة تقييم المخزون", "Inventory Costing")),

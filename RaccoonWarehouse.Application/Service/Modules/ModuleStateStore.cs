@@ -8,6 +8,8 @@ namespace RaccoonWarehouse.Application.Service.Modules;
 
 public sealed class ModuleStateStore : IModuleStateStore
 {
+    public const string GoalsTasksModuleKey = "GoalsTasks";
+    private const string GoalsTasksSettingKey = "EnableGoalsTasksModule";
     public const string EmployeesModuleKey = "Employees";
     public const string HrModuleKey = "HR";
     private const string EmployeesSettingKey = "EnableEmployeesModule";
@@ -17,7 +19,8 @@ public sealed class ModuleStateStore : IModuleStateStore
     private Dictionary<string, bool> _snapshot = new(StringComparer.OrdinalIgnoreCase)
     {
         [EmployeesModuleKey] = true,
-        [HrModuleKey] = false
+        [HrModuleKey] = false,
+        [GoalsTasksModuleKey] = false
     };
 
     public ModuleStateStore(IServiceScopeFactory scopeFactory) => _scopeFactory = scopeFactory;
@@ -38,7 +41,7 @@ public sealed class ModuleStateStore : IModuleStateStore
         using var scope = _scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var settings = await db.AppSettings.AsNoTracking()
-            .Where(x => x.Key == EmployeesSettingKey || x.Key == HrSettingKey)
+            .Where(x => x.Key == EmployeesSettingKey || x.Key == HrSettingKey || x.Key == GoalsTasksSettingKey)
             .ToDictionaryAsync(x => x.Key, StringComparer.OrdinalIgnoreCase, cancellationToken);
         settings.TryGetValue(EmployeesSettingKey, out var setting);
 
@@ -68,12 +71,13 @@ public sealed class ModuleStateStore : IModuleStateStore
         {
             _snapshot[EmployeesModuleKey] = !bool.TryParse(setting.Value, out var enabled) || enabled;
             _snapshot[HrModuleKey] = bool.TryParse(hrSetting.Value, out var hrEnabled) && hrEnabled;
+            _snapshot[GoalsTasksModuleKey] = settings.TryGetValue(GoalsTasksSettingKey, out var goalSetting) && bool.TryParse(goalSetting.Value, out var goalEnabled) && goalEnabled;
         }
     }
 
     public async Task<bool> SetEnabledAsync(string moduleKey, bool enabled, CancellationToken cancellationToken = default)
     {
-        if (!string.Equals(moduleKey, EmployeesModuleKey, StringComparison.OrdinalIgnoreCase) && !string.Equals(moduleKey, HrModuleKey, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(moduleKey, GoalsTasksModuleKey, StringComparison.OrdinalIgnoreCase) && !string.Equals(moduleKey, EmployeesModuleKey, StringComparison.OrdinalIgnoreCase) && !string.Equals(moduleKey, HrModuleKey, StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("Unknown module key.", nameof(moduleKey));
         if (string.Equals(moduleKey, HrModuleKey, StringComparison.OrdinalIgnoreCase) && enabled && !IsEnabled(EmployeesModuleKey))
             throw new InvalidOperationException("HR cannot be enabled while Employees is disabled.");
@@ -82,11 +86,11 @@ public sealed class ModuleStateStore : IModuleStateStore
 
         using var scope = _scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-        var settingKey = string.Equals(moduleKey, HrModuleKey, StringComparison.OrdinalIgnoreCase) ? HrSettingKey : EmployeesSettingKey;
+        var settingKey = string.Equals(moduleKey, GoalsTasksModuleKey, StringComparison.OrdinalIgnoreCase) ? GoalsTasksSettingKey : string.Equals(moduleKey, HrModuleKey, StringComparison.OrdinalIgnoreCase) ? HrSettingKey : EmployeesSettingKey;
         var setting = await db.AppSettings.SingleOrDefaultAsync(x => x.Key == settingKey, cancellationToken);
         if (setting == null)
         {
-            setting = new AppSetting { Key = settingKey, Description = string.Equals(moduleKey, HrModuleKey, StringComparison.OrdinalIgnoreCase) ? "Enable or disable the HR module." : "Enable or disable the Employees module.", CreatedDate = DateTime.Now };
+            setting = new AppSetting { Key = settingKey, Description = string.Equals(moduleKey, GoalsTasksModuleKey, StringComparison.OrdinalIgnoreCase) ? "Enable or disable Goals and Tasks." : string.Equals(moduleKey, HrModuleKey, StringComparison.OrdinalIgnoreCase) ? "Enable or disable the HR module." : "Enable or disable the Employees module.", CreatedDate = DateTime.Now };
             db.AppSettings.Add(setting);
         }
 
@@ -96,7 +100,9 @@ public sealed class ModuleStateStore : IModuleStateStore
 
         lock (_gate)
         {
-            if (string.Equals(moduleKey, HrModuleKey, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(moduleKey, GoalsTasksModuleKey, StringComparison.OrdinalIgnoreCase))
+                _snapshot[GoalsTasksModuleKey] = enabled;
+            else if (string.Equals(moduleKey, HrModuleKey, StringComparison.OrdinalIgnoreCase))
                 _snapshot[HrModuleKey] = enabled;
             else
                 _snapshot[EmployeesModuleKey] = enabled;

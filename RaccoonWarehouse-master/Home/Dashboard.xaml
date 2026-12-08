@@ -163,6 +163,12 @@
                                 <TextBlock Text="الموظفين" Foreground="{StaticResource AppSidebarTextBrush}" FontSize="18" TextWrapping="Wrap"/>
                             </StackPanel>
                         </Button>
+                        <Button x:Name="GoalsTasksNavButton" Style="{StaticResource DashboardNavButtonStyle}" Margin="0,0,0,8" Click="GoalsTasks_Click">
+                            <StackPanel Orientation="Horizontal" FlowDirection="{DynamicResource CurrentFlowDirection}">
+                                <fa:ImageAwesome Icon="Tasks" Width="22" Height="22" Foreground="#9ED3FF" Margin="0,0,12,0"/>
+                                <TextBlock Text="الأهداف والمهام" Foreground="{StaticResource AppSidebarTextBrush}" FontSize="18" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Button>
                         <Button x:Name="HrNavButton" Visibility="Collapsed" Style="{StaticResource DashboardNavButtonStyle}" Margin="0,0,0,8" Click="Hr_Click">
                             <StackPanel Orientation="Horizontal" FlowDirection="{DynamicResource CurrentFlowDirection}">
                                 <fa:ImageAwesome Icon="Briefcase" Width="22" Height="22" Foreground="#A9E5BB" Margin="0,0,12,0"/>

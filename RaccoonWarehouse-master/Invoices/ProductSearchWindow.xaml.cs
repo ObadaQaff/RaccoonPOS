@@ -99,6 +99,7 @@ namespace RaccoonWarehouse.Invoices
         private const int MaxSearchResults = 100;
         private static readonly object CatalogCacheSync = new();
         private static Task<List<PosProductSearchResultDto>>? _catalogLoadTask;
+        private static ILookup<int, PosProductSearchResultDto>? _stockRowsByProduct;
         private static DateTimeOffset _catalogLoadedAt;
         private static readonly TimeSpan CatalogCacheLifetime = TimeSpan.FromMinutes(10);
         private static Dictionary<string, IReadOnlyList<PosProductSearchResultDto>> _barcodeIndex
@@ -475,6 +476,7 @@ namespace RaccoonWarehouse.Invoices
                 {
                     var updated = PatchCatalogUnits(_catalogLoadTask.Result, productId, snapshot);
                     _catalogLoadTask = Task.FromResult(updated);
+                    _stockRowsByProduct = updated.ToLookup(row => row.ProductId);
                     _barcodeIndex = BuildBarcodeIndex(updated);
                 }
             }
@@ -538,6 +540,19 @@ namespace RaccoonWarehouse.Invoices
                     .Select(group => group.First())
                     .ToList(),
                 StringComparer.OrdinalIgnoreCase);
+        }
+
+        internal static decimal? GetCachedStockQuantity(int productId, int productUnitId)
+        {
+            lock (CatalogCacheSync)
+            {
+                if (_catalogLoadTask?.IsCompletedSuccessfully != true ||
+                    DateTimeOffset.UtcNow - _catalogLoadedAt >= CatalogCacheLifetime)
+                    return null;
+
+                return _stockRowsByProduct?[productId]
+                    .FirstOrDefault(row => row.ProductUnitId == productUnitId)?.StockQuantity;
+            }
         }
 
         public static bool TryGetCachedBarcodeRows(
@@ -608,6 +623,7 @@ namespace RaccoonWarehouse.Invoices
                 // query is still running.
                 if (_catalogLoadTask?.IsCompleted != false)
                     _catalogLoadTask = null;
+                _stockRowsByProduct = null;
                 _barcodeIndex = new Dictionary<string, IReadOnlyList<PosProductSearchResultDto>>(
                     StringComparer.OrdinalIgnoreCase);
                 _partialSaleCatalogLoadGeneration++;
@@ -644,19 +660,17 @@ namespace RaccoonWarehouse.Invoices
                 var stockRows = (result.Data ?? new List<PosProductSearchResultDto>())
                     .GroupBy(row => (row.ProductId, row.ProductUnitId))
                     .ToDictionary(group => group.Key, group => group.First());
-                var affectedProducts = productIds.ToHashSet();
 
                 lock (CatalogCacheSync)
                 {
-                    if (_catalogLoadTask?.IsCompletedSuccessfully != true)
+                    if (_catalogLoadTask?.IsCompletedSuccessfully != true || _stockRowsByProduct == null)
                         return;
 
-                    var updated = _catalogLoadTask.Result
-                        .Select(row =>
+                    // Stock changes preserve barcode keys. Both indexes reference the catalog rows.
+                    foreach (var productId in productIds)
+                    {
+                        foreach (var row in _stockRowsByProduct[productId])
                         {
-                            if (!affectedProducts.Contains(row.ProductId))
-                                return row;
-
                             if (stockRows.TryGetValue((row.ProductId, row.ProductUnitId), out var stock))
                             {
                                 row.StockQuantity = stock.StockQuantity;
@@ -672,13 +686,8 @@ namespace RaccoonWarehouse.Invoices
                                 row.AvailableToSale = false;
                                 row.StockStatus = "OutOfStock";
                             }
-
-                            return row;
-                        })
-                        .ToList();
-
-                    _catalogLoadTask = Task.FromResult(updated);
-                    _barcodeIndex = BuildBarcodeIndex(updated);
+                        }
+                    }
                     _catalogLoadedAt = DateTimeOffset.UtcNow;
                 }
             }
@@ -735,6 +744,7 @@ namespace RaccoonWarehouse.Invoices
                 foreach (var entry in pending.Where(entry => entry.Value.Units != null))
                     rows = PatchCatalogUnits(rows, entry.Key, entry.Value.Units!);
                 _partialSaleUnitIndex = IndexCatalogUnits(rows);
+                _stockRowsByProduct = rows.ToLookup(row => row.ProductId);
                 _barcodeIndex = BuildBarcodeIndex(rows);
                 foreach (var entry in pending.Where(entry => entry.Value.Units == null))
                     _partialSaleUnitIndex.Remove(entry.Key);

@@ -45,6 +45,11 @@ public static class PermissionAreaRegistry
         Child("Employees.EmployeeProfiles", "ملفات الموظفين", "Employee Profiles", "Employees", true, "Employees"),
         Child("Employees.ShiftManagement", "إدارة الورديات", "Shift Management", "Employees", true, "Employees"),
 
+        Category("GoalsTasks", "الأهداف والمهام", "Goals & Tasks", true, "GoalsTasks"),
+        Child("GoalsTasks.Goals", "الأهداف", "Goals", "GoalsTasks", true, "GoalsTasks"),
+        Child("GoalsTasks.TeamTasks", "مهام الفريق", "Team Tasks", "GoalsTasks", true, "GoalsTasks"),
+        Child("GoalsTasks.MyTasks", "مهامي", "My Tasks", "GoalsTasks", true, "GoalsTasks"),
+
         Category("HR", "الموارد البشرية", "Human Resources", true, "HR"),
         Child("HR.Attendance", "الحضور والانصراف", "Attendance", "HR", true, "HR"),
         Child("HR.Leaves", "الإجازات والغياب", "Leaves and Absences", "HR", true, "HR"),
@@ -93,6 +98,7 @@ public static class PermissionAreaRegistry
         "Customers" => "Customers",
         "Insurance" => "Insurance",
         "Employees" => "Employees",
+        "GoalsTasks" => "GoalsTasks",
         "HR" => "HR",
         _ => null
     };
@@ -127,6 +133,10 @@ public static class PermissionAreaRegistry
         "Settings.Employees" or "Settings.Hr" or "Settings.Accounting" or "Settings.InventoryCosting" or "Settings.RefundCode" or "Settings.DocumentBranding" or "Settings.DashboardAppearance" or "Settings.JoFotara" or "Settings.PosRowColors" or "Settings.Language" => "Settings.SystemConfiguration",
         "Settings.AuditLogs" => "Settings.AuditLogs",
         "Settings.SwitchDatabase" => "Settings.ModuleManagement",
+        "GoalsTasks.Goals" => "GoalsTasks.Goals",
+        "GoalsTasks.TeamTasks" => "GoalsTasks.TeamTasks",
+        "GoalsTasks.MyTasks" => "GoalsTasks.MyTasks",
+        "Settings.GoalsTasks" => "Settings.ModuleManagement",
         "Employees.List" => "Employees.EmployeeProfiles",
         "Employees.Shifts" => "Employees.ShiftManagement",
         "HR.Dashboard" => "HR.HRReports",

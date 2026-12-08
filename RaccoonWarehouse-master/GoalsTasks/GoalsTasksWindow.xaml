@@ -1,0 +1,63 @@
+<Window x:Class="RaccoonWarehouse.GoalsTasks.GoalsTasksWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="الأهداف والمهام" Width="1250" Height="800" MinWidth="900" MinHeight="600"
+ WindowStartupLocation="CenterScreen" Background="{StaticResource AppPageBackgroundBrush}">
+ <DockPanel Margin="24">
+  <StackPanel DockPanel.Dock="Top">
+   <TextBlock Text="الأهداف والمهام" FontSize="28" FontWeight="Bold" Foreground="{StaticResource AppTextBrush}"/>
+   <WrapPanel Margin="0,16,0,12">
+    <Button x:Name="MyButton" Content="مهامي" Tag="GoalsTasks.MyTasks" Click="View_Click" Margin="0,0,8,0" Style="{StaticResource AppSecondaryButtonStyle}"/>
+    <Button x:Name="TeamButton" Content="مهام الفريق" Tag="GoalsTasks.TeamTasks" Click="View_Click" Margin="0,0,8,0" Style="{StaticResource AppSecondaryButtonStyle}"/>
+    <Button x:Name="GoalsButton" Content="الأهداف" Tag="GoalsTasks.Goals" Click="View_Click" Margin="0,0,8,0" Style="{StaticResource AppSecondaryButtonStyle}"/>
+    <Button Content="تحديث" Click="Refresh_Click" Style="{StaticResource AppSecondaryButtonStyle}"/>
+   </WrapPanel>
+   <TextBlock x:Name="Summary" Margin="0,0,0,12" FontSize="15" Foreground="{StaticResource AppMutedTextBrush}"/>
+   <WrapPanel Margin="0,0,0,12">
+    <TextBox x:Name="Search" Width="250" Height="36" Margin="0,0,8,0" ToolTip="بحث بعنوان المهمة" VerticalContentAlignment="Center"/>
+    <ComboBox x:Name="StatusFilter" Width="170" Height="36" Margin="0,0,8,0" DisplayMemberPath="Label"/>
+    <Button Content="بحث" Click="Refresh_Click" Margin="0,0,8,0" Style="{StaticResource AppSecondaryButtonStyle}"/>
+    <Button x:Name="AddButton" Content="إضافة" Click="Add_Click" Margin="0,0,8,0" Style="{StaticResource AppHeroButtonStyle}"/>
+    <Button x:Name="EditButton" Content="فتح المحدد" Click="Open_Click" Margin="0,0,8,0" Style="{StaticResource AppSecondaryButtonStyle}"/>
+    <ComboBox x:Name="GoalFilter" Width="180" Height="36" Margin="0,0,8,0" DisplayMemberPath="Label" ToolTip="تصفية حسب الهدف"/>
+    <ComboBox x:Name="EmployeeFilter" Width="160" Height="36" Margin="0,0,8,0" DisplayMemberPath="Label" ToolTip="تصفية حسب الموظف"/>
+    <Button x:Name="GoalTasksButton" Content="عرض مهام الهدف" Click="GoalTasks_Click" Margin="0,0,8,0" Style="{StaticResource AppSecondaryButtonStyle}"/>
+    <Button x:Name="SubtaskButton" Content="إضافة مهمة فرعية" Click="Subtask_Click" Style="{StaticResource AppSecondaryButtonStyle}"/>
+   </WrapPanel>
+  </StackPanel>
+  <Expander DockPanel.Dock="Bottom" Header="التنبيهات" Margin="0,12,0,0" MaxHeight="170">
+   <DockPanel>
+    <Button DockPanel.Dock="Bottom" Content="فتح التنبيه المحدد" Click="Notification_Click" HorizontalAlignment="Left" Margin="0,6,0,0"/>
+    <ListBox x:Name="Notifications" DisplayMemberPath="Label" MaxHeight="100"/>
+   </DockPanel>
+  </Expander>
+  <Grid>
+   <DataGrid x:Name="TasksGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" SelectionMode="Single" MouseDoubleClick="Grid_DoubleClick">
+    <DataGrid.Columns>
+     <DataGridTextColumn Header="#" Binding="{Binding Item.Id}" Width="55"/>
+     <DataGridTextColumn Header="العنوان" Binding="{Binding Item.Title}" Width="2*"/>
+     <DataGridTextColumn Header="الموظف المسؤول" Binding="{Binding Item.AssignedEmployee.FullName}" Width="*"/>
+     <DataGridTextColumn Header="الحالة" Binding="{Binding Status}" Width="*"/>
+     <DataGridTextColumn Header="الأولوية" Binding="{Binding Priority}" Width="*"/>
+     <DataGridTextColumn Header="تاريخ الاستحقاق" Binding="{Binding Item.DueDate, StringFormat=d}" Width="*"/>
+     <DataGridTextColumn Header="الأهداف" Binding="{Binding Item.Goal.Title}" Width="*"/>
+     <DataGridTextColumn Header="المهمة الرئيسية" Binding="{Binding Item.ParentTaskId}" Width="90"/>
+    </DataGrid.Columns>
+    <DataGrid.RowStyle><Style TargetType="DataGridRow"><Style.Triggers>
+     <DataTrigger Binding="{Binding Overdue}" Value="True"><Setter Property="Foreground" Value="#B42318"/></DataTrigger>
+    </Style.Triggers></Style></DataGrid.RowStyle>
+   </DataGrid>
+   <DataGrid x:Name="GoalsGrid" Visibility="Collapsed" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" SelectionMode="Single" MouseDoubleClick="Grid_DoubleClick">
+    <DataGrid.Columns>
+     <DataGridTextColumn Header="#" Binding="{Binding Item.Goal.Id}" Width="55"/>
+     <DataGridTextColumn Header="العنوان" Binding="{Binding Item.Goal.Title}" Width="2*"/>
+     <DataGridTextColumn Header="مالك الهدف" Binding="{Binding Item.Goal.OwnerEmployee.FullName}" Width="*"/>
+     <DataGridTextColumn Header="تاريخ الاستحقاق" Binding="{Binding Item.Goal.DueDate, StringFormat=d}" Width="*"/>
+     <DataGridTextColumn Header="التقدم" Binding="{Binding Progress}" Width="*"/>
+     <DataGridTextColumn Header="المهام المكتملة" Binding="{Binding Completed}" Width="*"/>
+     <DataGridCheckBoxColumn Header="مؤرشف" Binding="{Binding Item.Goal.IsArchived}" Width="80"/>
+    </DataGrid.Columns>
+   </DataGrid>
+  </Grid>
+ </DockPanel>
+</Window>

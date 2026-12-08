@@ -1,0 +1,11 @@
+<Project>
+  <!-- macOS metadata sidecars are binary files, not application sources. -->
+  <ItemGroup>
+    <Compile Remove="**/._*" />
+    <Page Remove="**/._*" />
+    <ApplicationDefinition Remove="**/._*" />
+    <EmbeddedResource Remove="**/._*" />
+    <Content Remove="**/._*" />
+    <None Remove="**/._*" />
+  </ItemGroup>
+</Project>

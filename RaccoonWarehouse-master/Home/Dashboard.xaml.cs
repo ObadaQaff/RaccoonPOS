@@ -717,6 +717,8 @@ namespace RaccoonWarehouse
 
         private Task RefreshEmployeesHrNavigationAsync()
         {
+            GoalsTasksNavButton.Visibility = _moduleState.IsEnabled(GoalsTasksDashboardModule.Key)
+                ? Visibility.Visible : Visibility.Collapsed;
             EmployeesHrNavButton.Visibility = _moduleState.IsEnabled(EmployeesDashboardModule.Key)
                 ? Visibility.Visible
                 : Visibility.Collapsed;
@@ -957,6 +959,9 @@ namespace RaccoonWarehouse
                 ShowDashboardGroups(groups, DashboardActionButton_Click);
             });
         }
+
+        private async void GoalsTasks_Click(object sender, RoutedEventArgs e) =>
+            await RunSidebarNavigationAsync(() => ShowDashboardModuleAsync(GoalsTasksDashboardModule.Key, DashboardActionButton_Click));
 
         private async void Hr_Click(object sender, RoutedEventArgs e) =>
             await RunSidebarNavigationAsync(() => ShowDashboardModuleAsync(HrDashboardModule.Key, DashboardActionButton_Click));

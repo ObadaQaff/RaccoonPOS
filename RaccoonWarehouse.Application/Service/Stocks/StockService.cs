@@ -83,11 +83,15 @@ namespace RaccoonWarehouse.Application.Service.Stocks
 
         public async Task<Result<List<StockBatchLookupDto>>> GetBatchLookupAsync(int? productId = null)
         {
-            var lotRepo = _uow.GetRepository<StockLot>();
-            var transactionRepo = _uow.GetRepository<StockTransaction>();
-            var adjustmentRepo = _uow.GetRepository<StockAdjustment>();
+            // A window can close while an awaited lookup is still running. Own the
+            // read context for the complete operation, rather than borrowing its scope.
+            await using var lookupContext = _contextFactory == null
+                ? null
+                : await _contextFactory.CreateDbContextAsync();
+            var context = lookupContext ?? _context;
 
-            var query = lotRepo.GetAllAsQueryable()
+            var query = context.Set<StockLot>()
+                .AsNoTracking()
                 .Include(x => x.Product)
                 .Include(x => x.ProductUnit)
                     .ThenInclude(x => x.Unit)
@@ -102,19 +106,19 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                 .ToListAsync();
 
             var lotIds = lots.Select(x => x.Id).ToList();
-            var usedTransactionLotIds = await transactionRepo.GetAllAsQueryable()
+            var usedTransactionLotIds = await context.Set<StockTransaction>()
                 .Where(x => x.StockLotId.HasValue && lotIds.Contains(x.StockLotId.Value) && x.BaseQuantity < 0)
                 .Select(x => x.StockLotId!.Value)
                 .Distinct()
                 .ToListAsync();
 
-            var usedAdjustmentSourceLotIds = await adjustmentRepo.GetAllAsQueryable()
+            var usedAdjustmentSourceLotIds = await context.Set<StockAdjustment>()
                 .Where(x => lotIds.Contains(x.StockLotId))
                 .Select(x => x.StockLotId)
                 .Distinct()
                 .ToListAsync();
 
-            var usedAdjustmentNewLotIds = await adjustmentRepo.GetAllAsQueryable()
+            var usedAdjustmentNewLotIds = await context.Set<StockAdjustment>()
                 .Where(x => x.NewStockLotId.HasValue && lotIds.Contains(x.NewStockLotId.Value))
                 .Select(x => x.NewStockLotId!.Value)
                 .Distinct()
@@ -160,11 +164,16 @@ namespace RaccoonWarehouse.Application.Service.Stocks
             if (productId <= 0)
                 return Result<PagedResult<StockBatchLookupDto>>.Fail("Product is required.");
 
+            // Use one independently owned context for count, rows and usage flags.
+            await using var lookupContext = _contextFactory == null
+                ? null
+                : await _contextFactory.CreateDbContextAsync();
+            var context = lookupContext ?? _context;
+
             pageNumber = Math.Max(pageNumber, 1);
             pageSize = Math.Clamp(pageSize, 20, 200);
 
-            var lotQuery = _uow.GetRepository<StockLot>()
-                .GetAllAsQueryable()
+            var lotQuery = context.Set<StockLot>()
                 .AsNoTracking()
                 .Where(x => x.ProductId == productId);
 
@@ -205,22 +214,19 @@ namespace RaccoonWarehouse.Application.Service.Stocks
             var lotIds = rows.Select(x => x.StockLotId).ToList();
             if (lotIds.Count > 0)
             {
-                var usedTransactionLotIds = await _uow.GetRepository<StockTransaction>()
-                    .GetAllAsQueryable()
+                var usedTransactionLotIds = await context.Set<StockTransaction>()
                     .Where(x => x.StockLotId.HasValue && lotIds.Contains(x.StockLotId.Value) && x.BaseQuantity < 0)
                     .Select(x => x.StockLotId!.Value)
                     .Distinct()
                     .ToListAsync();
 
-                var usedAdjustmentSourceLotIds = await _uow.GetRepository<StockAdjustment>()
-                    .GetAllAsQueryable()
+                var usedAdjustmentSourceLotIds = await context.Set<StockAdjustment>()
                     .Where(x => lotIds.Contains(x.StockLotId))
                     .Select(x => x.StockLotId)
                     .Distinct()
                     .ToListAsync();
 
-                var usedAdjustmentNewLotIds = await _uow.GetRepository<StockAdjustment>()
-                    .GetAllAsQueryable()
+                var usedAdjustmentNewLotIds = await context.Set<StockAdjustment>()
                     .Where(x => x.NewStockLotId.HasValue && lotIds.Contains(x.NewStockLotId.Value))
                     .Select(x => x.NewStockLotId!.Value)
                     .Distinct()

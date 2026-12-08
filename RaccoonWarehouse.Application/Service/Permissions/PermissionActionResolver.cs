@@ -9,6 +9,8 @@ public sealed class PermissionActionResolver : IPermissionActionResolver
 
     public PermissionLevel GetRequiredLevel(string actionKey) => actionKey switch
     {
+        "Settings.GoalsTasks" => PermissionLevel.Admin,
+        "GoalsTasks.Goals" or "GoalsTasks.TeamTasks" or "GoalsTasks.MyTasks" => PermissionLevel.View,
         "Users.Create" or "Users.List" or "Settings.Permissions" or "Settings.SwitchDatabase" => PermissionLevel.Admin,
         "Vouchers.Receipt" or "Vouchers.Payment" or "Invoices.SalesReturn" or "Stocks.Adjustment" or "Accounting.JournalEntry.Create" or "Accounting.Operations" => PermissionLevel.Admin,
         "Products.List" or "Categories.List" or "SubCategories.List" or "Brands.List" or "Warehouses.List" or "PurchaseOrders.List" or "PurchaseRequests.List" or "Customers.List" or "Employees.List" or "Employees.Shifts" or "HR.Dashboard" or "HR.Attendance" or "HR.Leaves" or "HR.Payroll" => PermissionLevel.View,
