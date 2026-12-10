@@ -526,6 +526,30 @@ namespace RaccoonWarehouse.Invoices
             ProductsGrid.CommitEdit(DataGridEditingUnit.Row, true);
         }
 
+        private void ProductsGrid_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (sender is not DataGrid grid || e.OriginalSource is not DependencyObject source)
+                return;
+
+            var cell = FindVisualParent<DataGridCell>(source);
+            if (cell?.DataContext is not PurchaseProductSearchRow row || cell.Column == null || cell.Column.IsReadOnly)
+                return;
+
+            grid.Dispatcher.BeginInvoke(() =>
+            {
+                if (!grid.Items.Contains(row))
+                    return;
+
+                grid.SelectedItem = row;
+                grid.SelectedCells.Clear();
+                var targetCell = new DataGridCellInfo(row, cell.Column);
+                grid.SelectedCells.Add(targetCell);
+                grid.CurrentCell = targetCell;
+                grid.ScrollIntoView(row, cell.Column);
+                grid.BeginEdit();
+            }, DispatcherPriority.Input);
+        }
+
         private async void ProductsGrid_PreviewKeyDown(object sender, KeyEventArgs e)
         {
             if (e.Key == Key.Enter

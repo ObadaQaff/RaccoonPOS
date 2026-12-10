@@ -13,7 +13,12 @@ public partial class HrAttendanceWindow : Window
         InitializeComponent();
         FromDate.SelectedDate = DateTime.Today;
         ToDate.SelectedDate = DateTime.Today;
-        Loaded += async (_, _) => await RefreshAsync();
+        Activated += async (_, _) =>
+        {
+            FromDate.SelectedDate = DateTime.Today;
+            ToDate.SelectedDate = DateTime.Today;
+            await RefreshAsync();
+        };
     }
 
     private async void Refresh_Click(object sender, RoutedEventArgs e) => await RefreshAsync();

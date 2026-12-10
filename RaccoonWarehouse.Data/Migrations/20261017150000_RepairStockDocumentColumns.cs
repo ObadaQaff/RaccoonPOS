@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using RaccoonWarehouse.Data;
 
 #nullable disable
 
@@ -7,6 +9,7 @@ namespace RaccoonWarehouse.Data.Migrations
     /// <summary>
     /// Repairs columns present in the EF model but missing from older databases.
     /// </summary>
+    [DbContext(typeof(ApplicationDbContext))]
     [Migration("20261017150000_RepairStockDocumentColumns")]
     public partial class RepairStockDocumentColumns : Migration
     {

@@ -25,6 +25,7 @@ using RaccoonWarehouse.Domain.StockAdjustments.DTOs;
 using RaccoonWarehouse.Domain.StockDocuments.DTOs;
 using RaccoonWarehouse.Domain.Vouchers.DTOs;
 using RaccoonWarehouse.Domain.Vouchers;
+using RaccoonWarehouse.Domain.HR;
 using RaccoonWarehouse.Domain.Users;
 using System.Diagnostics;
 
@@ -37,12 +38,16 @@ namespace RaccoonWarehouse.Application.Service.Accounting
         public const string PostingLockDateKey = "AccountingPostingLockDate";
         public const string CashMainAccountCodeKey = "Accounting.AccountCode.CashMain";
         public const string BankAccountCodeKey = "Accounting.AccountCode.Bank";
+        public const string VisaReceivableAccountCodeKey = "Accounting.AccountCode.VisaReceivable";
+        public const string MasterReceivableAccountCodeKey = "Accounting.AccountCode.MasterReceivable";
+        public const string MobileWalletAccountCodeKey = "Accounting.AccountCode.MobileWallet";
         public const string AccountsReceivableAccountCodeKey = "Accounting.AccountCode.AccountsReceivable";
         public const string InputTaxAccountCodeKey = "Accounting.AccountCode.InputTax";
         public const string InventoryAccountCodeKey = "Accounting.AccountCode.Inventory";
         public const string ChecksInHandAccountCodeKey = "Accounting.AccountCode.ChecksInHand";
         public const string IssuedChecksPayableAccountCodeKey = "Accounting.AccountCode.IssuedChecksPayable";
         public const string OtherReceivablesAccountCodeKey = "Accounting.AccountCode.OtherReceivables";
+        public const string OwnerEquityAccountCodeKey = "Accounting.AccountCode.OwnerEquity";
         public const string AccountsPayableAccountCodeKey = "Accounting.AccountCode.AccountsPayable";
         public const string OutputTaxAccountCodeKey = "Accounting.AccountCode.OutputTax";
         public const string OtherPayablesAccountCodeKey = "Accounting.AccountCode.OtherPayables";
@@ -61,13 +66,21 @@ namespace RaccoonWarehouse.Application.Service.Accounting
         private readonly IUOW _uow;
         private readonly IMapper _mapper;
         private readonly ICurrencyService _currencyService;
+        private readonly IAccountingPostingMappingService _postingMappings;
 
         public AccountingService(ApplicationDbContext context, IUOW uow, IMapper mapper, ICurrencyService currencyService)
+            : this(context, uow, mapper, currencyService, new AccountingPostingMappingService(context))
+        {
+        }
+
+        public AccountingService(ApplicationDbContext context, IUOW uow, IMapper mapper, ICurrencyService currencyService,
+            IAccountingPostingMappingService postingMappings)
         {
             _context = context;
             _uow = uow;
             _mapper = mapper;
             _currencyService = currencyService;
+            _postingMappings = postingMappings;
         }
 
         public async Task<Result<AccountWriteDto>> CreateAccountAsync(AccountWriteDto dto)
@@ -293,6 +306,51 @@ namespace RaccoonWarehouse.Application.Service.Accounting
             return Result<JournalEntryReadDto>.Ok(result, "Journal entry posted successfully.");
         }
 
+        public async Task<Result<JournalEntryReadDto>> PostPayrollEntryAsync(PayrollPeriod payrollPeriod)
+        {
+            if (payrollPeriod.Id <= 0)
+                return Result<JournalEntryReadDto>.Fail("Payroll period id is required.");
+            if (await TryGetExistingEntryAsync("Payroll", payrollPeriod.Id) is { } existing)
+                return Result<JournalEntryReadDto>.Ok(existing, "Payroll journal entry already exists.");
+
+            var payrollRows = payrollPeriod.Payrolls?.ToList() ?? new List<EmployeePayroll>();
+            if (payrollRows.Count == 0)
+                return Result<JournalEntryReadDto>.Fail("Payroll period has no employee rows.");
+            if (payrollRows.Any(x => x.NetAmount < 0 || x.GrossAmount < 0 || x.EmployeeSocialSecurity < 0 || x.EmployerSocialSecurity < 0 || x.Deductions < 0))
+                return Result<JournalEntryReadDto>.Fail("Payroll contains invalid negative amounts.");
+
+            var grossBeforeEmployer = payrollRows.Sum(x => x.GrossAmount - x.UnpaidAbsence);
+            var employerSocialSecurity = payrollRows.Sum(x => x.EmployerSocialSecurity);
+            var netPayable = payrollRows.Sum(x => x.NetAmount);
+            var employeeSocialSecurity = payrollRows.Sum(x => x.EmployeeSocialSecurity);
+            var deductions = payrollRows.Sum(x => x.Deductions);
+            var expense = grossBeforeEmployer + employerSocialSecurity;
+            if (expense <= 0 || netPayable + employeeSocialSecurity + employerSocialSecurity + deductions <= 0)
+                return Result<JournalEntryReadDto>.Fail("Payroll amount must be greater than zero.");
+
+            var salaryExpenseId = await ResolveOperationAccountIdAsync("Payroll.Expense", GeneralExpenseAccountCodeKey, "5130000000", payrollPeriod.PeriodMonth);
+            var salaryPayableId = await ResolveOperationAccountIdAsync("Payroll.Payable", AccountsPayableAccountCodeKey, "2110000000", payrollPeriod.PeriodMonth);
+            var otherPayablesId = await ResolveSystemAccountIdAsync(OtherPayablesAccountCodeKey, "2130000000");
+            var lines = new List<JournalEntryLineWriteDto>
+            {
+                new() { AccountId = salaryExpenseId, Debit = expense, Description = $"رواتب شهر {payrollPeriod.PeriodMonth:yyyy-MM}" },
+                new() { AccountId = salaryPayableId, Credit = netPayable, Description = "صافي رواتب مستحقة للموظفين" }
+            };
+            if (employeeSocialSecurity + employerSocialSecurity > 0)
+                lines.Add(new JournalEntryLineWriteDto { AccountId = otherPayablesId, Credit = employeeSocialSecurity + employerSocialSecurity, Description = "ضمان اجتماعي مستحق" });
+            if (deductions > 0)
+                lines.Add(new JournalEntryLineWriteDto { AccountId = otherPayablesId, Credit = deductions, Description = "خصومات رواتب مستحقة" });
+
+            return await PostJournalEntryAsync(new JournalEntryWriteDto
+            {
+                EntryDate = DateTime.Now,
+                Description = $"قيد رواتب شهر {payrollPeriod.PeriodMonth:yyyy-MM} / Payroll journal {payrollPeriod.PeriodMonth:yyyy-MM}",
+                ReferenceType = "Payroll",
+                ReferenceId = payrollPeriod.Id,
+                Lines = lines
+            });
+        }
+
         public async Task<DateTime?> GetPostingLockDateAsync()
         {
             var value = await _context.AppSettings
@@ -441,6 +499,7 @@ namespace RaccoonWarehouse.Application.Service.Accounting
                 insurerAccountId = await new PosInsuranceBillingService(_context)
                     .EnsureReceivableAccountAsync(invoice.InsuranceCompanyId.Value);
             var isPurchaseSide = invoice.InvoiceType is InvoiceType.Purchase or InvoiceType.PurchaseReturn;
+            var usePosCash = invoice.IsPOS == true || invoice.CashierSessionId.HasValue;
             void AddSettlementDebit(decimal amount, string description)
             {
                 var allocatedAmounts = AllocateSettlementAmount(amount, paymentAllocations);
@@ -449,7 +508,7 @@ namespace RaccoonWarehouse.Application.Service.Accounting
                     var payment = paymentAllocations[index];
                     var accountId = payment.PaymentType == PaymentType.InsuranceReceivable
                         ? insurerAccountId ?? throw new InvalidOperationException("Insurance receivable needs a company.")
-                        : accountIds[GetSettlementAccountCodeKey(payment.PaymentType, isPurchaseSide)];
+                        : accountIds[GetSettlementAccountCodeKey(payment.PaymentType, isPurchaseSide, usePosCash)];
                     AddDebit(lines, accountId, allocatedAmounts[index], description,
                         customerId: payment.PaymentType == PaymentType.Credit && !isPurchaseSide ? invoice.CustomerId : null,
                         supplierId: payment.PaymentType == PaymentType.Credit && isPurchaseSide ? invoice.SupplierId : null);
@@ -463,7 +522,7 @@ namespace RaccoonWarehouse.Application.Service.Accounting
                     var payment = paymentAllocations[index];
                     var accountId = payment.PaymentType == PaymentType.InsuranceReceivable
                         ? insurerAccountId ?? throw new InvalidOperationException("Insurance receivable needs a company.")
-                        : accountIds[GetSettlementAccountCodeKey(payment.PaymentType, isPurchaseSide)];
+                        : accountIds[GetSettlementAccountCodeKey(payment.PaymentType, isPurchaseSide, usePosCash)];
                     AddCredit(lines, accountId, allocatedAmounts[index], description,
                         customerId: payment.PaymentType == PaymentType.Credit && !isPurchaseSide ? invoice.CustomerId : null,
                         supplierId: payment.PaymentType == PaymentType.Credit && isPurchaseSide ? invoice.SupplierId : null);
@@ -720,7 +779,7 @@ namespace RaccoonWarehouse.Application.Service.Accounting
                 AddDebit(lines, inventoryId, totalAmount, description);
 
                 var settlementAccountId = document.PaymentType.HasValue
-                    ? await ResolveSettlementAccountIdAsync(document.PaymentType, isPurchaseSide: true)
+                    ? await ResolveSettlementAccountIdAsync(document.PaymentType, isPurchaseSide: true, usePosCash: false)
                     : document.SupplierId.HasValue ? accountsPayableId : stockGainId;
                 AddCredit(
                     lines,
@@ -742,12 +801,12 @@ namespace RaccoonWarehouse.Application.Service.Accounting
                     AddDebit(lines, salesReturnsId, totalAmount, description);
                     if (document.PaymentType == PaymentType.Credit && document.CustomerId.HasValue)
                     {
-                        var receivableId = await ResolveSettlementAccountIdAsync(document.PaymentType, isPurchaseSide: false);
+                        var receivableId = await ResolveSettlementAccountIdAsync(document.PaymentType, isPurchaseSide: false, usePosCash: false);
                         AddCredit(lines, receivableId, totalAmount, description, customerId: document.CustomerId);
                     }
                     else if (document.PaymentType.HasValue)
                     {
-                        var settlementAccountId = await ResolveSettlementAccountIdAsync(document.PaymentType, isPurchaseSide: false);
+                        var settlementAccountId = await ResolveSettlementAccountIdAsync(document.PaymentType, isPurchaseSide: false, usePosCash: false);
                         AddCredit(lines, settlementAccountId, totalAmount, description);
                     }
 
@@ -767,7 +826,7 @@ namespace RaccoonWarehouse.Application.Service.Accounting
                 else if (isSupplierReturn && document.PaymentType.HasValue)
                 {
                     // A non-credit supplier return represents a refund through the selected method.
-                    var settlementAccountId = await ResolveSettlementAccountIdAsync(document.PaymentType, isPurchaseSide: true);
+                    var settlementAccountId = await ResolveSettlementAccountIdAsync(document.PaymentType, isPurchaseSide: true, usePosCash: false);
                     AddDebit(lines, settlementAccountId, totalAmount, description);
                     AddCredit(lines, inventoryId, totalAmount, description);
                 }
@@ -803,7 +862,7 @@ namespace RaccoonWarehouse.Application.Service.Accounting
             if (await TryGetExistingEntryAsync("FinancialTransaction", persistedTransactionId) is { } existing)
                 return Result<JournalEntryReadDto>.Ok(existing, "Journal entry already exists for this financial transaction.");
 
-            var cashAccountId = await ResolveCashLikeAccountIdAsync(transaction.Method);
+            var cashAccountId = await ResolveCashLikeAccountIdAsync(transaction.Method, transaction.CashierSessionId.HasValue);
             var counterpartAccountId = await ResolveFinancialCounterpartAccountIdAsync(transaction);
             var description = BuildFinancialDescription(transaction, persistedTransactionId);
 
@@ -1620,7 +1679,7 @@ namespace RaccoonWarehouse.Application.Service.Accounting
             return entry == null ? null : _mapper.Map<JournalEntryReadDto>(entry);
         }
 
-        private async Task<int> ResolveSettlementAccountIdAsync(PaymentType? paymentType, bool isPurchaseSide)
+        private async Task<int> ResolveSettlementAccountIdAsync(PaymentType? paymentType, bool isPurchaseSide, bool usePosCash)
         {
             if (paymentType == PaymentType.Credit)
                 return await ResolveSystemAccountIdAsync(
@@ -1630,25 +1689,26 @@ namespace RaccoonWarehouse.Application.Service.Accounting
             if (paymentType == PaymentType.Check && isPurchaseSide)
                 return await ResolveSystemAccountIdAsync(IssuedChecksPayableAccountCodeKey, "2140000000");
 
-            return await ResolveCashLikeAccountIdAsync(MapPaymentTypeToMethod(paymentType));
+            return await ResolveCashLikeAccountIdAsync(MapPaymentTypeToMethod(paymentType), usePosCash);
         }
 
         private async Task<Dictionary<string, int>> ResolveInvoiceAccountIdsAsync(InvoiceWriteDto invoice)
         {
             var isPurchaseSide = invoice.InvoiceType is InvoiceType.Purchase or InvoiceType.PurchaseReturn;
+            var usePosCash = invoice.IsPOS == true || invoice.CashierSessionId.HasValue;
             var settlementKeys = invoice.Payments?.Where(payment => payment.Amount > 0m)
-                .Select(payment => GetSettlementAccountCodeKey(payment.PaymentType, isPurchaseSide))
+                .Select(payment => GetSettlementAccountCodeKey(payment.PaymentType, isPurchaseSide, usePosCash))
                 .Distinct()
                 .ToList() ?? new List<string>();
             if (settlementKeys.Count == 0)
-                settlementKeys.Add(GetSettlementAccountCodeKey(invoice.PaymentType, isPurchaseSide));
+                settlementKeys.Add(GetSettlementAccountCodeKey(invoice.PaymentType, isPurchaseSide, usePosCash));
 
             var requiredCodes = new Dictionary<string, string>
             {
                 [SalesRevenueAccountCodeKey] = "4110000000",
                 [SalesReturnsAccountCodeKey] = "4120000000",
                 [SalesDiscountAccountCodeKey] = "4130000000",
-                [PurchaseDiscountAccountCodeKey] = "4150000000",
+                [PurchaseDiscountAccountCodeKey] = "1200000000",
                 [InventoryAccountCodeKey] = "1150000000",
                 [CostOfGoodsSoldAccountCodeKey] = "5110000000",
                 [OutputTaxAccountCodeKey] = "2120000000",
@@ -1663,39 +1723,20 @@ namespace RaccoonWarehouse.Application.Service.Accounting
                     AccountsReceivableAccountCodeKey => "1140000000",
                     IssuedChecksPayableAccountCodeKey => "2140000000",
                     ChecksInHandAccountCodeKey => "1180000000",
+                    CashMainAccountCodeKey => "1110000000",
+                    PosCashAccountCodeKey => "1120000000",
+                    VisaReceivableAccountCodeKey => "1210000000",
+                    MasterReceivableAccountCodeKey => "1210000000",
                     BankAccountCodeKey => "1130000000",
+                    MobileWalletAccountCodeKey => "1190000000",
                     _ => "1110000000"
                 };
             }
 
-            var settings = await _context.AppSettings
-                .AsNoTracking()
-                .Where(setting => requiredCodes.Keys.Contains(setting.Key))
-                .ToDictionaryAsync(setting => setting.Key, setting => setting.Value);
-
-            var normalizedCodesByKey = requiredCodes.ToDictionary(
-                pair => pair.Key,
-                pair => NormalizeAccountCode(
-                    settings.TryGetValue(pair.Key, out var configuredCode) && !string.IsNullOrWhiteSpace(configuredCode)
-                        ? configuredCode.Trim()
-                        : pair.Value));
-            var normalizedCodes = normalizedCodesByKey.Values.Distinct().ToList();
-
-            var accounts = await _uow.Accounts.GetAllAsQueryable()
-                .Where(account => normalizedCodes.Contains(account.Code) || normalizedCodes.Contains(account.AccountCode))
-                .Where(account => account.IsActive && account.IsPosting)
-                .ToListAsync();
-
             var accountIds = new Dictionary<string, int>();
-            foreach (var pair in normalizedCodesByKey)
-            {
-                var account = accounts.FirstOrDefault(item =>
-                    item.Code == pair.Value || item.AccountCode == pair.Value);
-                if (account == null)
-                    throw new InvalidOperationException($"Accounting setup is incomplete. Account code '{pair.Value}' is missing.");
-
-                accountIds[pair.Key] = account.Id;
-            }
+            foreach (var pair in requiredCodes)
+                accountIds[pair.Key] = await _postingMappings.ResolveAccountIdAsync(
+                    ResolveOperationKey(pair.Key), pair.Key, pair.Value, invoice.DocumentDate ?? DateTime.Now);
 
             return accountIds;
         }
@@ -1750,7 +1791,7 @@ namespace RaccoonWarehouse.Application.Service.Accounting
             return allocated;
         }
 
-        private static string GetSettlementAccountCodeKey(PaymentType? paymentType, bool isPurchaseSide)
+        private static string GetSettlementAccountCodeKey(PaymentType? paymentType, bool isPurchaseSide, bool usePosCash)
         {
             if (paymentType == PaymentType.Credit)
                 return isPurchaseSide ? AccountsPayableAccountCodeKey : AccountsReceivableAccountCodeKey;
@@ -1760,20 +1801,26 @@ namespace RaccoonWarehouse.Application.Service.Accounting
 
             return MapPaymentTypeToMethod(paymentType) switch
             {
-                PaymentMethod.Cash => CashMainAccountCodeKey,
+                PaymentMethod.Cash => usePosCash ? PosCashAccountCodeKey : CashMainAccountCodeKey,
                 PaymentMethod.Credit => AccountsReceivableAccountCodeKey,
                 PaymentMethod.Check => ChecksInHandAccountCodeKey,
+                PaymentMethod.Visa => VisaReceivableAccountCodeKey,
+                PaymentMethod.Master => MasterReceivableAccountCodeKey,
+                PaymentMethod.MobilePayment => MobileWalletAccountCodeKey,
                 _ => BankAccountCodeKey
             };
         }
 
-        private async Task<int> ResolveCashLikeAccountIdAsync(PaymentMethod? method)
+        private async Task<int> ResolveCashLikeAccountIdAsync(PaymentMethod? method, bool usePosCash = false)
         {
             return method switch
             {
-                PaymentMethod.Cash => await ResolveSystemAccountIdAsync(CashMainAccountCodeKey, "1110000000"),
+                PaymentMethod.Cash => await ResolveSystemAccountIdAsync(usePosCash ? PosCashAccountCodeKey : CashMainAccountCodeKey, usePosCash ? "1120000000" : "1110000000"),
                 PaymentMethod.Credit => await ResolveSystemAccountIdAsync(AccountsReceivableAccountCodeKey, "1140000000"),
                 PaymentMethod.Check => await ResolveSystemAccountIdAsync(ChecksInHandAccountCodeKey, "1180000000"),
+                PaymentMethod.Visa => await ResolveSystemAccountIdAsync(VisaReceivableAccountCodeKey, "1210000000"),
+                PaymentMethod.Master => await ResolveSystemAccountIdAsync(MasterReceivableAccountCodeKey, "1210000000"),
+                PaymentMethod.MobilePayment => await ResolveSystemAccountIdAsync(MobileWalletAccountCodeKey, "1190000000"),
                 _ => await ResolveSystemAccountIdAsync(BankAccountCodeKey, "1130000000")
             };
         }
@@ -1783,13 +1830,34 @@ namespace RaccoonWarehouse.Application.Service.Accounting
             if (transaction.CounterpartAccountId.HasValue)
                 return transaction.CounterpartAccountId.Value;
 
+            var reason = transaction.ReasonCode;
+            if (string.Equals(reason, FinancialReasonCode.CustomerDebtReceipt, StringComparison.OrdinalIgnoreCase)
+                && transaction.CustomerId.HasValue)
+                return await ResolveSystemAccountIdAsync(AccountsReceivableAccountCodeKey, "1140000000");
+            if (string.Equals(reason, FinancialReasonCode.SupplierDebtPayment, StringComparison.OrdinalIgnoreCase)
+                && transaction.SupplierId.HasValue)
+                return await ResolveSystemAccountIdAsync(AccountsPayableAccountCodeKey, "2110000000");
+            if (string.Equals(reason, FinancialReasonCode.SupplierRefund, StringComparison.OrdinalIgnoreCase)
+                && transaction.SupplierId.HasValue)
+                return await ResolveSystemAccountIdAsync(AccountsPayableAccountCodeKey, "2110000000");
+            if (string.Equals(reason, FinancialReasonCode.OwnerFunding, StringComparison.OrdinalIgnoreCase))
+                return await ResolveSystemAccountIdAsync(OwnerEquityAccountCodeKey, "3110000000");
+            if (string.Equals(reason, FinancialReasonCode.EmployeeAdvance, StringComparison.OrdinalIgnoreCase))
+                return await ResolveSystemAccountIdAsync(OtherReceivablesAccountCodeKey, "1170000000");
+            if (string.Equals(reason, FinancialReasonCode.OtherExpense, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(reason, FinancialReasonCode.DefaultPayment, StringComparison.OrdinalIgnoreCase))
+                return await ResolveSystemAccountIdAsync(GeneralExpenseAccountCodeKey, "5130000000");
+            if (string.Equals(reason, FinancialReasonCode.OtherReceipt, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(reason, FinancialReasonCode.DefaultReceipt, StringComparison.OrdinalIgnoreCase))
+                return await ResolveSystemAccountIdAsync(OtherReceivablesAccountCodeKey, "1170000000");
+
             return transaction.SourceType switch
             {
                 FinancialSourceType.ReceiptVoucher => await ResolveSystemAccountIdAsync(AccountsReceivableAccountCodeKey, "1140000000"),
                 FinancialSourceType.PaymentVoucher => await ResolveSystemAccountIdAsync(AccountsPayableAccountCodeKey, "2110000000"),
                 FinancialSourceType.Expense => await ResolveSystemAccountIdAsync(GeneralExpenseAccountCodeKey, "5130000000"),
-                FinancialSourceType.SessionOpening => await ResolveSystemAccountIdAsync(OtherPayablesAccountCodeKey, "2130000000"),
-                FinancialSourceType.SessionClosing => await ResolveSystemAccountIdAsync(OtherPayablesAccountCodeKey, "2130000000"),
+                FinancialSourceType.SessionOpening => await ResolveOperationAccountIdAsync("Cashier.Opening", OtherPayablesAccountCodeKey, "2130000000", transaction.TransactionDate),
+                FinancialSourceType.SessionClosing => await ResolveOperationAccountIdAsync("Cashier.Closing", OtherPayablesAccountCodeKey, "2130000000", transaction.TransactionDate),
                 FinancialSourceType.Manual when transaction.Direction == TransactionDirection.In => await ResolveSystemAccountIdAsync(OtherReceivablesAccountCodeKey, "1170000000"),
                 FinancialSourceType.Manual => await ResolveSystemAccountIdAsync(OtherPayablesAccountCodeKey, "2130000000"),
                 _ when transaction.Direction == TransactionDirection.In => await ResolveSystemAccountIdAsync(OtherReceivablesAccountCodeKey, "1170000000"),
@@ -1877,16 +1945,43 @@ namespace RaccoonWarehouse.Application.Service.Accounting
 
         private async Task<int> ResolveSystemAccountIdAsync(string key, string fallbackCode)
         {
-            var configuredCode = await _context.AppSettings
-                .AsNoTracking()
-                .Where(x => x.Key == key)
-                .Select(x => x.Value)
-                .FirstOrDefaultAsync();
-
-            var codeToUse = string.IsNullOrWhiteSpace(configuredCode) ? fallbackCode : configuredCode.Trim();
-            codeToUse = NormalizeAccountCode(codeToUse);
-            return await GetAccountIdByCodeAsync(codeToUse);
+            return await _postingMappings.ResolveAccountIdAsync(ResolveOperationKey(key), key, fallbackCode, DateTime.Now);
         }
+
+        private async Task<int> ResolveOperationAccountIdAsync(string operationKey, string fallbackSettingKey, string fallbackCode, DateTime postingDate)
+        {
+            return await _postingMappings.ResolveAccountIdAsync(operationKey, fallbackSettingKey, fallbackCode, postingDate == default ? DateTime.Now : postingDate);
+        }
+
+        private static string ResolveOperationKey(string settingKey) => settingKey switch
+        {
+            CashMainAccountCodeKey => "Cash.Main",
+            PosCashAccountCodeKey => "Sales.Pos.Cash",
+            VisaReceivableAccountCodeKey => "Sales.Pos.Visa",
+            MasterReceivableAccountCodeKey => "Payments.Master",
+            MobileWalletAccountCodeKey => "Sales.Pos.Mobile",
+            BankAccountCodeKey => "Sales.Pos.Bank",
+            ChecksInHandAccountCodeKey => "Sales.Pos.Check",
+            IssuedChecksPayableAccountCodeKey => "Checks.Issued",
+            OtherReceivablesAccountCodeKey => "Receivables.Other",
+            OwnerEquityAccountCodeKey => "Equity.OwnerFunding",
+            SalesRevenueAccountCodeKey => "Sales.Revenue",
+            SalesReturnsAccountCodeKey => "Sales.Returns",
+            SalesDiscountAccountCodeKey => "Sales.Discount",
+            AccountsPayableAccountCodeKey => "Purchases.Payable",
+            PurchaseDiscountAccountCodeKey => "Purchases.Discount",
+            InventoryAccountCodeKey => "Inventory.Stock",
+            CostOfGoodsSoldAccountCodeKey => "Inventory.Cogs",
+            StockGainAccountCodeKey => "Inventory.Gain",
+            StockLossAccountCodeKey => "Inventory.Loss",
+            OutputTaxAccountCodeKey => "Tax.Output",
+            InputTaxAccountCodeKey => "Tax.Input",
+            AccountsReceivableAccountCodeKey => "Receivables.Customers",
+            GeneralExpenseAccountCodeKey => "Expenses.General",
+            OtherPayablesAccountCodeKey => "Payables.Other",
+            InternalConsumptionAccountCodeKey => "Inventory.InternalConsumption",
+            _ => settingKey
+        };
 
         private static string NormalizeAccountCode(string code)
         {
@@ -1908,19 +2003,23 @@ namespace RaccoonWarehouse.Application.Service.Accounting
             {
                 [CashMainAccountCodeKey] = ("1110000000", "Default cash account code for accounting posting."),
                 [BankAccountCodeKey] = ("1130000000", "Default bank account code for accounting posting."),
+                [VisaReceivableAccountCodeKey] = ("1210000000", "Default Visa receivable account code for unsettled card payments."),
+                [MasterReceivableAccountCodeKey] = ("1210000000", "Default MasterCard receivable account code for unsettled card payments."),
+                [MobileWalletAccountCodeKey] = ("1190000000", "Default mobile wallet receivable account code for accounting posting."),
                 [AccountsReceivableAccountCodeKey] = ("1140000000", "Default accounts receivable account code for accounting posting."),
                 [InputTaxAccountCodeKey] = ("1160000000", "Default input tax account code for accounting posting."),
                 [InventoryAccountCodeKey] = ("1150000000", "Default inventory account code for accounting posting."),
                 [ChecksInHandAccountCodeKey] = ("1180000000", "Default checks in hand account code for accounting posting."),
                 [IssuedChecksPayableAccountCodeKey] = ("2140000000", "Default issued checks payable account code for accounting posting."),
                 [OtherReceivablesAccountCodeKey] = ("1170000000", "Default other receivables account code for accounting posting."),
+                [OwnerEquityAccountCodeKey] = ("3110000000", "Default owner equity account code for owner funding receipts."),
                 [AccountsPayableAccountCodeKey] = ("2110000000", "Default accounts payable account code for accounting posting."),
                 [OutputTaxAccountCodeKey] = ("2120000000", "Default output tax account code for accounting posting."),
                 [OtherPayablesAccountCodeKey] = ("2130000000", "Default other payables account code for accounting posting."),
                 [SalesRevenueAccountCodeKey] = ("4110000000", "Default sales revenue account code for accounting posting."),
                 [SalesReturnsAccountCodeKey] = ("4120000000", "Default sales returns account code for accounting posting."),
                 [SalesDiscountAccountCodeKey] = ("4130000000", "Default sales discount account code for accounting posting."),
-                [PurchaseDiscountAccountCodeKey] = ("4150000000", "Default purchase discount account code for accounting posting."),
+                [PurchaseDiscountAccountCodeKey] = ("1200000000", "Default purchase discount account used to reduce inventory cost."),
                 [StockGainAccountCodeKey] = ("4140000000", "Default stock gain account code for accounting posting."),
                 [CostOfGoodsSoldAccountCodeKey] = ("5110000000", "Default cost of goods sold account code for accounting posting."),
                 [GeneralExpenseAccountCodeKey] = ("5130000000", "Default general expense account code for accounting posting."),
@@ -1978,19 +2077,31 @@ namespace RaccoonWarehouse.Application.Service.Accounting
             var method = MapPaymentTypeToMethod(voucher.PaymentType);
             if (voucher.VoucherType == VoucherType.Payment && method == PaymentMethod.Check)
                 return await ResolveSystemAccountIdAsync(IssuedChecksPayableAccountCodeKey, "2140000000");
-            if (voucher.CashierSessionId.HasValue && method == PaymentMethod.Cash)
-                return await ResolveSystemAccountIdAsync(PosCashAccountCodeKey, "1120000000");
-
-            return await ResolveCashLikeAccountIdAsync(method);
+            return await ResolveCashLikeAccountIdAsync(method, voucher.CashierSessionId.HasValue);
         }
 
         private async Task<int> ResolveVoucherCounterpartAccountIdAsync(VoucherWriteDto voucher)
         {
-            if (voucher.VoucherType == VoucherType.Receipt && voucher.CustomerId.HasValue)
+            var reason = voucher.ReasonCode;
+            if ((string.Equals(reason, FinancialReasonCode.CustomerDebtReceipt, StringComparison.OrdinalIgnoreCase)
+                    || (string.IsNullOrWhiteSpace(reason) && voucher.VoucherType == VoucherType.Receipt))
+                && voucher.CustomerId.HasValue)
                 return await ResolveSystemAccountIdAsync(AccountsReceivableAccountCodeKey, "1140000000");
 
-            if (voucher.VoucherType == VoucherType.Payment && voucher.SupplierId.HasValue)
+            if ((string.Equals(reason, FinancialReasonCode.SupplierDebtPayment, StringComparison.OrdinalIgnoreCase)
+                    || (string.IsNullOrWhiteSpace(reason) && voucher.VoucherType == VoucherType.Payment))
+                && voucher.SupplierId.HasValue)
                 return await ResolveSystemAccountIdAsync(AccountsPayableAccountCodeKey, "2110000000");
+
+            if (string.Equals(reason, FinancialReasonCode.OwnerFunding, StringComparison.OrdinalIgnoreCase))
+                return await ResolveSystemAccountIdAsync(OwnerEquityAccountCodeKey, "3110000000");
+            if (string.Equals(reason, FinancialReasonCode.EmployeeAdvance, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(reason, FinancialReasonCode.OtherReceipt, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(reason, FinancialReasonCode.DefaultReceipt, StringComparison.OrdinalIgnoreCase))
+                return await ResolveSystemAccountIdAsync(OtherReceivablesAccountCodeKey, "1170000000");
+            if (string.Equals(reason, FinancialReasonCode.OtherExpense, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(reason, FinancialReasonCode.DefaultPayment, StringComparison.OrdinalIgnoreCase))
+                return await ResolveSystemAccountIdAsync(GeneralExpenseAccountCodeKey, "5130000000");
 
             return voucher.VoucherType switch
             {
@@ -2063,6 +2174,9 @@ namespace RaccoonWarehouse.Application.Service.Accounting
                 new { Code = "1150000000", LegacyCode = "1105", ParentCode = (string?)"1100000000", NameAr = "المخزون", NameEn = "Inventory", Description = "قيمة المخزون", AccountType = AccountType.Asset, NormalBalance = NormalBalanceType.Debit, Level = 3, IsPosting = true, AllowManualEntry = true },
                 new { Code = "1160000000", LegacyCode = "1106", ParentCode = (string?)"1100000000", NameAr = "ضريبة المدخلات القابلة للخصم", NameEn = "Recoverable Input Tax", Description = "ضريبة مدخلات المشتريات القابلة للخصم", AccountType = AccountType.Asset, NormalBalance = NormalBalanceType.Debit, Level = 3, IsPosting = true, AllowManualEntry = true },
                 new { Code = "1170000000", LegacyCode = "1107", ParentCode = (string?)"1100000000", NameAr = "ذمم مدينة أخرى", NameEn = "Other Receivables", Description = "ذمم مدينة أخرى", AccountType = AccountType.Asset, NormalBalance = NormalBalanceType.Debit, Level = 3, IsPosting = true, AllowManualEntry = true },
+                new { Code = "1190000000", LegacyCode = "1109", ParentCode = (string?)"1100000000", NameAr = "محافظ إلكترونية تحت التحصيل", NameEn = "Mobile Wallets Receivable", Description = "مبالغ المحافظ الإلكترونية غير المسددة للبنك بعد", AccountType = AccountType.Asset, NormalBalance = NormalBalanceType.Debit, Level = 3, IsPosting = true, AllowManualEntry = true },
+                new { Code = "1200000000", LegacyCode = "1110", ParentCode = (string?)"1100000000", NameAr = "خصومات المشتريات - تخفيض تكلفة المخزون", NameEn = "Purchase Discounts - Inventory Cost Reduction", Description = "حساب مقابل للأصل لتخفيض تكلفة المخزون، وليس إيرادًا", AccountType = AccountType.Asset, NormalBalance = NormalBalanceType.Credit, Level = 3, IsPosting = true, AllowManualEntry = true },
+                new { Code = "1210000000", LegacyCode = "1111", ParentCode = (string?)"1100000000", NameAr = "بطاقات Visa تحت التحصيل", NameEn = "Visa Receivable", Description = "مبالغ Visa غير المسددة للبنك بعد", AccountType = AccountType.Asset, NormalBalance = NormalBalanceType.Debit, Level = 3, IsPosting = true, AllowManualEntry = true },
 
                 new { Code = "2000000000", LegacyCode = "2", ParentCode = (string?)null, NameAr = "الخصوم", NameEn = "Liabilities", Description = "الحساب الرئيسي للخصوم", AccountType = AccountType.Liability, NormalBalance = NormalBalanceType.Credit, Level = 1, IsPosting = false, AllowManualEntry = false },
                 new { Code = "2100000000", LegacyCode = "21", ParentCode = (string?)"2000000000", NameAr = "الخصوم المتداولة", NameEn = "Current Liabilities", Description = "الخصوم المتداولة", AccountType = AccountType.Liability, NormalBalance = NormalBalanceType.Credit, Level = 2, IsPosting = false, AllowManualEntry = false },
@@ -2084,7 +2198,6 @@ namespace RaccoonWarehouse.Application.Service.Accounting
                 new { Code = "4120000000", LegacyCode = "4102", ParentCode = (string?)"4100000000", NameAr = "مردودات المبيعات", NameEn = "Sales Returns", Description = "مردودات المبيعات", AccountType = AccountType.Revenue, NormalBalance = NormalBalanceType.Debit, Level = 3, IsPosting = true, AllowManualEntry = true },
                 new { Code = "4130000000", LegacyCode = "4103", ParentCode = (string?)"4100000000", NameAr = "خصومات المبيعات", NameEn = "Sales Discounts", Description = "خصومات المبيعات", AccountType = AccountType.Revenue, NormalBalance = NormalBalanceType.Debit, Level = 3, IsPosting = true, AllowManualEntry = true },
                 new { Code = "4140000000", LegacyCode = "4104", ParentCode = (string?)"4100000000", NameAr = "أرباح تسويات المخزون", NameEn = "Inventory Adjustment Gains", Description = "أرباح تسويات المخزون", AccountType = AccountType.Revenue, NormalBalance = NormalBalanceType.Credit, Level = 3, IsPosting = true, AllowManualEntry = true },
-                new { Code = "4150000000", LegacyCode = "4105", ParentCode = (string?)"4100000000", NameAr = "خصومات المشتريات", NameEn = "Purchase Discounts", Description = "خصومات المشتريات", AccountType = AccountType.Revenue, NormalBalance = NormalBalanceType.Credit, Level = 3, IsPosting = true, AllowManualEntry = true },
 
                 new { Code = "5000000000", LegacyCode = "5", ParentCode = (string?)null, NameAr = "المصروفات", NameEn = "Expenses", Description = "الحساب الرئيسي للمصروفات", AccountType = AccountType.Expense, NormalBalance = NormalBalanceType.Debit, Level = 1, IsPosting = false, AllowManualEntry = false },
                 new { Code = "5100000000", LegacyCode = "51", ParentCode = (string?)"5000000000", NameAr = "المصروفات التشغيلية", NameEn = "Operating Expenses", Description = "مجموعة المصروفات التشغيلية", AccountType = AccountType.Expense, NormalBalance = NormalBalanceType.Debit, Level = 2, IsPosting = false, AllowManualEntry = false },
@@ -2141,6 +2254,14 @@ namespace RaccoonWarehouse.Application.Service.Accounting
                 account.ParentAccount = seed.ParentCode is null
                     ? null
                     : FindMatchingAccount(seed.ParentCode);
+            }
+
+            var legacyPurchaseDiscountAccount = FindMatchingAccount("4150000000");
+            if (legacyPurchaseDiscountAccount != null)
+            {
+                legacyPurchaseDiscountAccount.IsActive = false;
+                legacyPurchaseDiscountAccount.AllowManualEntry = false;
+                legacyPurchaseDiscountAccount.Description = "Legacy purchase discount account retained for historical entries.";
             }
 
             await EnsureDefaultAccountSettingsAsync(now);
@@ -2336,6 +2457,7 @@ namespace RaccoonWarehouse.Application.Service.Accounting
         Task<Result<JournalEntryReadDto>> PostStockDocumentEntryAsync(StockDocumentWriteDto document);
         Task<Result<JournalEntryReadDto>> PostFinancialTransactionEntryAsync(FinancialPostDto transaction, int persistedTransactionId);
         Task<Result<JournalEntryReadDto>> PostStockAdjustmentEntryAsync(StockAdjustmentWriteDto adjustment);
+        Task<Result<JournalEntryReadDto>> PostPayrollEntryAsync(PayrollPeriod payrollPeriod);
         Task<Result<(TrialBalanceSummaryDto summary, List<TrialBalanceRowDto> rows)>> GetTrialBalanceAsync(TrialBalanceFilterDto filter);
         Task<Result<List<GeneralLedgerAccountDto>>> GetGeneralLedgerAsync(GeneralLedgerFilterDto filter);
         Task<Result<BalanceSheetDto>> GetBalanceSheetAsync(BalanceSheetFilterDto filter);

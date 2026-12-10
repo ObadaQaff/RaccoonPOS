@@ -1,9 +1,13 @@
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using RaccoonWarehouse.Data;
 
 #nullable disable
 
 namespace RaccoonWarehouse.Data.Migrations
 {
+    [DbContext(typeof(ApplicationDbContext))]
+    [Migration("20260523080500_AddOpeningBalanceBaseScopeUniqueIndex")]
     public partial class AddOpeningBalanceBaseScopeUniqueIndex : Migration
     {
         protected override void Up(MigrationBuilder migrationBuilder)

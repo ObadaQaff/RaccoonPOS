@@ -1,10 +1,14 @@
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using RaccoonWarehouse.Data;
 
 #nullable disable
 
 namespace RaccoonWarehouse.Data.Migrations
 {
     /// <inheritdoc />
+    [DbContext(typeof(ApplicationDbContext))]
+    [Migration("20261022094500_AddPurchaseOrderPaymentTracking")]
     public partial class AddPurchaseOrderPaymentTracking : Migration
     {
         /// <inheritdoc />

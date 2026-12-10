@@ -1,10 +1,14 @@
 using System;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using RaccoonWarehouse.Data;
 
 #nullable disable
 
 namespace RaccoonWarehouse.Data.Migrations
 {
+    [DbContext(typeof(ApplicationDbContext))]
+    [Migration("20260326021000_AddStockLots")]
     public partial class AddStockLots : Migration
     {
         protected override void Up(MigrationBuilder migrationBuilder)

@@ -1,0 +1,12 @@
+<Window x:Class="RaccoonWarehouse.Employees.PayrollEditWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Edit payroll / تعديل الراتب" Width="720" Height="570" MinWidth="620" WindowStartupLocation="CenterOwner"
+        FlowDirection="RightToLeft" Background="{StaticResource AppPageBackgroundBrush}">
+    <Grid Margin="24">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <StackPanel><TextBlock x:Name="TitleText" FontSize="26" FontWeight="Bold" Foreground="{StaticResource AppTextBrush}"/><TextBlock x:Name="EmployeeText" Margin="0,5,0,16" Foreground="{StaticResource AppMutedTextBrush}"/></StackPanel>
+        <Border Grid.Row="1" Style="{StaticResource AppCardBorderStyle}" Padding="18"><Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions><Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions><TextBlock x:Name="BasicLabel" Grid.Row="0" Margin="4" VerticalAlignment="Center"/><TextBox x:Name="BasicBox" Grid.Row="0" Grid.Column="1" Margin="4" Height="38"/><TextBlock x:Name="AllowancesLabel" Grid.Row="1" Margin="4" VerticalAlignment="Center"/><TextBox x:Name="AllowancesBox" Grid.Row="1" Grid.Column="1" Margin="4" Height="38"/><TextBlock x:Name="BonusesLabel" Grid.Row="2" Margin="4" VerticalAlignment="Center"/><TextBox x:Name="BonusesBox" Grid.Row="2" Grid.Column="1" Margin="4" Height="38"/><TextBlock x:Name="OvertimeLabel" Grid.Row="3" Margin="4" VerticalAlignment="Center"/><TextBox x:Name="OvertimeBox" Grid.Row="3" Grid.Column="1" Margin="4" Height="38"/><TextBlock x:Name="AbsenceLabel" Grid.Row="4" Margin="4" VerticalAlignment="Center"/><TextBox x:Name="AbsenceBox" Grid.Row="4" Grid.Column="1" Margin="4" Height="38"/><TextBlock x:Name="DeductionsLabel" Grid.Row="5" Margin="4" VerticalAlignment="Center"/><TextBox x:Name="DeductionsBox" Grid.Row="5" Grid.Column="1" Margin="4" Height="38"/></Grid></Border>
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,18,0,0"><Button x:Name="SaveButton" Width="125" Height="42" Margin="4" Style="{StaticResource AppHeroButtonStyle}" Click="Save_Click"/><Button x:Name="CancelButton" Width="110" Height="42" Margin="4" Style="{StaticResource AppSecondaryButtonStyle}" Click="Cancel_Click"/></StackPanel>
+    </Grid>
+</Window>

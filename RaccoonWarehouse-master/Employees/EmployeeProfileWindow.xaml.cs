@@ -19,20 +19,26 @@ public partial class EmployeeProfileWindow : Window
     private readonly IShiftService _shifts;
     private readonly IUserService _users;
     private readonly IPermissionManagementService _permissionManagement;
+    private readonly IPermissionService _permissions;
+    private readonly IUserSession _userSession;
     private readonly ILoadingService _loading;
     private int? _id;
     private EmployeeUserLookupDto? _selectedUser;
     private bool _isLoadingUser;
+    private bool _canManageEmployeeProfile;
+    private bool _canManageRoles;
+    private bool _isSelfProfile;
     private readonly ObservableCollection<EmployeeShiftDto> _shiftItems = new();
     private readonly ObservableCollection<EmployeeBranchDto> _branchItems = new();
     private sealed record UserRoleOption(string Label, UserRole Value)
     {
         public override string ToString() => Label;
     }
-    public EmployeeProfileWindow(IEmployeeService employees, IShiftService shifts, IPermissionManagementService permissionManagement, IUserService users, ILoadingService loading) { _employees = employees; _shifts = shifts; _permissionManagement = permissionManagement; _users = users; _loading = loading; InitializeComponent(); ShiftsGrid.ItemsSource = _shiftItems; BranchesGrid.ItemsSource = _branchItems; Status.ItemsSource = Enum.GetValues<EmployeeStatus>(); ContractType.ItemsSource = Enum.GetValues<EmploymentContractType>(); ShiftDay.ItemsSource = Enum.GetValues<DayOfWeek>(); UserRoleSelector.ItemsSource = Enum.GetValues<UserRole>().Select(role => new UserRoleOption(GetRoleLabel(role), role)).ToList(); if (ContractStartDate.Parent is FrameworkElement contractStartPanel) contractStartPanel.Visibility = Visibility.Collapsed; }
+    public EmployeeProfileWindow(IEmployeeService employees, IShiftService shifts, IPermissionManagementService permissionManagement, IUserService users, IPermissionService permissions, IUserSession userSession, ILoadingService loading) { _employees = employees; _shifts = shifts; _permissionManagement = permissionManagement; _users = users; _permissions = permissions; _userSession = userSession; _loading = loading; InitializeComponent(); ShiftsGrid.ItemsSource = _shiftItems; BranchesGrid.ItemsSource = _branchItems; Status.ItemsSource = Enum.GetValues<EmployeeStatus>(); ContractType.ItemsSource = Enum.GetValues<EmploymentContractType>(); ShiftDay.ItemsSource = Enum.GetValues<DayOfWeek>(); UserRoleSelector.ItemsSource = Enum.GetValues<UserRole>().Select(role => new UserRoleOption(GetRoleLabel(role), role)).ToList(); if (ContractStartDate.Parent is FrameworkElement contractStartPanel) contractStartPanel.Visibility = Visibility.Collapsed; ApplyAccessMode(); }
     public async Task InitializeAsync(int? id)
     {
         _id = id;
+        _isSelfProfile = false;
         var branches = await _employees.GetBranchesAsync();
         PrimaryBranch.ItemsSource = branches;
         AdditionalBranch.ItemsSource = branches;
@@ -49,6 +55,68 @@ public partial class EmployeeProfileWindow : Window
         var details = await _employees.GetAsync(employeeId) ?? throw new InvalidOperationException("Employee was not found."); var x = details.Employee; _branchItems.Clear(); foreach (var branch in details.Branches) _branchItems.Add(branch);
         ShiftTemplate.ItemsSource = await _shifts.GetTemplatesAsync();
         FullName.Text = x.FullName; PhoneNumber.Text = x.PhoneNumber; NationalId.Text = x.NationalId; Email.Text = x.Email; Address.Text = x.Address; MonthlySalary.Text = x.MonthlyBasicSalary.ToString(CultureInfo.InvariantCulture); EmploymentDate.SelectedDate = x.EmploymentDate ?? x.ContractStartDate; Status.SelectedItem = x.Status; ContractEndDate.SelectedDate = x.ContractEndDate; SocialSecurityEnrolled.IsChecked = x.SocialSecurityEnrolled; SocialSecurityNumber.Text = x.SocialSecurityNumber; PrimaryBranch.SelectedValue = x.PrimaryBranchId; await LoadSelectedUserAsync(x.UserId); StatusText.Text = x.Status.ToString(); _shiftItems.Clear(); foreach (var shift in details.Shifts) _shiftItems.Add(shift); await LoadPermissionSummaryAsync(x.UserId);
+    }
+
+    public async Task InitializeForCurrentUserAsync()
+    {
+        if (_userSession.CurrentUserId is not int userId)
+            throw new InvalidOperationException("No signed-in user was found.");
+
+        var userResult = await _users.GetByIdAsync(userId);
+        var user = userResult.Data ?? throw new InvalidOperationException("The current user was not found.");
+        _id = null;
+        _isSelfProfile = true;
+        _selectedUser = new EmployeeUserLookupDto(user.Id, user.UserNumber, user.Name, user.PhoneNumber, user.Role);
+        SetShiftsTabVisible(false);
+        FullName.Text = user.Name;
+        PhoneNumber.Text = user.PhoneNumber;
+        ApplyAccessMode();
+    }
+    private void ApplyAccessMode()
+    {
+        _canManageEmployeeProfile = _permissions.HasPermission("Employees.EmployeeProfiles", PermissionLevel.Manage)
+            || _permissions.HasPermission("Employees", PermissionLevel.Manage);
+        _canManageRoles = _permissions.HasPermission("Users.AccountRoles", PermissionLevel.Admin)
+            || _permissions.HasPermission("Users.UserManagement", PermissionLevel.Admin);
+        _isSelfProfile = _isSelfProfile
+            || (!_canManageEmployeeProfile
+                && _userSession.CurrentUserId is int currentUserId
+                && _selectedUser?.Id == currentUserId);
+
+        FullName.IsEnabled = _canManageEmployeeProfile || _isSelfProfile;
+        PhoneNumber.IsEnabled = _canManageEmployeeProfile || _isSelfProfile;
+        NationalId.IsReadOnly = !_canManageEmployeeProfile;
+        Email.IsReadOnly = !_canManageEmployeeProfile;
+        Address.IsReadOnly = !_canManageEmployeeProfile;
+        UserRoleSelector.IsEnabled = _canManageRoles;
+        PrimaryBranch.IsEnabled = _canManageEmployeeProfile;
+        Status.IsEnabled = _canManageEmployeeProfile;
+        ContractType.IsEnabled = _canManageEmployeeProfile;
+        EmploymentDate.IsEnabled = _canManageEmployeeProfile;
+        ContractEndDate.IsEnabled = _canManageEmployeeProfile;
+        MonthlySalary.IsReadOnly = !_canManageEmployeeProfile;
+        SocialSecurityEnrolled.IsEnabled = _canManageEmployeeProfile;
+        SocialSecurityNumber.IsReadOnly = !_canManageEmployeeProfile;
+        SelectUserButton.IsEnabled = _canManageEmployeeProfile;
+        CreateUserButton.IsEnabled = _canManageEmployeeProfile;
+        ClearUserButton.IsEnabled = _canManageEmployeeProfile;
+        ManagePermissionsButton.IsEnabled = _canManageRoles;
+        PasswordPanel.Visibility = _isSelfProfile ? Visibility.Visible : Visibility.Collapsed;
+        ConfirmPasswordPanel.Visibility = PasswordPanel.Visibility;
+
+        if (_isSelfProfile)
+        {
+            ContractTab.Visibility = Visibility.Collapsed;
+            AdditionalBranchesTab.Visibility = Visibility.Collapsed;
+            ShiftsTab.Visibility = Visibility.Collapsed;
+            PermissionsTab.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            ContractTab.Visibility = Visibility.Visible;
+            AdditionalBranchesTab.Visibility = Visibility.Visible;
+            PermissionsTab.Visibility = Visibility.Visible;
+        }
     }
     private async Task LoadPermissionSummaryAsync(int? userId)
     {
@@ -67,6 +135,37 @@ public partial class EmployeeProfileWindow : Window
     private void ManagePermissions_Click(object sender, RoutedEventArgs e) => WindowManager.Show<RaccoonWarehouse.Permissions.PermissionGroupsWindow>(WindowSizeType.LargeRectangle);
     private async void Save_Click(object sender, RoutedEventArgs e)
     {
+        if (!_canManageEmployeeProfile)
+        {
+            if (_userSession.CurrentUserId is not int userId || _selectedUser?.Id != userId)
+            {
+                MessageBox.Show(UiText.T("يمكنك تعديل ملفك الشخصي فقط.", "You can only edit your own profile."));
+                return;
+            }
+
+            if (Password.Password != ConfirmPassword.Password)
+            {
+                MessageBox.Show(UiText.T("تأكيد كلمة المرور غير مطابق.", "Password confirmation does not match."));
+                return;
+            }
+
+            var profileResult = await _users.UpdateMyProfileAsync(
+                userId,
+                FullName.Text,
+                PhoneNumber.Text,
+                string.IsNullOrWhiteSpace(Password.Password) ? null : Password.Password);
+            if (!profileResult.Success)
+            {
+                MessageBox.Show(string.Join(Environment.NewLine, profileResult.Errors));
+                return;
+            }
+
+            MessageBox.Show(UiText.T("تم تحديث الملف الشخصي.", "Profile updated."));
+            DialogResult = true;
+            Close();
+            return;
+        }
+
         if (!decimal.TryParse(MonthlySalary.Text, NumberStyles.Number, CultureInfo.InvariantCulture, out var salary)) salary = 0;
         if (PrimaryBranch.SelectedValue is not int primaryBranchId || primaryBranchId <= 0)
         {
@@ -119,7 +218,7 @@ public partial class EmployeeProfileWindow : Window
 
     private async void UserRoleSelector_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_isLoadingUser || _selectedUser is null || UserRoleSelector.SelectedValue is not UserRole role)
+        if (_isLoadingUser || !_canManageRoles || _selectedUser is null || UserRoleSelector.SelectedValue is not UserRole role)
             return;
 
         var previousRole = _selectedUser.Role;

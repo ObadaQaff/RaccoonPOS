@@ -9,6 +9,7 @@ using RaccoonWarehouse.Domain.Enums;
 using RaccoonWarehouse.Domain.Branches;
 using RaccoonWarehouse.Domain.Users;
 using RaccoonWarehouse.Application.Service.Modules;
+using RaccoonWarehouse.Application.Service.Users;
 
 namespace RaccoonWarehouse.Application.Service.Employees;
 
@@ -32,12 +33,14 @@ public sealed class EmployeeService : IEmployeeService
     private readonly ApplicationDbContext _db;
     private readonly IModuleStateStore _modules;
     private readonly IPermissionService? _permissions;
+    private readonly IUserSession? _session;
 
-    public EmployeeService(ApplicationDbContext db, IModuleStateStore modules, IPermissionService? permissions = null)
+    public EmployeeService(ApplicationDbContext db, IModuleStateStore modules, IPermissionService? permissions = null, IUserSession? session = null)
     {
         _db = db;
         _modules = modules;
         _permissions = permissions;
+        _session = session;
     }
 
     private void RequireEnabled()
@@ -185,6 +188,26 @@ public sealed class EmployeeService : IEmployeeService
     public async Task<Result<int>> SaveAsync(EmployeeEditDto model, CancellationToken cancellationToken = default)
     {
         RequireEnabled();
+        var canManageProfiles = _permissions == null
+            || _permissions.HasPermission("Employees.EmployeeProfiles", PermissionLevel.Manage)
+            || _permissions.HasPermission("Employees", PermissionLevel.Manage);
+
+        if (!canManageProfiles)
+        {
+            if (_session?.CurrentUserId is not int currentUserId)
+                return Result<int>.Fail("You must be signed in to update your profile.");
+
+            var ownEmployee = await _db.Employees.FirstOrDefaultAsync(x => x.UserId == currentUserId, cancellationToken);
+            if (ownEmployee == null || model.Id != ownEmployee.Id)
+                return Result<int>.Fail("You can only update your own profile.");
+
+            ownEmployee.FullName = model.FullName.Trim();
+            ownEmployee.PhoneNumber = model.PhoneNumber.Trim();
+            ownEmployee.UpdatedDate = DateTime.Now;
+            await _db.SaveChangesAsync(cancellationToken);
+            return Result<int>.Ok(ownEmployee.Id, "Profile updated.");
+        }
+
         Require(PermissionLevel.Manage);
         if (string.IsNullOrWhiteSpace(model.FullName) || string.IsNullOrWhiteSpace(model.PhoneNumber))
             return Result<int>.ValidationFail(new List<string> { "Full name and phone number are required." });

@@ -221,28 +221,36 @@
 
     </Window.Resources>
 
-    <Grid Background="#EEEEEE">
+    <Grid Background="#F3F7FA">
         <Grid.RowDefinitions>
-            <RowDefinition Height="70"/>
+            <RowDefinition Height="92"/>
             <RowDefinition Height="*"/>
-            <RowDefinition Height="60"/>
+            <RowDefinition Height="54"/>
         </Grid.RowDefinitions>
 
         <!-- HEADER -->
-        <Border x:Name="HeaderBorder" Background="#3396D3" Grid.Row="0">
+        <Border x:Name="HeaderBorder" Grid.Row="0" Padding="24,0">
+            <Border.Background>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                    <GradientStop Color="#13B8B0" Offset="0"/>
+                    <GradientStop Color="#1698C7" Offset="0.52"/>
+                    <GradientStop Color="#145477" Offset="1"/>
+                </LinearGradientBrush>
+            </Border.Background>
             <TextBlock Text="فاتورة مشتريات"
                        Foreground="White"
-                       FontSize="26"
+                       FontSize="30"
                        FontWeight="Bold"
                        VerticalAlignment="Center"
                        HorizontalAlignment="Center"/>
         </Border>
 
         <!-- CONTENT -->
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="24,18,24,14">
                     <StackPanel Width="1250"
                         HorizontalAlignment="Center"
-                        Margin="0,20,0,20"
+                        Background="#FFFFFF"
+                        Margin="0,0,0,18"
                         FlowDirection="RightToLeft">
 
                 <!-- معلومات الفاتورة والمورد -->
@@ -742,7 +750,7 @@
         </ScrollViewer>
 
         <!-- FOOTER -->
-        <Border Background="#E8F0F7" Grid.Row="2">
+        <Border Background="#E7F4F7" Grid.Row="2">
             <TextBlock Text="© 2025 The System"
                        VerticalAlignment="Center"
                        HorizontalAlignment="Center"

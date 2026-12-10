@@ -28,6 +28,7 @@ namespace RaccoonWarehouse.Domain.FinancialTransactions.DTOs
 
         // Source (Flexible link)
         public FinancialSourceType SourceType { get; set; }
+        public string? ReasonCode { get; set; }
         public int? SourceId { get; set; }                      // رقم الفاتورة/السند/الخ
 
         // Session / Cashier

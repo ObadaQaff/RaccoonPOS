@@ -55,7 +55,7 @@
 
         <!-- TextBox modern style -->
         <Style x:Key="InputBoxStyle" TargetType="TextBox">
-            <Setter Property="Height" Value="38"/>
+            <Setter Property="Height" Value="42"/>
             <Setter Property="FontSize" Value="15"/>
             <Setter Property="Padding" Value="6"/>
             <Setter Property="Background" Value="White"/>
@@ -207,18 +207,25 @@
 
 
     <!-- ============== LAYOUT ============== -->
-    <Grid Background="#EEEEEE">
+    <Grid Background="#F3F7FA">
         <Grid.RowDefinitions>
-            <RowDefinition Height="70"/>
+            <RowDefinition Height="92"/>
             <RowDefinition Height="*"/>
-            <RowDefinition Height="60"/>
+            <RowDefinition Height="54"/>
         </Grid.RowDefinitions>
 
         <!-- HEADER -->
-        <Border Background="#3396D3" Grid.Row="0">
+        <Border Grid.Row="0" Padding="24,0">
+            <Border.Background>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                    <GradientStop Color="#13B8B0" Offset="0"/>
+                    <GradientStop Color="#1698C7" Offset="0.52"/>
+                    <GradientStop Color="#145477" Offset="1"/>
+                </LinearGradientBrush>
+            </Border.Background>
             <TextBlock Text="سند قبض" 
                        Foreground="White"
-                       FontSize="28"
+                       FontSize="30"
                        FontWeight="Bold"
                        VerticalAlignment="Center"
                        HorizontalAlignment="Center"/>
@@ -227,11 +234,13 @@
         <!-- CONTENT -->
         <ScrollViewer
                       VerticalScrollBarVisibility="Auto"
-                      HorizontalScrollBarVisibility="Disabled" Margin="0,10,0,50" Grid.RowSpan="2" Grid.Row="1">
+                      HorizontalScrollBarVisibility="Disabled" Margin="24,18,24,14" Grid.Row="1">
             <StackPanel VerticalAlignment="Top"
                         HorizontalAlignment="Center"
-                        Width="850"
-                        Margin="0,20,0,20"
+                        Width="1120"
+                        MaxWidth="1220"
+                        Background="#FFFFFF"
+                        Margin="0,0,0,18"
                         FlowDirection="RightToLeft">
 
 
@@ -294,31 +303,47 @@
                     </StackPanel>
                 </Grid>
 
-                <StackPanel Margin="6" HorizontalAlignment="Left">
-                    <TextBlock Text="المستودع" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,3" Width="192"/>
-                    <ComboBox x:Name="WarehouseComboBox"
-                              Style="{StaticResource ComboBoxStyleModern}"
-                              Width="230"
-                              DisplayMemberPath="Name"
-                              SelectedValuePath="Id"
-                              IsTextSearchEnabled="False"
-                              PreviewKeyDown="FormField_PreviewKeyDown"
-                                   />
-                </StackPanel>
+                <Grid Margin="0,0,0,14">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.1*"/>
+                        <ColumnDefinition Width="1.1*"/>
+                        <ColumnDefinition Width="1.8*"/>
+                    </Grid.ColumnDefinitions>
 
-                <StackPanel Margin="6" HorizontalAlignment="Left">
-                    <TextBlock Text="طريقة الدفع" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,3" Width="192"/>
-                    <ComboBox x:Name="PaymentTypeCombo"
-                        Style="{StaticResource ComboBoxStyleModern}"
-                        PreviewKeyDown="FormField_PreviewKeyDown"
-                          SelectionChanged="PaymentTypeCombo_SelectionChanged">
-                        <ComboBoxItem Tag="1">نقدي</ComboBoxItem>
-                        <ComboBoxItem Tag="3">شبكة</ComboBoxItem>
-                        <ComboBoxItem Tag="2">ذمم</ComboBoxItem>
-                        <ComboBoxItem Tag="4">شيك</ComboBoxItem>
-                        <ComboBoxItem Tag="5">محفظة</ComboBoxItem>
-                    </ComboBox>
-                </StackPanel>
+                    <StackPanel Grid.Column="0" Margin="6">
+                        <TextBlock Text="المستودع" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,5"/>
+                        <ComboBox x:Name="WarehouseComboBox"
+                                  Style="{StaticResource ComboBoxStyleModern}"
+                                  HorizontalAlignment="Stretch"
+                                  DisplayMemberPath="Name"
+                                  SelectedValuePath="Id"
+                                  IsTextSearchEnabled="False"
+                                  PreviewKeyDown="FormField_PreviewKeyDown"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" Margin="6">
+                        <TextBlock Text="طريقة الدفع" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,5"/>
+                        <ComboBox x:Name="PaymentTypeCombo"
+                                  Style="{StaticResource ComboBoxStyleModern}"
+                                  HorizontalAlignment="Stretch"
+                                  PreviewKeyDown="FormField_PreviewKeyDown"
+                                  SelectionChanged="PaymentTypeCombo_SelectionChanged">
+                            <ComboBoxItem Tag="1">نقدي</ComboBoxItem>
+                            <ComboBoxItem Tag="3">شبكة</ComboBoxItem>
+                            <ComboBoxItem Tag="2">ذمم</ComboBoxItem>
+                            <ComboBoxItem Tag="4">شيك</ComboBoxItem>
+                            <ComboBoxItem Tag="5">محفظة</ComboBoxItem>
+                        </ComboBox>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2" Margin="6">
+                        <TextBlock Text="سبب القبض / Receipt reason" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,5"/>
+                        <ComboBox x:Name="ReasonCombo"
+                                  Style="{StaticResource ComboBoxStyleModern}"
+                                  DisplayMemberPath="DisplayName"
+                                  HorizontalAlignment="Stretch"/>
+                    </StackPanel>
+                </Grid>
                 <!-- إدخال بيانات الشيك -->
                 <Grid x:Name="CheckFieldsPanel"
                     Visibility="Collapsed"
@@ -498,7 +523,7 @@
         </ScrollViewer>
 
         <!-- FOOTER -->
-        <Border Background="#E8F0F7" Grid.Row="2">
+        <Border Background="#E7F4F7" Grid.Row="2">
             <TextBlock Text="© 2025 The System"
                        VerticalAlignment="Center"
                        HorizontalAlignment="Center"

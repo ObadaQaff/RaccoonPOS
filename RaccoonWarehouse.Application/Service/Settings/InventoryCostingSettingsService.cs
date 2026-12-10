@@ -10,6 +10,7 @@ public interface IInventoryCostingSettingsService
 {
     Task EnsureDefaultsAsync();
     Task<InventoryCostingMethod> GetCurrentMethodAsync();
+    Task<string> GetAccountingBasisAsync();
     Task<Result<InventoryCostingMethod>> SetCurrentMethodAsync(InventoryCostingMethod method);
     Task<bool> GetLegacyClearanceModeAsync();
     Task<Result<bool>> SetLegacyClearanceModeAsync(bool enabled);
@@ -18,6 +19,8 @@ public interface IInventoryCostingSettingsService
 public sealed class InventoryCostingSettingsService : IInventoryCostingSettingsService
 {
     public const string InventoryCostingMethodKey = "InventoryCostingMethod";
+    public const string InventoryAccountingBasisKey = "InventoryAccountingBasis";
+    public const string PerpetualInventoryAccountingBasis = "Perpetual";
     public const string LegacyClearanceModeKey = "LegacyStockClearanceMode";
 
     private readonly ApplicationDbContext _dbContext;
@@ -32,19 +35,44 @@ public sealed class InventoryCostingSettingsService : IInventoryCostingSettingsS
         var setting = await _dbContext.AppSettings
             .FirstOrDefaultAsync(x => x.Key == InventoryCostingMethodKey);
 
-        if (setting != null)
-            return;
-
-        _dbContext.AppSettings.Add(new AppSetting
+        if (setting == null)
         {
-            Key = InventoryCostingMethodKey,
-            Value = InventoryCostingMethod.WeightedAverage.ToString(),
-            Description = "Controls how future inventory issues are costed.",
-            CreatedDate = DateTime.Now,
-            UpdatedDate = DateTime.Now
-        });
+            _dbContext.AppSettings.Add(new AppSetting
+            {
+                Key = InventoryCostingMethodKey,
+                Value = InventoryCostingMethod.WeightedAverage.ToString(),
+                Description = "Controls how future inventory issues are costed.",
+                CreatedDate = DateTime.Now,
+                UpdatedDate = DateTime.Now
+            });
+        }
+
+        var accountingBasis = await _dbContext.AppSettings
+            .FirstOrDefaultAsync(x => x.Key == InventoryAccountingBasisKey);
+
+        if (accountingBasis == null)
+        {
+            _dbContext.AppSettings.Add(new AppSetting
+            {
+                Key = InventoryAccountingBasisKey,
+                Value = PerpetualInventoryAccountingBasis,
+                Description = "Inventory is accounted for using perpetual inventory: cost of goods sold and inventory are posted with each sale.",
+                CreatedDate = DateTime.Now,
+                UpdatedDate = DateTime.Now
+            });
+        }
 
         await _dbContext.SaveChangesAsync();
+    }
+
+    public async Task<string> GetAccountingBasisAsync()
+    {
+        await EnsureDefaultsAsync();
+
+        return await _dbContext.AppSettings
+            .Where(x => x.Key == InventoryAccountingBasisKey)
+            .Select(x => x.Value)
+            .FirstOrDefaultAsync() ?? PerpetualInventoryAccountingBasis;
     }
 
     public async Task<InventoryCostingMethod> GetCurrentMethodAsync()

@@ -1,7 +1,11 @@
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using RaccoonWarehouse.Data;
 
 namespace RaccoonWarehouse.Data.Migrations;
 
+[DbContext(typeof(ApplicationDbContext))]
+[Migration("20261028180000_AddLostCustomers")]
 public partial class AddLostCustomers : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder)

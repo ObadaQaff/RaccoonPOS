@@ -181,7 +181,7 @@ namespace RaccoonWarehouse.Invoices
             {
                 PaymentMethodComboBox.Focus();
                 Keyboard.Focus(PaymentMethodComboBox);
-                PaymentMethodComboBox.IsDropDownOpen = true;
+                PaymentMethodComboBox.IsDropDownOpen = false;
             }, DispatcherPriority.Input);
         }
 

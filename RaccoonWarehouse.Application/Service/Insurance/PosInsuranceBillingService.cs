@@ -18,7 +18,13 @@ public sealed record PreparedPosInsurance(InvoiceWriteDto Invoice, PosInsuranceB
 public sealed class PosInsuranceBillingService
 {
     private readonly ApplicationDbContext _db;
-    public PosInsuranceBillingService(ApplicationDbContext db) => _db = db;
+    private readonly IAccountingPostingMappingService _postingMappings;
+
+    public PosInsuranceBillingService(ApplicationDbContext db, IAccountingPostingMappingService? postingMappings = null)
+    {
+        _db = db;
+        _postingMappings = postingMappings ?? new AccountingPostingMappingService(db);
+    }
     public void DiscardTrackingAfterRollback() => _db.ChangeTracker.Clear();
 
     public static PosInsuranceBillingDto Calculate(decimal total, decimal customerPercent, decimal contractualPercent)
@@ -204,9 +210,11 @@ public sealed class PosInsuranceBillingService
         if (!otherId.HasValue)
         {
             var key = receipt ? AccountingService.BankAccountCodeKey : AccountingService.SalesDiscountAccountCodeKey;
-            var setting = await _db.AppSettings.AsNoTracking().FirstOrDefaultAsync(x => x.Key == key);
-            var code = setting?.Value ?? (receipt ? "1130000000" : "4130000000");
-            otherId = await _db.Set<Account>().Where(x => x.Code == code).Select(x => (int?)x.Id).SingleOrDefaultAsync();
+            otherId = await _postingMappings.ResolveAccountIdAsync(
+                receipt ? "Insurance.Receipt" : "Insurance.Deduction",
+                key,
+                receipt ? "1130000000" : "4130000000",
+                date);
         }
         var other = await _db.Set<Account>().SingleOrDefaultAsync(x => x.Id == otherId);
         if (other == null || !other.IsActive || !other.IsPosting || other.Id == receivable)

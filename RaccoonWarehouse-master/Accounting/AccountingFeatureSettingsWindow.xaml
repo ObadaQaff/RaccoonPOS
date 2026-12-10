@@ -3,14 +3,23 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:fa="http://schemas.fontawesome.io/icons/"
         Title="إعدادات نظام المحاسبة"
-        Width="820"
-        Height="560"
+        Width="1180"
+        Height="900"
+        MinWidth="980"
+        MinHeight="780"
         WindowStartupLocation="CenterScreen"
         FlowDirection="RightToLeft"
         Background="{StaticResource AppPageBackgroundBrush}">
+    <Window.Resources>
+        <Style x:Key="AccountingMappingDescriptionStyle" TargetType="TextBlock">
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+        </Style>
+    </Window.Resources>
     <Grid Background="{StaticResource AppPageBackgroundBrush}">
         <Grid.RowDefinitions>
-            <RowDefinition Height="180"/>
+            <RowDefinition Height="156"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
@@ -36,55 +45,107 @@
             </Grid>
         </Border>
 
-        <Grid Grid.Row="1" Margin="24,-52,24,24">
+        <Grid Grid.Row="1" Margin="24,-42,24,24">
             <Grid.RowDefinitions>
                 <RowDefinition Height="*"/>
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
-            <Border Grid.Row="0" Style="{StaticResource AppCardBorderStyle}" Padding="28">
+            <Border Grid.Row="0" Style="{StaticResource AppCardBorderStyle}" Padding="22">
                 <Grid>
                     <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
 
-                    <Border Padding="18" CornerRadius="18" Background="#F5F8F7" BorderBrush="#D9E2DE" BorderThickness="1">
-                        <StackPanel>
-                            <TextBlock Text="تشغيل وحدة المحاسبة" FontSize="22" FontWeight="Bold" Foreground="#183C36"/>
-                            <TextBlock Margin="0,8,0,0"
-                                       Foreground="{StaticResource AppMutedTextBrush}"
-                                       Text="عند الإيقاف يتم إخفاء واجهات المحاسبة ومنع استخدامها مع الاحتفاظ بالبيانات الحالية."/>
-                            <CheckBox x:Name="EnabledCheckBox" Margin="0,18,0,0" Content="نظام المحاسبة مفعل" FontSize="18"/>
-                        </StackPanel>
-                    </Border>
-
-                    <Border Grid.Row="1" Margin="0,22,0,0" Padding="18" CornerRadius="18" Background="#F5F8F7" BorderBrush="#D9E2DE" BorderThickness="1">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <StackPanel Margin="0,0,18,0">
-                                <TextBlock Text="تاريخ قفل الترحيل" FontSize="22" FontWeight="Bold" Foreground="#183C36"/>
+                    <Grid Grid.Row="0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Border Padding="16" CornerRadius="18" Background="#F5F8F7" BorderBrush="#D9E2DE" BorderThickness="1">
+                            <StackPanel>
+                                <TextBlock Text="تشغيل وحدة المحاسبة" FontSize="21" FontWeight="Bold" Foreground="#183C36"/>
                                 <TextBlock Margin="0,8,0,0"
                                            Foreground="{StaticResource AppMutedTextBrush}"
-                                           Text="يمنع ترحيل أي قيد بتاريخ يساوي أو يسبق هذا التاريخ. اتركه فارغاً لعدم وجود قفل."/>
-                                <DatePicker x:Name="PostingLockDatePicker" Margin="0,18,0,0" Height="42"/>
+                                           Text="عند الإيقاف يتم إخفاء واجهات المحاسبة ومنع استخدامها مع الاحتفاظ بالبيانات الحالية."/>
+                                <CheckBox x:Name="EnabledCheckBox" Margin="0,12,0,0" Content="نظام المحاسبة مفعل" FontSize="17"/>
                             </StackPanel>
-                            <Button Grid.Column="1"
-                                    Width="150"
-                                    Height="42"
-                                    VerticalAlignment="Bottom"
-                                    Style="{StaticResource AppSecondaryButtonStyle}"
-                                    Click="ClearPostingLockDate_Click">
-                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                    <fa:ImageAwesome Icon="Eraser" Width="15" Height="15" Margin="0,0,8,0"
-                                                     Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
-                                    <TextBlock Text="مسح التاريخ"/>
+                        </Border>
+
+                        <Border Grid.Column="1" Margin="16,0,0,0" Padding="16" CornerRadius="18" Background="#F5F8F7" BorderBrush="#D9E2DE" BorderThickness="1">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Margin="0,0,18,0">
+                                    <TextBlock Text="تاريخ قفل الترحيل" FontSize="21" FontWeight="Bold" Foreground="#183C36"/>
+                                    <TextBlock Margin="0,8,0,0"
+                                               Foreground="{StaticResource AppMutedTextBrush}"
+                                               Text="يمنع إنشاء أو تعديل أي قيد بتاريخ يساوي أو يسبق التاريخ المحدد. مثال: اختيار 2026-01-31 يقفل هذا التاريخ وكل ما قبله. القيود السابقة لا تتغير ولا يعاد ترحيلها. اتركه فارغاً لإلغاء القفل. / Prevents creating or editing entries on or before the selected date. Existing historical entries are not changed or reposted. Leave empty to unlock posting." TextWrapping="Wrap"/>
+                                    <DatePicker x:Name="PostingLockDatePicker" Margin="0,12,0,0" Height="40"/>
                                 </StackPanel>
-                            </Button>
+                                <Button Grid.Column="1"
+                                        Width="140"
+                                        Height="40"
+                                        VerticalAlignment="Bottom"
+                                        Style="{StaticResource AppSecondaryButtonStyle}"
+                                        Click="ClearPostingLockDate_Click">
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                        <fa:ImageAwesome Icon="Eraser" Width="15" Height="15" Margin="0,0,8,0"
+                                                         Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                                        <TextBlock Text="مسح التاريخ"/>
+                                    </StackPanel>
+                                </Button>
+                            </Grid>
+                        </Border>
+                    </Grid>
+
+                    <Border Grid.Row="1" Margin="0,16,0,0" Padding="16" CornerRadius="18" Background="#F5F8F7" BorderBrush="#D9E2DE" BorderThickness="1">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="ربط العمليات بالحسابات / Operation account mapping" FontSize="22" FontWeight="Bold" Foreground="#183C36"/>
+                                <TextBlock Margin="0,6,0,10" Foreground="{StaticResource AppMutedTextBrush}"
+                                           Text="غيّر الحسابات التي ستستخدمها القيود الجديدة فقط. القيود المرحلة سابقاً تبقى مرتبطة بحساباتها الأصلية ولا يعاد ترحيلها تلقائياً. / Changes apply only to new journal entries; previously posted entries keep their original accounts." TextWrapping="Wrap"/>
+                                <ComboBox x:Name="FiscalYearComboBox" Height="40" Width="360" HorizontalAlignment="Right" DisplayMemberPath="Name" SelectedValuePath="Id" ToolTip="اختر السنة المالية أو الإعداد العام / Choose a fiscal year or global defaults"/>
+                            </StackPanel>
+                            <Grid Grid.Row="1" Margin="0,14,0,0">
+                                <DataGrid x:Name="MappingsGrid" AutoGenerateColumns="False" CanUserAddRows="False"
+                                          ItemsSource="{Binding MappingRows, RelativeSource={RelativeSource AncestorType=Window}}"
+                                          IsReadOnly="False"
+                                          Style="{StaticResource AppModernDataGridStyle}"
+                                          MinHeight="440"
+                                          RowHeight="46"
+                                          ColumnHeaderHeight="44"
+                                          VerticalScrollBarVisibility="Auto"
+                                          HorizontalScrollBarVisibility="Auto">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="القسم / Area" Binding="{Binding Area}" IsReadOnly="True" Width="1.5*"/>
+                                        <DataGridTextColumn Header="العملية / Operation" Binding="{Binding DisplayName}" IsReadOnly="True" Width="2.5*"/>
+                                        <DataGridTextColumn Header="الشرح / Description" Binding="{Binding Description}" IsReadOnly="True" Width="3*" ElementStyle="{StaticResource AccountingMappingDescriptionStyle}"/>
+                                        <DataGridTemplateColumn Header="الحساب / Account" Width="3*">
+                                            <DataGridTemplateColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <ComboBox ItemsSource="{Binding Accounts}" DisplayMemberPath="DisplayName" SelectedValuePath="Id"
+                                                              SelectedValue="{Binding SelectedAccountId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                                                </DataTemplate>
+                                            </DataGridTemplateColumn.CellTemplate>
+                                        </DataGridTemplateColumn>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <Border x:Name="MappingsLoadingOverlay" Panel.ZIndex="10" Background="#EAF4F2" CornerRadius="8" Visibility="Collapsed">
+                                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <TextBlock Text="جاري تحميل ربط الحسابات..." FontSize="18" FontWeight="SemiBold" Foreground="#183C36" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Loading account mappings..." Margin="0,5,0,12" Foreground="{StaticResource AppMutedTextBrush}" HorizontalAlignment="Center"/>
+                                        <ProgressBar Width="260" Height="7" IsIndeterminate="True"/>
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
                         </Grid>
                     </Border>
                 </Grid>

@@ -22,6 +22,7 @@ namespace RaccoonWarehouse.Domain.FinancialTransactions
         public int? InvoiceId { get; set; }
         public int? VoucherId { get; set; }
         public FinancialSourceType SourceType { get; set; }
+        public string? ReasonCode { get; set; }
         public int? SourceId { get; set; }
         public string? ReferenceNumber { get; set; }
         public int? CashierSessionId { get; set; }

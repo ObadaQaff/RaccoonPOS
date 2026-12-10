@@ -55,9 +55,11 @@ public static class PermissionAreaRegistry
         Child("HR.Leaves", "الإجازات والغياب", "Leaves and Absences", "HR", true, "HR"),
         Child("HR.Payroll", "الرواتب", "Payroll", "HR", true, "HR"),
         Child("HR.HRReports", "تقارير الموارد البشرية", "HR Reports", "HR", true, "HR"),
+        Child("HR.Reports", "تقارير HR التفصيلية", "Detailed HR Reports", "HR", true, "HR"),
 
         Category("Users", "المستخدمون", "Users"),
         Child("Users.UserManagement", "إدارة المستخدمين", "User Management", "Users"),
+        Child("Users.AccountRoles", "أدوار حسابات المستخدمين", "User Account Roles", "Users"),
         Category("Settings", "إعدادات النظام", "System Settings"),
         Child("Settings.ModuleManagement", "إدارة الوحدات", "Module Management", "Settings"),
         Child("Settings.SystemConfiguration", "إعدادات النظام", "System Configuration", "Settings"),
@@ -140,7 +142,7 @@ public static class PermissionAreaRegistry
         "Employees.List" => "Employees.EmployeeProfiles",
         "Employees.Shifts" => "Employees.ShiftManagement",
         "HR.Dashboard" => "HR.HRReports",
-        "HR.Attendance" or "HR.Leaves" or "HR.Payroll" => "HR",
+        "HR.Attendance" or "HR.Leaves" or "HR.Payroll" or "HR.Reports" => "HR",
         _ => null
     };
 

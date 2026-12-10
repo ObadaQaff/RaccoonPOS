@@ -1,9 +1,13 @@
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using RaccoonWarehouse.Data;
 
 #nullable disable
 
 namespace RaccoonWarehouse.Data.Migrations;
 
+[DbContext(typeof(ApplicationDbContext))]
+[Migration("20261021230000_AddPurchaseRequestApproval")]
 public partial class AddPurchaseRequestApproval : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder)

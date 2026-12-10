@@ -2,17 +2,17 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="سند قبض"
-        Width="680"
-        Height="520"
+        Width="820"
+        Height="680"
         WindowStartupLocation="CenterScreen"
-        ResizeMode="NoResize"
+        ResizeMode="CanResize"
         Background="#F5F6FA"
         WindowStyle="ToolWindow">
 
     <Grid Margin="8">
         <Border Background="White"
                 CornerRadius="10"
-                Padding="8"
+                Padding="22"
                 BorderBrush="#E0E0E0"
                 BorderThickness="1">
 
@@ -23,13 +23,11 @@
                     <RowDefinition Height="Auto"/>
                     <!-- Amount -->
                     <RowDefinition Height="Auto"/>
-                    <!-- Party -->
                     <RowDefinition Height="Auto"/>
-                    <!-- Notes -->
                     <RowDefinition Height="Auto"/>
-                    <!-- Payment Method -->
                     <RowDefinition Height="Auto"/>
-                    <!-- Buttons -->
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
                 <!-- 🔵 HEADER -->
@@ -62,17 +60,24 @@
                 </Grid>
 
                 <!-- 💰 AMOUNT -->
-                <StackPanel Grid.Row="1" Margin="0,0,0,6">
+                <StackPanel Grid.Row="1" Margin="0,0,0,14">
                     <TextBlock Text="المبلغ"
                                FontSize="11"
                                FontWeight="SemiBold"/>
                     <TextBox x:Name="AmountTextBox"
-                             Height="32"
-                             FontSize="16"
+                             Height="50"
+                             FontSize="24"
+                             FontWeight="Bold"
+                             HorizontalContentAlignment="Right"
                              Margin="0,2,0,0"/>
                 </StackPanel>
 
-                <Grid Grid.Row="2" Margin="0,0,0,8">
+                <StackPanel Grid.Row="2" Margin="0,0,0,12">
+                    <TextBlock Text="سبب القبض" FontSize="12" FontWeight="SemiBold"/>
+                    <ComboBox x:Name="ReasonCombo" Height="38" Margin="0,3,0,0" DisplayMemberPath="DisplayName"/>
+                </StackPanel>
+
+                <Grid Grid.Row="3" Margin="0,0,0,12">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="150"/>
                         <ColumnDefinition Width="*"/>
@@ -94,14 +99,14 @@
                     </StackPanel>
                 </Grid>
 
-                <StackPanel Grid.Row="3" Margin="0,0,0,8">
+                <StackPanel Grid.Row="4" Margin="0,0,0,12">
                     <TextBlock Text="Notes" FontSize="11" FontWeight="SemiBold"/>
                     <TextBox x:Name="NotesTextBox" Height="64" Margin="0,2,0,0"
                              AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
                 </StackPanel>
 
                 <!-- 💳 PAYMENT METHOD -->
-                <StackPanel Grid.Row="4" Margin="0,0,0,8">
+                <StackPanel Grid.Row="5" Margin="0,0,0,12">
                     <TextBlock Text="طريقة القبض"
                                FontSize="11"
                                FontWeight="SemiBold"/>
@@ -112,7 +117,7 @@
                 </StackPanel>
 
                 <!-- 🟢 BUTTONS -->
-                <StackPanel Grid.Row="5"
+                <StackPanel Grid.Row="6"
                             Orientation="Horizontal"
                             HorizontalAlignment="Center">
 

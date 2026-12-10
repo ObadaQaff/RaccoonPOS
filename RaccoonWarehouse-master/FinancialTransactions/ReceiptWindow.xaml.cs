@@ -9,6 +9,7 @@ using System;
 using System.Linq;
 using System.Collections.Generic;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Threading;
 
 namespace RaccoonWarehouse.FinancialTransactions
@@ -51,6 +52,8 @@ namespace RaccoonWarehouse.FinancialTransactions
             UiText.ApplyWindow(this);
 
             LoadPaymentMethods();
+            ReasonCombo.ItemsSource = FinancialReasonCatalog.Receipts;
+            ReasonCombo.SelectedIndex = FinancialReasonCatalog.Receipts.Count - 1;
             PartyTypeCombo.SelectedIndex = 0;
             Loaded += async (_, _) => await LoadPartiesAsync();
             StartClock();
@@ -100,6 +103,11 @@ namespace RaccoonWarehouse.FinancialTransactions
             {
                 PartyCombo.ItemsSource = filtered;
                 PartyCombo.Text = text;
+                if (PartyCombo.Template.FindName("PART_EditableTextBox", PartyCombo) is TextBox editableTextBox)
+                {
+                    editableTextBox.SelectionLength = 0;
+                    editableTextBox.CaretIndex = editableTextBox.Text.Length;
+                }
                 PartyCombo.IsDropDownOpen = !string.IsNullOrWhiteSpace(text) && filtered.Count > 0;
             }
             finally { _updatingPartyList = false; }
@@ -148,11 +156,18 @@ namespace RaccoonWarehouse.FinancialTransactions
 
             _dto.Amount = amount;
             _dto.Method = (PaymentMethod)PaymentMethodCombo.SelectedItem;
+            var reason = ReasonCombo.SelectedItem as FinancialReasonOption;
+            _dto.ReasonCode = reason?.Code ?? FinancialReasonCode.DefaultReceipt;
             _dto.Notes = NotesTextBox.Text?.Trim();
             if (PartyCombo.SelectedItem is UserReadDto party)
             {
                 _dto.CustomerId = party.Role == UserRole.Customer ? party.Id : null;
                 _dto.SupplierId = party.Role == UserRole.Supplier ? party.Id : null;
+            }
+            if (reason?.RequiresCustomer == true && !_dto.CustomerId.HasValue)
+            {
+                MessageBox.Show(UiText.T("اختر العميل لسداد ذمته.", "Select the customer whose debt is being collected."));
+                return;
             }
             _dto.UpdatedDate = DateTime.Now;
 

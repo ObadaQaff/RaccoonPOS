@@ -1,9 +1,12 @@
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using RaccoonWarehouse.Data;
 
 #nullable disable
 
 namespace RaccoonWarehouse.Data.Migrations
 {
+    [DbContext(typeof(ApplicationDbContext))]
     [Migration("20261027193000_AddJordanEInvoiceUuid")]
     public partial class AddJordanEInvoiceUuid : Migration
     {

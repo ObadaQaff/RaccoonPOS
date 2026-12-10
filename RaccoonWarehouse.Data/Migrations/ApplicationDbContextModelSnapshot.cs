@@ -571,6 +571,42 @@ namespace RaccoonWarehouse.Data.Migrations
                     b.ToTable("AccountingOperations", (string)null);
                 });
 
+            modelBuilder.Entity("RaccoonWarehouse.Domain.Accounting.Operations.AccountingPostingMapping", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AccountId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("FiscalYearId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("OperationKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime>("UpdatedDate")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountId");
+
+                    b.HasIndex("FiscalYearId", "OperationKey")
+                        .IsUnique()
+                        .HasFilter("[FiscalYearId] IS NOT NULL");
+
+                    b.ToTable("AccountingPostingMappings", (string)null);
+                });
+
             modelBuilder.Entity("RaccoonWarehouse.Domain.Accounting.Periods.AccountingPeriod", b =>
                 {
                     b.Property<int>("Id")
@@ -1745,6 +1781,9 @@ namespace RaccoonWarehouse.Data.Migrations
                     b.Property<int>("PostingStatus")
                         .HasColumnType("int");
 
+                    b.Property<string>("ReasonCode")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("ReferenceNumber")
                         .HasColumnType("nvarchar(max)");
 
@@ -1786,6 +1825,208 @@ namespace RaccoonWarehouse.Data.Migrations
                     b.HasIndex("SourceType", "SourceId");
 
                     b.ToTable("FinancialTransaction");
+                });
+
+            modelBuilder.Entity("RaccoonWarehouse.Domain.GoalsTasks.WorkGoal", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<decimal?>("CurrentValue")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("decimal(18,6)");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<DateTime?>("DueDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsArchived")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("Measurement")
+                        .HasColumnType("int");
+
+                    b.Property<int>("OwnerEmployeeId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Priority")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SuccessCriteria")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<decimal?>("TargetValue")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("decimal(18,6)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTime>("UpdatedDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OwnerEmployeeId", "IsArchived");
+
+                    b.ToTable("WorkGoals", (string)null);
+                });
+
+            modelBuilder.Entity("RaccoonWarehouse.Domain.GoalsTasks.WorkTask", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AssignedEmployeeId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<DateTime?>("DueDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("GoalId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ParentTaskId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Priority")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ReviewerEmployeeId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTime>("UpdatedDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GoalId");
+
+                    b.HasIndex("ParentTaskId");
+
+                    b.HasIndex("ReviewerEmployeeId");
+
+                    b.HasIndex("AssignedEmployeeId", "Status", "DueDate");
+
+                    b.ToTable("WorkTasks", (string)null);
+                });
+
+            modelBuilder.Entity("RaccoonWarehouse.Domain.GoalsTasks.WorkTaskEntry", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AuthorUserId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<byte[]>("FileContent")
+                        .HasMaxLength(5242880)
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<string>("FileName")
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TaskId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<DateTime>("UpdatedDate")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TaskId", "CreatedDate");
+
+                    b.ToTable("WorkTaskEntries", (string)null);
+                });
+
+            modelBuilder.Entity("RaccoonWarehouse.Domain.GoalsTasks.WorkTaskNotification", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsRead")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)");
+
+                    b.Property<int>("RecipientUserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TaskId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedDate")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TaskId");
+
+                    b.HasIndex("RecipientUserId", "IsRead");
+
+                    b.ToTable("WorkTaskNotifications", (string)null);
                 });
 
             modelBuilder.Entity("RaccoonWarehouse.Domain.GoodsReceipts.GoodsReceipt", b =>
@@ -4236,6 +4477,44 @@ namespace RaccoonWarehouse.Data.Migrations
                     b.ToTable("ProductUnit");
                 });
 
+            modelBuilder.Entity("RaccoonWarehouse.Domain.ProductUnits.ProductUnitBarcode", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Barcode")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime>("CreatedDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("NormalizedBarcode")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("ProductUnitId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedDate")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NormalizedBarcode")
+                        .IsUnique();
+
+                    b.HasIndex("ProductUnitId", "NormalizedBarcode")
+                        .IsUnique();
+
+                    b.ToTable("ProductUnitBarcode");
+                });
+
             modelBuilder.Entity("RaccoonWarehouse.Domain.Products.Product", b =>
                 {
                     b.Property<int>("Id")
@@ -5833,6 +6112,9 @@ namespace RaccoonWarehouse.Data.Migrations
                     b.Property<int>("PostingStatus")
                         .HasColumnType("int");
 
+                    b.Property<string>("ReasonCode")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("ReferenceNumber")
                         .HasColumnType("nvarchar(450)");
 
@@ -6022,6 +6304,24 @@ namespace RaccoonWarehouse.Data.Migrations
                     b.Navigation("Account");
 
                     b.Navigation("JournalEntry");
+                });
+
+            modelBuilder.Entity("RaccoonWarehouse.Domain.Accounting.Operations.AccountingPostingMapping", b =>
+                {
+                    b.HasOne("RaccoonWarehouse.Domain.Accounting.Accounts.Account", "Account")
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("RaccoonWarehouse.Domain.Accounting.Periods.FiscalYear", "FiscalYear")
+                        .WithMany()
+                        .HasForeignKey("FiscalYearId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Account");
+
+                    b.Navigation("FiscalYear");
                 });
 
             modelBuilder.Entity("RaccoonWarehouse.Domain.Accounting.Periods.AccountingPeriod", b =>
@@ -6234,6 +6534,71 @@ namespace RaccoonWarehouse.Data.Migrations
                     b.Navigation("Cashier");
 
                     b.Navigation("CashierSession");
+                });
+
+            modelBuilder.Entity("RaccoonWarehouse.Domain.GoalsTasks.WorkGoal", b =>
+                {
+                    b.HasOne("RaccoonWarehouse.Domain.Employees.Employee", "OwnerEmployee")
+                        .WithMany()
+                        .HasForeignKey("OwnerEmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("OwnerEmployee");
+                });
+
+            modelBuilder.Entity("RaccoonWarehouse.Domain.GoalsTasks.WorkTask", b =>
+                {
+                    b.HasOne("RaccoonWarehouse.Domain.Employees.Employee", "AssignedEmployee")
+                        .WithMany()
+                        .HasForeignKey("AssignedEmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("RaccoonWarehouse.Domain.GoalsTasks.WorkGoal", "Goal")
+                        .WithMany()
+                        .HasForeignKey("GoalId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("RaccoonWarehouse.Domain.GoalsTasks.WorkTask", "ParentTask")
+                        .WithMany()
+                        .HasForeignKey("ParentTaskId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("RaccoonWarehouse.Domain.Employees.Employee", "ReviewerEmployee")
+                        .WithMany()
+                        .HasForeignKey("ReviewerEmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("AssignedEmployee");
+
+                    b.Navigation("Goal");
+
+                    b.Navigation("ParentTask");
+
+                    b.Navigation("ReviewerEmployee");
+                });
+
+            modelBuilder.Entity("RaccoonWarehouse.Domain.GoalsTasks.WorkTaskEntry", b =>
+                {
+                    b.HasOne("RaccoonWarehouse.Domain.GoalsTasks.WorkTask", "Task")
+                        .WithMany()
+                        .HasForeignKey("TaskId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Task");
+                });
+
+            modelBuilder.Entity("RaccoonWarehouse.Domain.GoalsTasks.WorkTaskNotification", b =>
+                {
+                    b.HasOne("RaccoonWarehouse.Domain.GoalsTasks.WorkTask", "Task")
+                        .WithMany()
+                        .HasForeignKey("TaskId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Task");
                 });
 
             modelBuilder.Entity("RaccoonWarehouse.Domain.GoodsReceipts.GoodsReceiptLine", b =>
@@ -6460,6 +6825,17 @@ namespace RaccoonWarehouse.Data.Migrations
                     b.Navigation("Product");
 
                     b.Navigation("Unit");
+                });
+
+            modelBuilder.Entity("RaccoonWarehouse.Domain.ProductUnits.ProductUnitBarcode", b =>
+                {
+                    b.HasOne("RaccoonWarehouse.Domain.ProductUnits.ProductUnit", "ProductUnit")
+                        .WithMany("Barcodes")
+                        .HasForeignKey("ProductUnitId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ProductUnit");
                 });
 
             modelBuilder.Entity("RaccoonWarehouse.Domain.Products.Product", b =>
@@ -6879,6 +7255,11 @@ namespace RaccoonWarehouse.Data.Migrations
                     b.Navigation("Users");
                 });
 
+            modelBuilder.Entity("RaccoonWarehouse.Domain.ProductUnits.ProductUnit", b =>
+                {
+                    b.Navigation("Barcodes");
+                });
+
             modelBuilder.Entity("RaccoonWarehouse.Domain.Products.Product", b =>
                 {
                     b.Navigation("ProductUnits");
@@ -6938,272 +7319,6 @@ namespace RaccoonWarehouse.Data.Migrations
             modelBuilder.Entity("RaccoonWarehouse.Domain.Vouchers.Voucher", b =>
                 {
                     b.Navigation("Checks");
-                });
-            modelBuilder.Entity("RaccoonWarehouse.Domain.GoalsTasks.WorkGoal", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
-
-                    b.Property<DateTime>("CreatedDate")
-                        .HasColumnType("datetime2");
-
-                    b.Property<decimal?>("CurrentValue")
-                        .HasPrecision(18, 6)
-                        .HasColumnType("decimal(18,6)");
-
-                    b.Property<string>("Description")
-                        .HasMaxLength(4000)
-                        .HasColumnType("nvarchar(4000)");
-
-                    b.Property<DateTime?>("DueDate")
-                        .HasColumnType("datetime2");
-
-                    b.Property<bool>("IsArchived")
-                        .HasColumnType("bit");
-
-                    b.Property<int>("Measurement")
-                        .HasColumnType("int");
-
-                    b.Property<int>("OwnerEmployeeId")
-                        .HasColumnType("int");
-
-                    b.Property<int>("Priority")
-                        .HasColumnType("int");
-
-                    b.Property<string>("SuccessCriteria")
-                        .HasMaxLength(2000)
-                        .HasColumnType("nvarchar(2000)");
-
-                    b.Property<decimal?>("TargetValue")
-                        .HasPrecision(18, 6)
-                        .HasColumnType("decimal(18,6)");
-
-                    b.Property<string>("Title")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("nvarchar(200)");
-
-                    b.Property<DateTime>("UpdatedDate")
-                        .HasColumnType("datetime2");
-
-                    b.Property<Guid>("Version")
-                        .IsConcurrencyToken()
-                        .HasColumnType("uniqueidentifier");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("OwnerEmployeeId", "IsArchived");
-
-                    b.ToTable("WorkGoals", (string)null);
-                });
-
-            modelBuilder.Entity("RaccoonWarehouse.Domain.GoalsTasks.WorkTask", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
-
-                    b.Property<int>("AssignedEmployeeId")
-                        .HasColumnType("int");
-
-                    b.Property<DateTime>("CreatedDate")
-                        .HasColumnType("datetime2");
-
-                    b.Property<string>("Description")
-                        .HasMaxLength(4000)
-                        .HasColumnType("nvarchar(4000)");
-
-                    b.Property<DateTime?>("DueDate")
-                        .HasColumnType("datetime2");
-
-                    b.Property<int?>("GoalId")
-                        .HasColumnType("int");
-
-                    b.Property<int?>("ParentTaskId")
-                        .HasColumnType("int");
-
-                    b.Property<int>("Priority")
-                        .HasColumnType("int");
-
-                    b.Property<int?>("ReviewerEmployeeId")
-                        .HasColumnType("int");
-
-                    b.Property<int>("Status")
-                        .HasColumnType("int");
-
-                    b.Property<string>("Title")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("nvarchar(200)");
-
-                    b.Property<DateTime>("UpdatedDate")
-                        .HasColumnType("datetime2");
-
-                    b.Property<Guid>("Version")
-                        .IsConcurrencyToken()
-                        .HasColumnType("uniqueidentifier");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("GoalId");
-
-                    b.HasIndex("ParentTaskId");
-
-                    b.HasIndex("ReviewerEmployeeId");
-
-                    b.HasIndex("AssignedEmployeeId", "Status", "DueDate");
-
-                    b.ToTable("WorkTasks", (string)null);
-                });
-
-            modelBuilder.Entity("RaccoonWarehouse.Domain.GoalsTasks.WorkTaskEntry", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
-
-                    b.Property<int>("AuthorUserId")
-                        .HasColumnType("int");
-
-                    b.Property<DateTime>("CreatedDate")
-                        .HasColumnType("datetime2");
-
-                    b.Property<byte[]>("FileContent")
-                        .HasMaxLength(5242880)
-                        .HasColumnType("varbinary(max)");
-
-                    b.Property<string>("FileName")
-                        .HasMaxLength(255)
-                        .HasColumnType("nvarchar(255)");
-
-                    b.Property<int>("Kind")
-                        .HasColumnType("int");
-
-                    b.Property<int>("TaskId")
-                        .HasColumnType("int");
-
-                    b.Property<string>("Text")
-                        .IsRequired()
-                        .HasMaxLength(4000)
-                        .HasColumnType("nvarchar(4000)");
-
-                    b.Property<DateTime>("UpdatedDate")
-                        .HasColumnType("datetime2");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("TaskId", "CreatedDate");
-
-                    b.ToTable("WorkTaskEntries", (string)null);
-                });
-
-            modelBuilder.Entity("RaccoonWarehouse.Domain.GoalsTasks.WorkTaskNotification", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
-
-                    b.Property<DateTime>("CreatedDate")
-                        .HasColumnType("datetime2");
-
-                    b.Property<bool>("IsRead")
-                        .HasColumnType("bit");
-
-                    b.Property<string>("Message")
-                        .IsRequired()
-                        .HasMaxLength(250)
-                        .HasColumnType("nvarchar(250)");
-
-                    b.Property<int>("RecipientUserId")
-                        .HasColumnType("int");
-
-                    b.Property<int>("TaskId")
-                        .HasColumnType("int");
-
-                    b.Property<DateTime>("UpdatedDate")
-                        .HasColumnType("datetime2");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("TaskId");
-
-                    b.HasIndex("RecipientUserId", "IsRead");
-
-                    b.ToTable("WorkTaskNotifications", (string)null);
-                });
-
-            modelBuilder.Entity("RaccoonWarehouse.Domain.GoalsTasks.WorkGoal", b =>
-                {
-                    b.HasOne("RaccoonWarehouse.Domain.Employees.Employee", "OwnerEmployee")
-                        .WithMany()
-                        .HasForeignKey("OwnerEmployeeId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("OwnerEmployee");
-                });
-
-            modelBuilder.Entity("RaccoonWarehouse.Domain.GoalsTasks.WorkTask", b =>
-                {
-                    b.HasOne("RaccoonWarehouse.Domain.Employees.Employee", "AssignedEmployee")
-                        .WithMany()
-                        .HasForeignKey("AssignedEmployeeId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("RaccoonWarehouse.Domain.GoalsTasks.WorkGoal", "Goal")
-                        .WithMany()
-                        .HasForeignKey("GoalId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.HasOne("RaccoonWarehouse.Domain.GoalsTasks.WorkTask", "ParentTask")
-                        .WithMany()
-                        .HasForeignKey("ParentTaskId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.HasOne("RaccoonWarehouse.Domain.Employees.Employee", "ReviewerEmployee")
-                        .WithMany()
-                        .HasForeignKey("ReviewerEmployeeId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.Navigation("AssignedEmployee");
-
-                    b.Navigation("Goal");
-
-                    b.Navigation("ParentTask");
-
-                    b.Navigation("ReviewerEmployee");
-                });
-
-            modelBuilder.Entity("RaccoonWarehouse.Domain.GoalsTasks.WorkTaskEntry", b =>
-                {
-                    b.HasOne("RaccoonWarehouse.Domain.GoalsTasks.WorkTask", "Task")
-                        .WithMany()
-                        .HasForeignKey("TaskId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("Task");
-                });
-
-            modelBuilder.Entity("RaccoonWarehouse.Domain.GoalsTasks.WorkTaskNotification", b =>
-                {
-                    b.HasOne("RaccoonWarehouse.Domain.GoalsTasks.WorkTask", "Task")
-                        .WithMany()
-                        .HasForeignKey("TaskId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("Task");
                 });
 #pragma warning restore 612, 618
         }

@@ -20,7 +20,7 @@ public sealed class HrDashboardActionHandler : IDashboardActionHandler
         _permissions = permissions;
     }
 
-    public bool CanHandle(string actionKey) => actionKey is "HR.Dashboard" or "HR.Attendance" or "HR.Leaves" or "HR.Payroll";
+    public bool CanHandle(string actionKey) => actionKey is "HR.Dashboard" or "HR.Attendance" or "HR.Leaves" or "HR.Payroll" or "HR.Reports";
 
     public Task ExecuteAsync(string actionKey, DashboardActionContext context)
     {
@@ -41,7 +41,8 @@ public sealed class HrDashboardActionHandler : IDashboardActionHandler
             case "HR.Attendance": WindowManager.Show<HrAttendanceWindow>(WindowSizeType.LargeRectangle); break;
             case "HR.Leaves": WindowManager.Show<HrLeaveManagementWindow>(WindowSizeType.LargeRectangle); break;
             case "HR.Payroll": WindowManager.Show<HrPayrollWindow>(WindowSizeType.LargeRectangle); break;
-            default: WindowManager.Show<HrDashboardWindow>(WindowSizeType.LargeRectangle); break;
+            case "HR.Reports": WindowManager.Show<HrReportsWindow>(WindowSizeType.LargeRectangle); break;
+            default: WindowManager.Show<HrDashboardWindow>(WindowSizeType.FullScreen); break;
         }
 
         return Task.CompletedTask;

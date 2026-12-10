@@ -4,6 +4,7 @@ using RaccoonWarehouse.Application.Service.Settings;
 using RaccoonWarehouse.Application.Service.Modules;
 using RaccoonWarehouse.Application.Service.Notifications;
 using RaccoonWarehouse.Application.Service.Users;
+using RaccoonWarehouse.Application.Service.HR;
 using RaccoonWarehouse.Accounting;
 using RaccoonWarehouse.Auth;
 using RaccoonWarehouse.Brands;
@@ -58,6 +59,7 @@ namespace RaccoonWarehouse
     public partial class Dashboard : Window
     {
         private readonly IUserSession _userSession;
+        private readonly IHrService _hrService;
         private readonly RaccoonWarehouse.Core.Audit.IAuditLogService _auditLogService;
         private readonly IDelegateFeatureService _delegateFeatureService;
         private readonly IAccountingFeatureService _accountingFeatureService;
@@ -69,12 +71,15 @@ namespace RaccoonWarehouse
         private readonly IStockService _stockService;
         private readonly IModuleStateStore _moduleState;
         private readonly DashboardAppearanceService _appearanceService;
+        private readonly MyWorkPanel _myWorkPanel;
         private bool _expiredLotsAlertShown;
         private bool _isLoadingReports;
         private bool _isOpeningReport;
         private bool _isSidebarNavigationActive;
         private bool _isPollingPendingOrders;
         private bool _pendingSnapshotInitialized;
+        private bool _allowDashboardClose;
+        private bool _dashboardClosePromptOpen;
         private readonly HashSet<int> _knownPendingCartIds = new();
         private readonly HashSet<int> _unreadPendingCartIds = new();
         private readonly DispatcherTimer _pendingOrdersTimer = new()
@@ -87,6 +92,7 @@ namespace RaccoonWarehouse
         public Dashboard()
             : this(
                 ((App)System.Windows.Application.Current).ServiceProvider.GetRequiredService<IUserSession>(),
+                ((App)System.Windows.Application.Current).ServiceProvider.GetRequiredService<IHrService>(),
                 ((App)System.Windows.Application.Current).ServiceProvider.GetRequiredService<RaccoonWarehouse.Core.Audit.IAuditLogService>(),
                 ((App)System.Windows.Application.Current).ServiceProvider.GetRequiredService<IDelegateFeatureService>(),
                 ((App)System.Windows.Application.Current).ServiceProvider.GetRequiredService<IAccountingFeatureService>(),
@@ -97,12 +103,14 @@ namespace RaccoonWarehouse
                 ((App)System.Windows.Application.Current).ServiceProvider.GetRequiredService<DashboardActionRegistry>(),
                 ((App)System.Windows.Application.Current).ServiceProvider.GetRequiredService<IStockService>(),
                 ((App)System.Windows.Application.Current).ServiceProvider.GetRequiredService<IModuleStateStore>(),
-                ((App)System.Windows.Application.Current).ServiceProvider.GetRequiredService<DashboardAppearanceService>())
+                ((App)System.Windows.Application.Current).ServiceProvider.GetRequiredService<DashboardAppearanceService>(),
+                ((App)System.Windows.Application.Current).ServiceProvider.GetRequiredService<MyWorkPanel>())
         {
         }
 
         public Dashboard(
             IUserSession userSession,
+            IHrService hrService,
             RaccoonWarehouse.Core.Audit.IAuditLogService auditLogService,
             IDelegateFeatureService delegateFeatureService,
             IAccountingFeatureService accountingFeatureService,
@@ -113,11 +121,13 @@ namespace RaccoonWarehouse
             DashboardActionRegistry dashboardActions,
             IStockService stockService,
             IModuleStateStore moduleState,
-            DashboardAppearanceService appearanceService)
+            DashboardAppearanceService appearanceService,
+            MyWorkPanel myWorkPanel)
         {
 
             InitializeComponent();
             _userSession = userSession;
+            _hrService = hrService;
             _auditLogService = auditLogService;
             _delegateFeatureService = delegateFeatureService;
             _accountingFeatureService = accountingFeatureService;
@@ -129,7 +139,9 @@ namespace RaccoonWarehouse
             _stockService = stockService ?? throw new ArgumentNullException(nameof(stockService));
             _moduleState = moduleState ?? throw new ArgumentNullException(nameof(moduleState));
             _appearanceService = appearanceService ?? throw new ArgumentNullException(nameof(appearanceService));
+            _myWorkPanel = myWorkPanel ?? throw new ArgumentNullException(nameof(myWorkPanel));
             _pendingOrdersTimer.Tick += PendingOrdersTimer_Tick;
+            Closing += Dashboard_Closing;
             Closed += Dashboard_Closed;
             Loaded += Dashboard_Loaded;
         }
@@ -149,13 +161,16 @@ namespace RaccoonWarehouse
                     ? Visibility.Visible
                     : Visibility.Collapsed;
                 await RefreshEmployeesHrNavigationAsync();
+                RefreshMyProfileNavigation();
 
                 _knownPendingCartIds.Clear();
                 _unreadPendingCartIds.Clear();
                 _pendingSnapshotInitialized = false;
                 UpdateOrdersBadge();
-                await RunSidebarNavigationAsync(() =>
-                    ShowDashboardModuleAsync(SalesDashboardModule.Key, DashboardActionButton_Click));
+                MainContent.Content = _myWorkPanel;
+                MyWorkNavText.Text = UiText.T("مساحة عملي", "My Work");
+                MyProfileNavText.Text = UiText.T("ملفي الشخصي", "My Profile");
+                await _myWorkPanel.RefreshAsync();
             }
             finally
             {
@@ -725,6 +740,15 @@ namespace RaccoonWarehouse
             return Task.CompletedTask;
         }
 
+        private void RefreshMyProfileNavigation()
+        {
+            var permissions = ((App)System.Windows.Application.Current).ServiceProvider.GetRequiredService<IPermissionService>();
+            MyProfileNavButton.Visibility = _userSession.CurrentUserId is int
+                && permissions.HasPermission("Employees.EmployeeProfiles", PermissionLevel.View)
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+        }
+
         private DashboardActionContext CreateDashboardActionContext()
         {
             return new DashboardActionContext
@@ -786,7 +810,7 @@ namespace RaccoonWarehouse
             };
         }
 
-        private void LogoutBtn_Click(object sender, RoutedEventArgs e)
+        private async void LogoutBtn_Click(object sender, RoutedEventArgs e)
         {
             var app = (App)System.Windows.Application.Current;
 
@@ -799,17 +823,21 @@ namespace RaccoonWarehouse
                     return;
             }
 
-            CompleteLogoutAndReturnToLogin();
+            await CompleteLogoutAndReturnToLoginAsync();
         }
 
-        public void LogoutAfterSessionClosed()
+        public async void LogoutAfterSessionClosed()
         {
-            CompleteLogoutAndReturnToLogin();
+            await CompleteLogoutAndReturnToLoginAsync();
         }
 
-        private void CompleteLogoutAndReturnToLogin()
+        private async Task CompleteLogoutAndReturnToLoginAsync()
         {
             var app = (App)System.Windows.Application.Current;
+            if (_userSession.CurrentUserId is int userId)
+            {
+                try { await _hrService.RecordLogoutAttendanceAsync(userId); } catch (Exception attendanceException) { System.Diagnostics.Debug.WriteLine($"Automatic logout attendance failed: {attendanceException.Message}"); }
+            }
             _userSession.EndSession();
             Hide();
 
@@ -941,30 +969,74 @@ namespace RaccoonWarehouse
 
         private async void EmployeesHr_Click(object sender, RoutedEventArgs e)
         {
-            await RunSidebarNavigationAsync(async () =>
+            await RunSidebarNavigationAsync(() =>
             {
                 if (!_moduleState.IsEnabled(EmployeesDashboardModule.Key))
                 {
                     MessageBox.Show(UiText.T("نظام الموظفين متوقف حالياً.", "The employees module is currently disabled."));
-                    return;
+                    return Task.CompletedTask;
                 }
 
-                var employeeDefinition = await _dashboardModules.GetDefinitionAsync(EmployeesDashboardModule.Key);
-                var hrDefinition = await _dashboardModules.GetDefinitionAsync(HrDashboardModule.Key);
-                var groups = employeeDefinition.Groups
-                    .Concat(hrDefinition.Groups)
-                    .Where(group => group.Actions.Count > 0)
-                    .ToArray();
-
-                ShowDashboardGroups(groups, DashboardActionButton_Click);
+                WindowManager.Show<HrDashboardWindow>(WindowSizeType.LargeRectangle);
+                return Task.CompletedTask;
             });
         }
 
-        private async void GoalsTasks_Click(object sender, RoutedEventArgs e) =>
-            await RunSidebarNavigationAsync(() => ShowDashboardModuleAsync(GoalsTasksDashboardModule.Key, DashboardActionButton_Click));
+        private async void GoalsTasks_Click(object sender, RoutedEventArgs e)
+        {
+            await RunSidebarNavigationAsync(async () =>
+            {
+                if (!_moduleState.IsEnabled(GoalsTasksDashboardModule.Key))
+                {
+                    MessageBox.Show(UiText.T("وحدة الأهداف والمهام متوقفة حالياً.", "The Goals & Tasks module is currently disabled."));
+                    return;
+                }
 
-        private async void Hr_Click(object sender, RoutedEventArgs e) =>
-            await RunSidebarNavigationAsync(() => ShowDashboardModuleAsync(HrDashboardModule.Key, DashboardActionButton_Click));
+                WindowManager.Show<RaccoonWarehouse.GoalsTasks.TasksWindow>(
+                    WindowSizeType.LargeRectangle,
+                    window => window.ShowForView("GoalsTasks.MyTasks"));
+            });
+        }
+
+        private async void MyWork_Click(object sender, RoutedEventArgs e)
+        {
+            await RunSidebarNavigationAsync(async () =>
+            {
+                MainContent.Content = _myWorkPanel;
+                await _myWorkPanel.RefreshAsync();
+            });
+        }
+
+        private async void MyProfile_Click(object sender, RoutedEventArgs e)
+        {
+            if (_isSidebarNavigationActive)
+                return;
+
+            _isSidebarNavigationActive = true;
+            try
+            {
+                await WindowManager.ShowDialogAsync<EmployeeProfileWindow>(
+                    WindowSizeType.LargeRectangle,
+                    window => window.InitializeForCurrentUserAsync());
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    $"{UiText.T("تعذر فتح الملف الشخصي", "Could not open the profile")}: {ex.Message}",
+                    UiText.T("خطأ", "Error"));
+            }
+            finally
+            {
+                _isSidebarNavigationActive = false;
+            }
+        }
+
+    private async void Hr_Click(object sender, RoutedEventArgs e) =>
+            await RunSidebarNavigationAsync(() =>
+            {
+                WindowManager.Show<HrDashboardWindow>(WindowSizeType.LargeRectangle);
+                return Task.CompletedTask;
+            });
 
         private async void NotificationTest_Click(object sender, RoutedEventArgs e)
         {
@@ -1092,10 +1164,54 @@ namespace RaccoonWarehouse
             OrdersBadgeBorder.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
+        private void Dashboard_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
+        {
+            if (_allowDashboardClose || _userSession.CurrentCashierSession == null || _dashboardClosePromptOpen)
+                return;
+
+            e.Cancel = true;
+            _dashboardClosePromptOpen = true;
+            Dispatcher.BeginInvoke(
+                new Action(HandleDashboardCloseChoice),
+                DispatcherPriority.Background);
+        }
+
+        private void HandleDashboardCloseChoice()
+        {
+            var choice = MessageBox.Show(
+                UiText.T(
+                    "توجد جلسة كاشير مفتوحة. هل تريد إنهاء الجلسة قبل إغلاق البرنامج؟\n\nاختر Yes لإنهاء الجلسة، أو No للإغلاق مع إبقائها مفتوحة.",
+                    "There is an open cashier session. Do you want to finish the session before closing the application?\n\nChoose Yes to finish the session, or No to close and leave it open."),
+                UiText.T("إغلاق البرنامج", "Close application"),
+                MessageBoxButton.YesNoCancel,
+                MessageBoxImage.Question);
+
+            if (choice == MessageBoxResult.Cancel)
+            {
+                _dashboardClosePromptOpen = false;
+                return;
+            }
+
+            if (choice == MessageBoxResult.Yes)
+            {
+                var app = (App)System.Windows.Application.Current;
+                var closeSessionWindow = app.ServiceProvider.GetRequiredService<CloseCashierSessionWindow>();
+                if (closeSessionWindow.ShowDialog() != true)
+                {
+                    _dashboardClosePromptOpen = false;
+                    return;
+                }
+            }
+
+            _allowDashboardClose = true;
+            Close();
+        }
+
         private void Dashboard_Closed(object? sender, EventArgs e)
         {
             _pendingOrdersTimer.Stop();
             _pendingOrdersTimer.Tick -= PendingOrdersTimer_Tick;
+            Closing -= Dashboard_Closing;
             Closed -= Dashboard_Closed;
         }
 

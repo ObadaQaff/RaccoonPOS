@@ -15,6 +15,7 @@ public partial class POS
     private readonly Dictionary<int, int> _partialSaleRefreshVersions = new();
     private readonly HashSet<int> _pendingPartialSaleProducts = new();
     private bool _partialSaleSetupOpen;
+    private bool _partialSaleResolutionInProgress;
     private bool _partialSaleWindowClosed;
     private sealed record PartialSaleResolution(bool Success, decimal Quantity);
 
@@ -91,6 +92,22 @@ public partial class POS
             UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
 
     private async Task<PartialSaleResolution> ResolvePartialSaleAsync(InvoiceLineWriteDto line, decimal input)
+    {
+        if (_partialSaleResolutionInProgress)
+            return new(false, input);
+
+        _partialSaleResolutionInProgress = true;
+        try
+        {
+            return await ResolvePartialSaleCoreAsync(line, input);
+        }
+        finally
+        {
+            _partialSaleResolutionInProgress = false;
+        }
+    }
+
+    private async Task<PartialSaleResolution> ResolvePartialSaleCoreAsync(InvoiceLineWriteDto line, decimal input)
     {
         if (input <= 0m)
             return new(false, input);

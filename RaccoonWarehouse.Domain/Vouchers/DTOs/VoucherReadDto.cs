@@ -20,6 +20,7 @@ namespace RaccoonWarehouse.Domain.Vouchers.DTOs
         public string? VoucherNumber { get; set; }
         public decimal Amount { get; set; }
         public VoucherType VoucherType { get; set; }
+        public string? ReasonCode { get; set; }
         public PaymentType PaymentType { get; set; }
         public int? CasherId { get; set; }
         public int? WarehouseId { get; set; }

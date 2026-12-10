@@ -3,8 +3,10 @@ using RaccoonWarehouse.Application.Service.AuthService;
 using RaccoonWarehouse.Application.Service.Audit;
 using RaccoonWarehouse.Application.Service.Cashers;
 using RaccoonWarehouse.Application.Service.FinancialTransactions;
+using RaccoonWarehouse.Application.Service.HR;
 using RaccoonWarehouse.Application.Service.Users;
 using RaccoonWarehouse.Core.Permissions;
+using RaccoonWarehouse.Helpers.Localization;
 using RaccoonWarehouse.Domain.Cashiers.DTOs;
 using System;
 using System.Windows;
@@ -22,6 +24,7 @@ namespace RaccoonWarehouse.Auth
         private readonly IAuthService _authService;
         private readonly RaccoonWarehouse.Core.Audit.IAuditLogService _auditLogService;
         private readonly IPermissionService _permissionService;
+        private readonly IHrService _hrService;
         private bool _loginInProgress;
 
         public LoginWindow(
@@ -31,7 +34,8 @@ namespace RaccoonWarehouse.Auth
             IAuthService authService,
             IFinancialTransactionService financialTransactionService,
             RaccoonWarehouse.Core.Audit.IAuditLogService auditLogService,
-            IPermissionService permissionService)
+            IPermissionService permissionService,
+            IHrService hrService)
         {
             InitializeComponent();
             _serviceProvider = serviceProvider;
@@ -40,6 +44,7 @@ namespace RaccoonWarehouse.Auth
             _authService = authService;
             _auditLogService = auditLogService;
             _permissionService = permissionService;
+            _hrService = hrService;
         }
 
         private void Window_Loaded(object sender, RoutedEventArgs e)
@@ -158,6 +163,14 @@ namespace RaccoonWarehouse.Auth
                     session.CashierName = user.Name;
                     _userSession.AttachCashierSession(session);
                 }
+
+                try
+                {
+                    var attendanceResult = await _hrService.RecordLoginAttendanceAsync(user.Id);
+                    if (!attendanceResult.Success)
+                        MessageBox.Show(UiText.T("لم يتم تسجيل الحضور: الحساب غير مرتبط بموظف نشط.", "Attendance was not recorded because this account is not linked to an active employee."), UiText.T("تنبيه الحضور", "Attendance warning"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+                catch (Exception attendanceException) { System.Diagnostics.Debug.WriteLine($"Automatic login attendance failed: {attendanceException.Message}"); }
 
                 DialogResult = true;
                 Close();

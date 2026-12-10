@@ -979,6 +979,7 @@ END;";
             services.AddScoped<ICheckService, CheckService>();
             services.AddScoped<IFinancialTransactionService, FinancialTransactionService>();
             services.AddScoped<IAccountingService, AccountingService>();
+            services.AddScoped<IAccountingPostingMappingService, AccountingPostingMappingService>();
             services.AddScoped<IAccountingOperationService, AccountingOperationService>();
             services.AddSingleton<AccountingOperationProcessor>();
             services.AddScoped<IAccountingFeatureService, AccountingFeatureService>();
@@ -1012,7 +1013,6 @@ END;";
             services.AddScoped<IDelegateFeatureService, DelegateFeatureService>();
             services.AddScoped<IEmployeeService, EmployeeService>();
             services.AddScoped<RaccoonWarehouse.Core.GoalsTasks.IGoalsTasksService, RaccoonWarehouse.Application.Service.GoalsTasks.GoalsTasksService>();
-            services.AddTransient<RaccoonWarehouse.GoalsTasks.GoalsTasksWindow>();
             services.AddTransient<RaccoonWarehouse.GoalsTasks.GoalsWindow>();
             services.AddTransient<RaccoonWarehouse.GoalsTasks.TasksWindow>();
             services.AddTransient<RaccoonWarehouse.GoalsTasks.GoalsTasksSettingsWindow>();
@@ -1066,6 +1066,7 @@ END;";
             #region Views
             // Views (Windows)
             services.AddTransient<Dashboard>();
+            services.AddTransient<MyWorkPanel>();
             services.AddTransient<AccountsTable>();
             services.AddTransient<AddAccountDialog>();
             services.AddTransient<CreateJournalEntry>();
@@ -1098,7 +1099,12 @@ END;";
             services.AddTransient<HrDashboardWindow>();
             services.AddTransient<HrAttendanceWindow>();
             services.AddTransient<HrLeaveManagementWindow>();
+            services.AddTransient<LeaveRequestWindow>();
+            services.AddTransient<LeaveDetailsWindow>();
+            services.AddTransient<LeaveTypesWindow>();
+            services.AddTransient<HrReportsWindow>();
             services.AddTransient<HrPayrollWindow>();
+            services.AddTransient<PayrollEditWindow>();
             services.AddTransient<HrFeatureSettingsWindow>();
             services.AddTransient<PermissionGroupsWindow>();
 

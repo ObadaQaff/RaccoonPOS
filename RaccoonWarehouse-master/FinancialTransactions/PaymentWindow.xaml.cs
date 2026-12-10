@@ -11,6 +11,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Threading;
 
 namespace RaccoonWarehouse.FinancialTransactions
@@ -57,6 +58,8 @@ namespace RaccoonWarehouse.FinancialTransactions
 
             DataContext = this;
             LoadPaymentMethods();
+            ReasonCombo.ItemsSource = FinancialReasonCatalog.Payments;
+            ReasonCombo.SelectedIndex = FinancialReasonCatalog.Payments.Count - 1;
             PartyTypeCombo.SelectedIndex = 1;
             Loaded += async (_, _) => await LoadPartiesAsync();
 
@@ -119,6 +122,11 @@ namespace RaccoonWarehouse.FinancialTransactions
             {
                 PartyCombo.ItemsSource = filtered;
                 PartyCombo.Text = text;
+                if (PartyCombo.Template.FindName("PART_EditableTextBox", PartyCombo) is TextBox editableTextBox)
+                {
+                    editableTextBox.SelectionLength = 0;
+                    editableTextBox.CaretIndex = editableTextBox.Text.Length;
+                }
                 PartyCombo.IsDropDownOpen = !string.IsNullOrWhiteSpace(text) && filtered.Count > 0;
             }
             finally { _updatingPartyList = false; }
@@ -164,11 +172,18 @@ namespace RaccoonWarehouse.FinancialTransactions
 
                 _dto.Amount = amount;
                 _dto.Method = (PaymentMethod)PaymentMethodCombo.SelectedItem;
+                var reason = ReasonCombo.SelectedItem as FinancialReasonOption;
+                _dto.ReasonCode = reason?.Code ?? FinancialReasonCode.DefaultPayment;
                 _dto.Notes = NotesTextBox.Text?.Trim();
                 if (PartyCombo.SelectedItem is UserReadDto party)
                 {
                     _dto.CustomerId = party.Role == UserRole.Customer ? party.Id : null;
                     _dto.SupplierId = party.Role == UserRole.Supplier ? party.Id : null;
+                }
+                if (reason?.RequiresSupplier == true && !_dto.SupplierId.HasValue)
+                {
+                    MessageBox.Show(UiText.T("اختر المورد لسداد ذمته.", "Select the supplier whose debt is being paid."));
+                    return;
                 }
                 _dto.TransactionDate = DateTime.Now;
                 _dto.UpdatedDate = DateTime.Now;

@@ -97,7 +97,12 @@ namespace RaccoonWarehouse.Application.Service.Accounting
                 {
                     childIndex++;
                     var nextLevel = depth + 1;
-                    var childCode = AccountCodeHelper.GenerateCode(new Account { AccountCode = code, Code = code }, childIndex);
+                    // Seeded/system accounts can have explicit flat codes that do not
+                    // follow the legacy one-digit sibling generator. Preserve those
+                    // codes instead of trying to generate a tenth sibling and throwing.
+                    var childCode = AccountCodeHelper.IsFlatAccountCode(child.Code)
+                        ? child.Code
+                        : AccountCodeHelper.GenerateCode(new Account { AccountCode = code, Code = code }, childIndex);
                     Traverse(child, childCode, nextLevel);
                 }
             }

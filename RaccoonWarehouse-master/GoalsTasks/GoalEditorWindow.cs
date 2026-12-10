@@ -37,6 +37,7 @@ public sealed class GoalEditorWindow : Window
         DockPanel.SetDock(footer, Dock.Bottom);
         frame.Children.Add(footer);
         scroll.Content = body;
+        WorkUi.ForwardMouseWheel(body, scroll);
         frame.Children.Add(scroll);
         Content = frame;
         if (goal == null) Edit(null);
@@ -63,7 +64,7 @@ public sealed class GoalEditorWindow : Window
     private StackPanel Surface()
     {
         var panel = new StackPanel();
-        var border = new Border { CornerRadius = new CornerRadius(14), Padding = new Thickness(18, 12, 18, 14),
+        var border = new Border { CornerRadius = new CornerRadius(18), Padding = new Thickness(20, 16, 20, 18),
             Margin = new Thickness(0, 0, 0, 12), Child = panel, BorderThickness = new Thickness(1) };
         border.SetResourceReference(Border.BackgroundProperty, "AppSurfaceBrush");
         border.SetResourceReference(Border.BorderBrushProperty, "AppBorderBrush");

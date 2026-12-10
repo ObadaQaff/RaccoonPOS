@@ -1,9 +1,13 @@
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using RaccoonWarehouse.Data;
 
 #nullable disable
 
 namespace RaccoonWarehouse.Data.Migrations;
 
+[DbContext(typeof(ApplicationDbContext))]
+[Migration("20261023201000_AddPurchaseBonusPercentage")]
 public partial class AddPurchaseBonusPercentage : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder)

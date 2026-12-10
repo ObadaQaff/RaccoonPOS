@@ -1249,7 +1249,11 @@ namespace RaccoonWarehouse.Application.Service.Invoices
 
                 if (dateTo.HasValue)
                 {
-                    query = query.Where(i => i.CreatedDate <= dateTo.Value);
+                    // DatePicker and the POS day filter provide a date at midnight.
+                    // Treat the selected date as inclusive so invoices created
+                    // later on that day are returned as well.
+                    var exclusiveDateTo = dateTo.Value.Date.AddDays(1);
+                    query = query.Where(i => i.CreatedDate < exclusiveDateTo);
                 }
 
                 if (cashierSessionId.HasValue)

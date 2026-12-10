@@ -64,7 +64,7 @@ public sealed class WorkTaskNotification : BaseEntity
 
 public sealed record EmployeeTaskLookup(int Id, string Name);
 public sealed record GoalProgress(WorkGoal Goal, int CompletedTasks, int TotalTasks, decimal Percent);
-public sealed record TaskEntryView(int Id, int AuthorUserId, WorkEntryKind Kind, string Text, string? FileName, DateTime CreatedDate);
+public sealed record TaskEntryView(int Id, int AuthorUserId, string? AuthorName, WorkEntryKind Kind, string Text, string? FileName, DateTime CreatedDate);
 public sealed record TaskNotificationView(int Id, int TaskId, string Message, DateTime CreatedDate);
 public sealed record GoalDraft(int Id, Guid Version, string Title, string? Description, string? SuccessCriteria,
     int OwnerEmployeeId, DateTime? DueDate, WorkPriority Priority, GoalMeasurement Measurement,

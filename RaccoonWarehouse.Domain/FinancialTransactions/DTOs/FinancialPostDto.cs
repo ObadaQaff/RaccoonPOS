@@ -19,6 +19,7 @@ namespace RaccoonWarehouse.Domain.FinancialTransactions.DTOs
         public DateTime TransactionDate { get; set; }
 
         public FinancialSourceType SourceType { get; set; }
+        public string? ReasonCode { get; set; }
         public int? SourceId { get; set; }
         public int? CounterpartAccountId { get; set; }
         public int? CustomerId { get; set; }

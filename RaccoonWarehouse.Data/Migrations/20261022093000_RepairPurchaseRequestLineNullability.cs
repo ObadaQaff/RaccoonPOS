@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using RaccoonWarehouse.Data;
 
 #nullable disable
 
@@ -8,6 +10,7 @@ namespace RaccoonWarehouse.Data.Migrations;
 /// Repairs databases created from an older/manual PurchaseRequestLines schema.
 /// Free-text purchase-request lines do not have catalog product references.
 /// </summary>
+[DbContext(typeof(ApplicationDbContext))]
 [Migration("20261022093000_RepairPurchaseRequestLineNullability")]
 public partial class RepairPurchaseRequestLineNullability : Migration
 {

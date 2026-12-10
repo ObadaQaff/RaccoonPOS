@@ -52,10 +52,6 @@ namespace RaccoonWarehouse.Application.Service.FinancialTransactions
                         if (dto.SourceType != FinancialSourceType.Manual && dto.SourceId is null)
                             return Result<FinancialTransactionReadDto>.Fail("SourceId is required for non-manual transactions.");
             */
-            // إذا الكاش هو اللي يأثر على الصندوق: لازم يكون فيه Session
-            if (dto.Method == PaymentMethod.Cash && dto.CashierSessionId is null)
-                return Result<FinancialTransactionReadDto>.Fail("CashierSessionId is required for cash transactions.");
-
             // 2) Build Entity (لا تعتمد على Generic CreateAsync)
             var entity = _mapper.Map<FinancialTransaction>(dto);
 

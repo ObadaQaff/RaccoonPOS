@@ -180,6 +180,7 @@ namespace RaccoonWarehouse.Invoices
         private readonly ICashierSessionService _cashierSessionService;
         private readonly IUserSession _userSession;
         private readonly IFinancialTransactionService _financialService;
+        private readonly IAccountingService _accountingService;
         private readonly ISaleCheckoutService _saleCheckoutService;
         private readonly IRefundAuthorizationCodeService _refundAuthorizationCodeService;
         private readonly IJordanEInvoiceService _jordanEInvoiceService;
@@ -418,6 +419,7 @@ namespace RaccoonWarehouse.Invoices
                    ICashierSessionService cashierSessionService,
                    IUserSession userSession,
                    IFinancialTransactionService financialService,
+                   IAccountingService accountingService,
                    ISaleCheckoutService saleCheckoutService,
                    IPosRowColorRuleService rowColorRuleService,
                    IRefundAuthorizationCodeService refundAuthorizationCodeService,
@@ -439,6 +441,7 @@ namespace RaccoonWarehouse.Invoices
             _cashierSessionService = cashierSessionService;
             _userSession = userSession;
             _financialService = financialService;
+            _accountingService = accountingService;
             _saleCheckoutService = saleCheckoutService;
             _rowColorRuleService = rowColorRuleService;
             _refundAuthorizationCodeService = refundAuthorizationCodeService;
@@ -1916,12 +1919,14 @@ namespace RaccoonWarehouse.Invoices
                     }
                 }
 
+                RestoreRegularPricingAfterPartialSale(line);
                 line.PartialSaleResolved = false;
                 line.Quantity = quantity;
                 RecalculateLineFromCurrentValues(line);
                 return true;
             }
 
+            RestoreRegularPricingAfterPartialSale(line);
             line.PartialSaleResolved = false;
             var partialSale = await ResolvePartialSaleAsync(line, quantity);
             if (!partialSale.Success)
@@ -1974,6 +1979,26 @@ namespace RaccoonWarehouse.Invoices
 
             RecalculateLineFromCurrentValues(line);
             return true;
+        }
+
+        private void RestoreRegularPricingAfterPartialSale(InvoiceLineWriteDto line)
+        {
+            if (!line.PartialSaleResolved)
+                return;
+
+            line.UnitPrice = GetDefaultSalePrice(line);
+
+            if (_stockLookup.TryGetValue((line.ProductId, line.ProductUnitId), out var stock) &&
+                stock.PurchasePrice > 0m)
+            {
+                line.UnitCost = stock.PurchasePrice;
+                return;
+            }
+
+            var productUnit = FindProductForLine(line)?.ProductUnits?
+                .FirstOrDefault(unit => unit.Id == line.ProductUnitId);
+            if (productUnit?.PurchasePrice > 0m)
+                line.UnitCost = productUnit.PurchasePrice;
         }
 
         private async void InvoiceGrid_CellEditEnding(object sender, DataGridCellEditEndingEventArgs e)
@@ -4396,7 +4421,10 @@ namespace RaccoonWarehouse.Invoices
                 CustomerComboBox.Text = searchText;
                 CustomerComboBox.IsDropDownOpen = filtered.Count > 0;
                 if (CustomerComboBox.Template.FindName("PART_EditableTextBox", CustomerComboBox) is TextBox textBox)
+                {
+                    textBox.SelectionLength = 0;
                     textBox.CaretIndex = textBox.Text.Length;
+                }
             }
             finally
             {
@@ -4482,7 +4510,11 @@ namespace RaccoonWarehouse.Invoices
                     return;
 
                 var invoice = searchWindow.Result;
-                if (invoice.Status is InvoiceStatus.Draft or InvoiceStatus.OnHold or InvoiceStatus.Cancelled)
+                if (invoice.Status is InvoiceStatus.Draft
+                    or InvoiceStatus.OnHold
+                    or InvoiceStatus.Cancelled
+                    or InvoiceStatus.Unknown
+                    or InvoiceStatus.InProcess)
                 {
                     MessageBox.Show(UiText.T("لا يمكن تغيير طريقة دفع فاتورة غير مرحّلة.", "Only posted invoices can change payment method."), UiText.T("تنبيه", "Notice"));
                     return;
@@ -4547,6 +4579,22 @@ namespace RaccoonWarehouse.Invoices
                     return;
                 }
 
+                // UpdateAsync normally reposts the invoice journal. Calling the
+                // idempotent accounting method here closes the gap where the
+                // invoice data was updated but the new payment-method journal
+                // was not created. It returns the existing journal when one is
+                // already present, so this does not duplicate postings.
+                var repostResult = await _accountingService.PostInvoiceEntryAsync(updatedInvoice);
+                if (!repostResult.Success)
+                {
+                    await _invoiceService.UpdateAsync(oldInvoice);
+                    HideLoadingForDialog();
+                    MessageBox.Show(
+                        repostResult.Message ?? UiText.T("فشل إنشاء قيد طريقة الدفع الجديدة.", "Could not create the new payment-method journal."),
+                        UiText.T("خطأ", "Error"));
+                    return;
+                }
+
                 var sourceType = GetPaymentChangeSourceType(invoice.InvoiceType);
                 if (oldPayments.Any(payment => payment.PaymentType != PaymentType.Credit))
                 {
@@ -4565,15 +4613,34 @@ namespace RaccoonWarehouse.Invoices
                     foreach (var payment in newPayments.Where(payment => payment.PaymentType != PaymentType.Credit))
                     {
                         var postResult = await _financialService.PostAsync(BuildPaymentChangeFinancialPost(invoice, payment.PaymentType, payment.Amount, sourceType, session, "POS payment method changed"));
-                    if (!postResult.Success)
-                    {
-                        await _invoiceService.UpdateAsync(oldInvoice);
-                        if (oldPayments.Any(payment => payment.PaymentType != PaymentType.Credit))
-                            foreach (var oldPayment in oldPayments.Where(payment => payment.PaymentType != PaymentType.Credit))
-                                await _financialService.PostAsync(BuildPaymentChangeFinancialPost(invoice, oldPayment.PaymentType, oldPayment.Amount, sourceType, session, "Restored original POS payment method"));
-                        HideLoadingForDialog();
-                        MessageBox.Show(postResult.Message ?? UiText.T("فشل تسجيل طريقة الدفع الجديدة.", "Could not post the new payment transaction."), UiText.T("خطأ", "Error"));
-                        return;
+                        if (!postResult.Success)
+                        {
+                            // Remove any new payment entries that may already have
+                            // been posted before restoring the invoice and its
+                            // original payment entries.
+                            await _financialService.VoidBySourceAsync(
+                                sourceType,
+                                invoice.Id,
+                                "Rollback after payment-method change failure");
+
+                            await _invoiceService.UpdateAsync(oldInvoice);
+                            if (oldPayments.Any(payment => payment.PaymentType != PaymentType.Credit))
+                            {
+                                foreach (var oldPayment in oldPayments.Where(payment => payment.PaymentType != PaymentType.Credit))
+                                {
+                                    await _financialService.PostAsync(BuildPaymentChangeFinancialPost(
+                                        invoice,
+                                        oldPayment.PaymentType,
+                                        oldPayment.Amount,
+                                        sourceType,
+                                        session,
+                                        "Restored original POS payment method"));
+                                }
+                            }
+
+                            HideLoadingForDialog();
+                            MessageBox.Show(postResult.Message ?? UiText.T("فشل تسجيل طريقة الدفع الجديدة.", "Could not post the new payment transaction."), UiText.T("خطأ", "Error"));
+                            return;
                         }
                     }
                 }
@@ -4603,6 +4670,7 @@ namespace RaccoonWarehouse.Invoices
                 InvoiceType = invoice.InvoiceType,
                 PaymentType = invoice.PaymentType,
                 CasherId = invoice.CasherId,
+                CashierSessionId = invoice.CashierSessionId,
                 SupplierId = invoice.SupplierId,
                 CustomerId = invoice.CustomerId,
                 DelegateId = invoice.DelegateId,
@@ -5008,6 +5076,38 @@ namespace RaccoonWarehouse.Invoices
                 // Set current cell explicitly
                 InvoiceGrid.CurrentCell = new DataGridCellInfo(row, cell.Column);
             }
+        }
+
+        private void InvoiceGrid_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (sender is not DataGrid grid || e.OriginalSource is not DependencyObject source)
+                return;
+
+            var cell = FindVisualParent<DataGridCell>(source);
+            if (cell?.DataContext is not InvoiceLineWriteDto row || cell.Column == null || cell.Column.IsReadOnly)
+                return;
+
+            grid.Dispatcher.BeginInvoke(() =>
+            {
+                if (!grid.Items.Contains(row))
+                    return;
+
+                MoveGridFocusToCell(grid, row, cell.Column);
+            }, DispatcherPriority.Input);
+        }
+
+        private static T? FindVisualParent<T>(DependencyObject? element)
+            where T : DependencyObject
+        {
+            while (element != null)
+            {
+                if (element is T match)
+                    return match;
+
+                element = VisualTreeHelper.GetParent(element);
+            }
+
+            return null;
         }
 
         //replace Item 

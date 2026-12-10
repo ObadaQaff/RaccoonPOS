@@ -71,6 +71,7 @@ namespace RaccoonWarehouse.Domain.InvoiceLines.DTOs
                 {
                     _unitPrice = value;
                     OnPropertyChanged();
+                    OnPropertyChanged(nameof(DisplayUnitPrice));
                     OnPropertyChanged(nameof(LineTotal));
                     OnPropertyChanged(nameof(PurchaseLineTotal));
                     OnPropertyChanged(nameof(LineDiscountPercent));
@@ -139,7 +140,28 @@ namespace RaccoonWarehouse.Domain.InvoiceLines.DTOs
 
         // UI-only marker. The POS sets this after the decimal shortcut has
         // passed partial-sale validation and conversion.
-        public bool PartialSaleResolved { get; set; }
+        private bool _partialSaleResolved;
+        public bool PartialSaleResolved
+        {
+            get => _partialSaleResolved;
+            set
+            {
+                if (_partialSaleResolved != value)
+                {
+                    _partialSaleResolved = value;
+                    OnPropertyChanged();
+                    OnPropertyChanged(nameof(DisplayUnitPrice));
+                }
+            }
+        }
+
+        // The stored UnitPrice is an equivalent price for the decimal quantity
+        // so invoice totals remain accurate. The POS should show the configured
+        // fractional/tape price to the user instead of that internal value.
+        public decimal DisplayUnitPrice =>
+            PartialSaleResolved && ProductUnit?.FractionalSalePrice is decimal fractionalPrice
+                ? fractionalPrice
+                : UnitPrice;
 
         // The stored value remains LineDiscountAmount. This calculated property
         // provides percentage editing in POS without changing the database.

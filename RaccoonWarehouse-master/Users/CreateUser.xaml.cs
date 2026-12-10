@@ -142,19 +142,19 @@ namespace RaccoonWarehouse
                     return;
                 }
 
-                if (!isQuickCreate && !isCustomer && string.IsNullOrWhiteSpace(Password.Text))
+                if (!isQuickCreate && !isCustomer && string.IsNullOrWhiteSpace(Password.Password))
                 {
                     MessageBox.Show(UiText.T("الرجاء تعبئة كلمة المرور.", "Please enter the password."));
                     return;
                 }
 
-                if (!isQuickCreate && !isCustomer && Password.Text != ConfirmPassword.Text)
+                if (!isQuickCreate && !isCustomer && Password.Password != ConfirmPassword.Password)
                 {
                     MessageBox.Show(UiText.T("تأكيد كلمة المرور غير مطابق.", "Password confirmation does not match."));
                     return;
                 }
 
-                var password = Password.Text;
+                var password = Password.Password;
                 if (isQuickCreate && string.IsNullOrWhiteSpace(password))
                 {
                     password = $"cust-{Guid.NewGuid():N}";
@@ -218,8 +218,8 @@ namespace RaccoonWarehouse
 
                 FullName.Text = "";
                 PhoneNumber.Text = "";
-                Password.Text = "";
-                ConfirmPassword.Text = "";
+                Password.Clear();
+                ConfirmPassword.Clear();
                 Role.SelectedIndex = 0;
                 BankName.Text = "";
                 BankAccountNumber.Text = "";

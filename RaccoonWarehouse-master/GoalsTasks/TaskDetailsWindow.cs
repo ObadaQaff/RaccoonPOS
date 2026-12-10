@@ -19,7 +19,7 @@ public sealed class TaskDetailsWindow : Window
         public string Text => Item.Kind != WorkEntryKind.Activity
             ? Item.Text
             : Item.Text == "TaskCreated" ? UiText.T("تم إنشاء المهمة", "Task created") : WorkUi.Message(Item.Text);
-        public string Author => $"#{Item.AuthorUserId}";
+        public string Author => string.IsNullOrWhiteSpace(Item.AuthorName) ? $"#{Item.AuthorUserId}" : Item.AuthorName;
         public string Date => Item.CreatedDate.ToLocalTime().ToString("g");
         public string? FileName => Item.FileName;
     }
@@ -32,7 +32,7 @@ public sealed class TaskDetailsWindow : Window
         MinWidth = 1050;
 
         var panel = WorkUi.Form(this);
-        panel.Margin = new Thickness(30);
+        panel.Margin = new Thickness(24);
         var heading = new TextBlock { Text = $"#{task.Id} — {task.Title}", FontSize = 30, FontWeight = FontWeights.Bold, TextWrapping = TextWrapping.Wrap, Foreground = Brush("AppTextBrush") };
         var description = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 15, Foreground = Brush("AppMutedTextBrush"), Margin = new Thickness(0, 8, 0, 0) };
         var status = StyledChoices(Enum.GetValues<WorkStatus>().Select(x => new WorkUi.Option<WorkStatus>(x, WorkUi.Status(x))), task.Status);
@@ -61,9 +61,9 @@ public sealed class TaskDetailsWindow : Window
         var actions = new WrapPanel { FlowDirection = UiText.CurrentFlowDirection, Margin = new Thickness(0, 8, 0, 16) };
         panel.Children.Add(actions);
         var children = ModernGrid(("#", "Id"), (UiText.T("العنوان", "Title"), "Title"), (UiText.T("الموظف المسؤول", "Assignee"), "AssignedEmployee.FullName"));
-        children.MinHeight = 190;
+        children.MinHeight = 140;
         var entries = ModernGrid((UiText.T("التاريخ", "Date"), "Date"), (UiText.T("المستخدم", "User"), "Author"), (UiText.T("التفاصيل", "Details"), "Text"), (UiText.T("المرفق", "Attachment"), "FileName"));
-        entries.MinHeight = 250;
+        entries.MinHeight = 180;
         panel.Children.Add(Section(UiText.T("المهام الفرعية", "Subtasks"), children));
         panel.Children.Add(Section(UiText.T("التعليقات وسجل النشاط", "Comments and activity"), entries));
 
@@ -123,20 +123,27 @@ public sealed class TaskDetailsWindow : Window
 
     private static Border Section(string title, UIElement content)
     {
-        var panel = new StackPanel(); panel.Children.Add(new TextBlock { Text = title, FontSize = 19, FontWeight = FontWeights.Bold, Foreground = Brush("AppTextBrush"), Margin = new Thickness(0, 0, 0, 10) }); panel.Children.Add(content);
-        return new Border { Background = Brush("AppSurfaceBrush"), BorderBrush = Brush("AppBorderBrush"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(18), Padding = new Thickness(20), Margin = new Thickness(0, 0, 0, 16), Child = panel };
+        var panel = new StackPanel(); panel.Children.Add(new TextBlock { Text = title, FontSize = 17, FontWeight = FontWeights.Bold, Foreground = Brush("AppTextBrush"), Margin = new Thickness(0, 0, 0, 8) }); panel.Children.Add(content);
+        return new Border { Background = Brush("AppSurfaceBrush"), BorderBrush = Brush("AppBorderBrush"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(16), Padding = new Thickness(16), Margin = new Thickness(0, 0, 0, 12), Child = panel };
     }
 
-    private static ComboBox StyledChoices<T>(IEnumerable<WorkUi.Option<T>> options, T selected) => new()
+    private static ComboBox StyledChoices<T>(IEnumerable<WorkUi.Option<T>> options, T selected)
     {
-        ItemsSource = options, DisplayMemberPath = "Label", SelectedValuePath = "Value", SelectedValue = selected, Height = 46, FontSize = 15, MinWidth = 220, HorizontalContentAlignment = HorizontalAlignment.Right
-    };
+        var combo = new ComboBox
+        {
+            ItemsSource = options, DisplayMemberPath = "Label", SelectedValuePath = "Value", SelectedValue = selected,
+            Height = 46, FontSize = 15, MinWidth = 220, HorizontalContentAlignment = HorizontalAlignment.Right
+        };
+        combo.SetResourceReference(Control.StyleProperty, "AppComboBoxStyle");
+        return combo;
+    }
 
     private static DataGrid ModernGrid(params (string Label, string Path)[] columns)
     {
-        var grid = WorkUi.Grid(columns); grid.MinHeight = 180; grid.FontSize = 14; grid.RowHeight = 44; grid.ColumnHeaderHeight = 44; grid.GridLinesVisibility = DataGridGridLinesVisibility.Horizontal; grid.HorizontalGridLinesBrush = Brush("AppBorderBrush"); grid.RowHeaderWidth = 0; grid.AlternationCount = 2;
-        var header = new Style(typeof(DataGridColumnHeader)); header.Setters.Add(new Setter(Control.BackgroundProperty, Brush("AppPanelSoftBrush"))); header.Setters.Add(new Setter(Control.ForegroundProperty, Brush("AppTextBrush"))); header.Setters.Add(new Setter(Control.FontWeightProperty, FontWeights.SemiBold)); header.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty, HorizontalAlignment.Center)); grid.ColumnHeaderStyle = header;
-        var rows = new Style(typeof(DataGridRow)); rows.Setters.Add(new Setter(Control.MinHeightProperty, 44.0)); rows.Setters.Add(new Setter(Control.BorderBrushProperty, Brush("AppBorderBrush"))); rows.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(0, 0, 0, 1))); var alternate = new Trigger { Property = ItemsControl.AlternationIndexProperty, Value = 1 }; alternate.Setters.Add(new Setter(Control.BackgroundProperty, Brush("AppPageBackgroundBrush"))); rows.Triggers.Add(alternate); grid.RowStyle = rows;
+        var grid = WorkUi.Grid(columns); grid.MinHeight = 140; grid.FontSize = 13; grid.RowHeight = 40; grid.ColumnHeaderHeight = 40; grid.Margin = new Thickness(0, 2, 0, 0); grid.GridLinesVisibility = DataGridGridLinesVisibility.Horizontal; grid.HorizontalGridLinesBrush = Brush("AppBorderBrush"); grid.RowHeaderWidth = 0; grid.AlternationCount = 2; grid.Background = Brush("AppSurfaceBrush"); grid.BorderBrush = Brush("AppBorderBrush"); grid.BorderThickness = new Thickness(1); grid.HeadersVisibility = DataGridHeadersVisibility.Column; grid.CanUserResizeRows = false;
+        var header = new Style(typeof(DataGridColumnHeader)); header.Setters.Add(new Setter(Control.BackgroundProperty, Brush("AppPanelSoftBrush"))); header.Setters.Add(new Setter(Control.ForegroundProperty, Brush("AppTextBrush"))); header.Setters.Add(new Setter(Control.FontWeightProperty, FontWeights.SemiBold)); header.Setters.Add(new Setter(Control.FontSizeProperty, 13.0)); header.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(10, 0, 10, 0))); header.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty, HorizontalAlignment.Center)); header.Setters.Add(new Setter(Control.BorderBrushProperty, Brush("AppBorderBrush"))); header.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(0, 0, 0, 1))); grid.ColumnHeaderStyle = header;
+        var cells = new Style(typeof(DataGridCell)); cells.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(10, 0, 10, 0))); cells.Setters.Add(new Setter(Control.VerticalContentAlignmentProperty, VerticalAlignment.Center)); cells.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(0))); grid.CellStyle = cells;
+        var rows = new Style(typeof(DataGridRow)); rows.Setters.Add(new Setter(Control.MinHeightProperty, 40.0)); rows.Setters.Add(new Setter(Control.ForegroundProperty, Brush("AppTextBrush"))); rows.Setters.Add(new Setter(Control.BorderBrushProperty, Brush("AppBorderBrush"))); rows.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(0, 0, 0, 1))); var alternate = new Trigger { Property = ItemsControl.AlternationIndexProperty, Value = 1 }; alternate.Setters.Add(new Setter(Control.BackgroundProperty, Brush("AppPageBackgroundBrush"))); rows.Triggers.Add(alternate); var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true }; hover.Setters.Add(new Setter(Control.BackgroundProperty, Brush("AppPanelSoftBrush"))); rows.Triggers.Add(hover); var selected = new Trigger { Property = DataGridRow.IsSelectedProperty, Value = true }; selected.Setters.Add(new Setter(Control.BackgroundProperty, Brush("AppPrimaryBrush"))); selected.Setters.Add(new Setter(Control.ForegroundProperty, Brushes.White)); rows.Triggers.Add(selected); grid.RowStyle = rows;
         return grid;
     }
 }

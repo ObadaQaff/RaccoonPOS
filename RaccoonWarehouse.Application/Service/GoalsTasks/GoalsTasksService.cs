@@ -8,6 +8,7 @@ using RaccoonWarehouse.Data;
 using RaccoonWarehouse.Domain.Employees;
 using RaccoonWarehouse.Domain.Enums;
 using RaccoonWarehouse.Domain.GoalsTasks;
+using RaccoonWarehouse.Domain.Users;
 
 namespace RaccoonWarehouse.Application.Service.GoalsTasks;
 
@@ -119,12 +120,17 @@ public sealed class GoalsTasksService(IServiceScopeFactory scopes, IPermissionSe
             .OrderBy(x => x.FullName).Select(x => new EmployeeTaskLookup(x.Id, x.FullName)).ToListAsync(ct);
     }
     public async Task<IReadOnlyList<WorkTask>> GetTasksAsync(bool mine, string? search = null, WorkStatus? status = null, CancellationToken ct = default)
+        => await GetTasksAsync(mine ? TaskViewScope.MyAll : TaskViewScope.Team, search, status, ct);
+
+    public async Task<IReadOnlyList<WorkTask>> GetTasksAsync(TaskViewScope viewScope, string? search = null, WorkStatus? status = null, CancellationToken ct = default)
     {
-        using var scope = scopes.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        using var serviceScope = scopes.CreateScope(); var db = serviceScope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var actor = await GetActor(db, ct);
-        Require(mine ? "GoalsTasks.MyTasks" : "GoalsTasks.TeamTasks", PermissionLevel.View);
+        Require(viewScope == TaskViewScope.Team ? "GoalsTasks.TeamTasks" : "GoalsTasks.MyTasks", PermissionLevel.View);
         var q = VisibleTasks(db, actor).AsNoTracking();
-        if (mine) q = q.Where(x => x.AssignedEmployeeId == actor.EmployeeId || x.ReviewerEmployeeId == actor.EmployeeId);
+        if (viewScope == TaskViewScope.MyAssigned) q = q.Where(x => x.AssignedEmployeeId == actor.EmployeeId);
+        if (viewScope == TaskViewScope.MyReview) q = q.Where(x => x.ReviewerEmployeeId == actor.EmployeeId);
+        if (viewScope == TaskViewScope.MyAll) q = q.Where(x => x.AssignedEmployeeId == actor.EmployeeId || x.ReviewerEmployeeId == actor.EmployeeId);
         if (!string.IsNullOrWhiteSpace(search)) q = q.Where(x => x.Title.Contains(search));
         if (status.HasValue) q = q.Where(x => x.Status == status.Value);
         return await q.OrderBy(x => x.Status == WorkStatus.Done || x.Status == WorkStatus.Cancelled)
@@ -270,7 +276,9 @@ public sealed class GoalsTasksService(IServiceScopeFactory scopes, IPermissionSe
         using var scope = scopes.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var actor = await GetActor(db, ct); await AccessibleTask(db, actor, taskId, ct);
         return await db.Set<WorkTaskEntry>().AsNoTracking().Where(x => x.TaskId == taskId).OrderByDescending(x => x.Id)
-            .Select(x => new TaskEntryView(x.Id, x.AuthorUserId, x.Kind, x.Text, x.FileName, x.CreatedDate)).ToListAsync(ct);
+            .Select(x => new TaskEntryView(x.Id, x.AuthorUserId,
+                db.Set<User>().Where(u => u.Id == x.AuthorUserId).Select(u => u.Name).FirstOrDefault(),
+                x.Kind, x.Text, x.FileName, x.CreatedDate)).ToListAsync(ct);
     }
     public async Task AddEntryAsync(int taskId, string text, string? fileName = null, byte[]? fileContent = null, CancellationToken ct = default)
     {

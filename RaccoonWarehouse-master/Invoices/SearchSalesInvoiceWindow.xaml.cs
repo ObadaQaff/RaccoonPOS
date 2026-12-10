@@ -61,17 +61,26 @@ namespace RaccoonWarehouse.Invoices
                 DaysBackTxt.Visibility = Visibility.Visible;
                 DateFrom.Visibility = Visibility.Collapsed;
                 DateTo.Visibility = Visibility.Collapsed;
+                DateToPanel.Visibility = Visibility.Collapsed;
+                FromDateLabel.Text = UiText.T("عدد الأيام السابقة", "Days back");
             }
             else
             {
                 DaysBackTxt.Visibility = Visibility.Collapsed;
                 DateFrom.Visibility = Visibility.Visible;
                 DateTo.Visibility = Visibility.Visible;
+                DateToPanel.Visibility = Visibility.Visible;
+                FromDateLabel.Text = UiText.T("من تاريخ", "From date");
             }
             PartyFilterLabel.Text = _isSal == false
                 ? UiText.T("اسم المورد", "Supplier name")
                 : UiText.T("اسم الزبون", "Customer name");
             StatusFilterPanel.Visibility = _isSal == false ? Visibility.Visible : Visibility.Collapsed;
+            Loaded += async (_, _) =>
+            {
+                if (_isPOS == true)
+                    await SearchInvoicesAsync();
+            };
         }
         private void CustomerTxt_Loaded(object sender, RoutedEventArgs e)
         {
@@ -248,7 +257,11 @@ namespace RaccoonWarehouse.Invoices
 
             if (result.Success)
             {
-                ResultsGrid.ItemsSource = result.Data;
+                var rows = result.Data ?? new List<InvoiceReadDto>();
+                ResultsGrid.ItemsSource = rows;
+                ResultsStatusText.Text = rows.Count == 0
+                    ? UiText.T("لا توجد فواتير مرحّلة في هذا اليوم. جرّب تغيير عدد الأيام أو رقم الفاتورة.", "No posted invoices were found for this day. Try another day or invoice number.")
+                    : string.Format(UiText.T("تم العثور على {0} فاتورة. اختر فاتورة للمتابعة.", "{0} invoice(s) found. Select one to continue."), rows.Count);
                 UiText.ApplyTranslations(ResultsGrid);
             }
             else

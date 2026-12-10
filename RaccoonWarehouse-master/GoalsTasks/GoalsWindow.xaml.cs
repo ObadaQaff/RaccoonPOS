@@ -32,6 +32,7 @@ public partial class GoalsWindow : Window
         _service = service;
         _permissions = permissions;
         InitializeComponent();
+        WorkUi.ForwardMouseWheel(GoalsCards, GoalsScrollViewer);
         DemoButton.Visibility = permissions.HasPermission("GoalsTasks.Goals", PermissionLevel.Manage)
             && permissions.HasPermission("GoalsTasks.TeamTasks", PermissionLevel.Manage)
             && permissions.HasPermission("Employees.EmployeeProfiles", PermissionLevel.Manage)

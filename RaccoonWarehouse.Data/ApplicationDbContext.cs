@@ -78,6 +78,7 @@ namespace RaccoonWarehouse.Data
         public DbSet<JournalEntry> JournalEntries => Set<JournalEntry>();
         public DbSet<JournalEntryLine> JournalEntryLines => Set<JournalEntryLine>();
         public DbSet<AccountingOperation> AccountingOperations => Set<AccountingOperation>();
+        public DbSet<AccountingPostingMapping> AccountingPostingMappings => Set<AccountingPostingMapping>();
         public DbSet<RecurringJournal> RecurringJournals => Set<RecurringJournal>();
         public DbSet<RecurringJournalLine> RecurringJournalLines => Set<RecurringJournalLine>();
         public DbSet<FiscalYear> FiscalYears => Set<FiscalYear>();
@@ -155,6 +156,7 @@ namespace RaccoonWarehouse.Data
             modelBuilder.ApplyConfiguration(new AccountConfiguration());
             modelBuilder.ApplyConfiguration(new IntegrationInboxConfiguration());
             modelBuilder.ApplyConfiguration(new AccountingOperationConfiguration());
+            modelBuilder.ApplyConfiguration(new AccountingPostingMappingConfiguration());
 
             var assembly = typeof(BaseEntity).Assembly;
             var entityTypes = assembly.GetTypes()

@@ -9,7 +9,10 @@ namespace RaccoonWarehouse.GoalsTasks;
 
 internal static class WorkUi
 {
-    internal sealed record Option<T>(T Value, string Label);
+    internal sealed record Option<T>(T Value, string Label)
+    {
+        public override string ToString() => Label;
+    }
     internal static string Status(WorkStatus value) => value switch
     {
         WorkStatus.ToDo => UiText.T("للعمل", "To do"),
@@ -71,12 +74,25 @@ internal static class WorkUi
     internal static StackPanel Form(Window owner)
     {
         var panel = new StackPanel { Margin = new Thickness(24) };
-        owner.Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        var scroll = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        ForwardMouseWheel(panel, scroll);
+        owner.Content = scroll;
         return panel;
+    }
+
+    internal static void ForwardMouseWheel(UIElement content, ScrollViewer scroll)
+    {
+        content.PreviewMouseWheel += (_, e) =>
+        {
+            scroll.ScrollToVerticalOffset(scroll.VerticalOffset - e.Delta);
+            e.Handled = true;
+        };
     }
     internal static T Field<T>(Panel panel, string label, T control) where T : FrameworkElement
     {
-        panel.Children.Add(new TextBlock { Text = label, Margin = new Thickness(0, 10, 0, 5), FontWeight = FontWeights.SemiBold });
+        var caption = new TextBlock { Text = label, Margin = new Thickness(0, 10, 0, 5), FontWeight = FontWeights.SemiBold };
+        caption.SetResourceReference(TextBlock.StyleProperty, "AppFieldLabelStyle");
+        panel.Children.Add(caption);
         control.MinHeight = 34; panel.Children.Add(control); return control;
     }
     internal static Button Button(Panel panel, string label, Func<Task> action, Window owner)
@@ -85,16 +101,26 @@ internal static class WorkUi
         button.SetResourceReference(Control.StyleProperty, "AppFormButtonStyle");
         button.Click += async (_, _) => await Run(owner, action); panel.Children.Add(button); return button;
     }
-    internal static ComboBox Choices<T>(IEnumerable<Option<T>> options, T selected) => new()
+    internal static ComboBox Choices<T>(IEnumerable<Option<T>> options, T selected)
     {
-        ItemsSource = options, DisplayMemberPath = "Label", SelectedValuePath = "Value", SelectedValue = selected, MinWidth = 130
-    };
+        var combo = new ComboBox
+        {
+            ItemsSource = options, DisplayMemberPath = "Label", SelectedValuePath = "Value", SelectedValue = selected, MinWidth = 130
+        };
+        combo.SetResourceReference(Control.StyleProperty, "AppComboBoxStyle");
+        return combo;
+    }
     internal static ComboBox Priorities(WorkPriority value) => Choices(Enum.GetValues<WorkPriority>().Select(x => new Option<WorkPriority>(x, Priority(x))), value);
-    internal static TextBox Text(string? value, int max, bool multiline = false) => new()
+    internal static TextBox Text(string? value, int max, bool multiline = false)
     {
-        Text = value ?? "", MaxLength = max, AcceptsReturn = multiline, TextWrapping = TextWrapping.Wrap,
-        MinHeight = multiline ? 70 : 34, VerticalScrollBarVisibility = multiline ? ScrollBarVisibility.Auto : ScrollBarVisibility.Hidden
-    };
+        var text = new TextBox
+        {
+            Text = value ?? "", MaxLength = max, AcceptsReturn = multiline, TextWrapping = TextWrapping.Wrap,
+            MinHeight = multiline ? 70 : 34, VerticalScrollBarVisibility = multiline ? ScrollBarVisibility.Auto : ScrollBarVisibility.Hidden
+        };
+        text.SetResourceReference(Control.StyleProperty, "AppTextBoxStyle");
+        return text;
+    }
     internal static DataGrid Grid(params (string Label, string Path)[] columns)
     {
         var grid = new DataGrid { AutoGenerateColumns = false, IsReadOnly = true, CanUserAddRows = false, MinHeight = 130, SelectionMode = DataGridSelectionMode.Single };

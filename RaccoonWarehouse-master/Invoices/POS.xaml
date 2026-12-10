@@ -1044,7 +1044,8 @@
                               PreviewKeyDown="InvoiceGrid_PreviewKeyDown"
                               PreparingCellForEdit="InvoiceGrid_PreparingCellForEdit"
                               CellEditEnding="InvoiceGrid_CellEditEnding"
-                              CurrentCellChanged="InvoiceGrid_CurrentCellChanged">
+                              CurrentCellChanged="InvoiceGrid_CurrentCellChanged"
+                              PreviewMouseLeftButtonDown="InvoiceGrid_PreviewMouseLeftButtonDown">
                         <DataGrid.CellStyle>
                             <Style TargetType="DataGridCell">
                                 <Setter Property="Background" Value="{Binding RowBackground}"/>
@@ -1160,7 +1161,7 @@
                             <DataGridTemplateColumn Header="السعر" Width="90" IsReadOnly="True">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
-                                        <TextBlock Text="{Binding UnitPrice, StringFormat={}{0:0.000}}"
+                                        <TextBlock Text="{Binding DisplayUnitPrice, StringFormat={}{0:0.000}}"
                                                    Padding="4,0" VerticalAlignment="Center"
                                                    FlowDirection="LeftToRight" TextAlignment="Left"/>
                                     </DataTemplate>

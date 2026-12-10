@@ -82,6 +82,8 @@ namespace RaccoonWarehouse.Vouchers
             AccountComboBox.PreviewTextInput += AccountComboBox_PreviewTextInput;
             AccountComboBox.KeyUp += AccountComboBox_KeyUp;
             UiText.ApplyWindow(this);
+            ReasonCombo.ItemsSource = FinancialReasonCatalog.Receipts;
+            ReasonCombo.SelectedIndex = FinancialReasonCatalog.Receipts.Count - 1;
 
             Loaded += async (s, e) => await CreateVoucher_Loaded();
             ReceiptNumber.Text = GenerateDocumentNumber();
@@ -101,6 +103,7 @@ namespace RaccoonWarehouse.Vouchers
             Amount.Text = outstandingBalance.ToString("0.000");
             ReceiptDescription.Text = UiText.T("تحصيل ذمم عميل", "Customer credit collection");
             Title = UiText.T("تحصيل دفعة من عميل", "Receive Customer Payment");
+            ReasonCombo.SelectedItem = FinancialReasonCatalog.Receipts.First(x => x.Code == FinancialReasonCode.CustomerDebtReceipt);
 
             var creditItem = PaymentTypeCombo.Items.OfType<ComboBoxItem>()
                 .FirstOrDefault(item => string.Equals(item.Tag?.ToString(), ((int)PaymentType.Credit).ToString(), StringComparison.Ordinal));
@@ -113,6 +116,7 @@ namespace RaccoonWarehouse.Vouchers
         {
             _insuranceReceiptMode = true;
             Title = UiText.T("سند قبض تأمين", "Insurance Receipt Voucher");
+            ReasonCombo.SelectedItem = FinancialReasonCatalog.Receipts.First(x => x.Code == FinancialReasonCode.OtherReceipt);
             ReceiptDescription.Text = UiText.T("تحصيل ذمم شركة تأمين", "Insurance company receivable collection");
             AccountComboBox.Visibility = Visibility.Collapsed;
             AddCustomerButton.Visibility = Visibility.Collapsed;
@@ -193,11 +197,7 @@ namespace RaccoonWarehouse.Vouchers
         private bool TryGetActiveCashierSession(out CashierSessionReadDto? session)
         {
             session = _userSession.CurrentCashierSession;
-            if (session != null)
-                return true;
-
-            MessageBox.Show(UiText.T("لا توجد جلسة كاشير مفتوحة. الرجاء فتح جلسة أولاً.", "There is no open cashier session. Please open a session first."), UiText.T("خطأ", "Error"));
-            return false;
+            return session != null;
         }
 
         /*private async void SaveReceiptBtn_Click(object sender, RoutedEventArgs e)
@@ -356,6 +356,12 @@ namespace RaccoonWarehouse.Vouchers
                 }
 
                 var paymentType = (PaymentType)int.Parse(payItem.Tag.ToString()!);
+                var selectedReason = ReasonCombo.SelectedItem as FinancialReasonOption;
+                if (selectedReason?.RequiresCustomer == true && AccountComboBox.SelectedValue == null)
+                {
+                    MessageBox.Show(UiText.T("يرجى اختيار العميل لقبض ذمته.", "Select the customer whose debt is being collected."), UiText.T("تنبيه", "Notice"));
+                    return;
+                }
                 if (paymentType == PaymentType.Credit)
                 {
                     MessageBox.Show(UiText.T("طريقة الذمم غير صالحة لسند القبض.", "Credit is not a valid payment method for a receipt voucher."), UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -390,8 +396,7 @@ namespace RaccoonWarehouse.Vouchers
                     return;
 
                 bool isUpdate = _currentVoucherId != null;
-                if (!TryGetActiveCashierSession(out var session))
-                    return;
+                TryGetActiveCashierSession(out var session);
                 _loadingService.Show();
                 loadingShown = true;
 
@@ -400,14 +405,15 @@ namespace RaccoonWarehouse.Vouchers
                     VoucherNumber = ReceiptNumber.Text,
                     VoucherType = VoucherType.Receipt, // أو حسب شاشتك (Receipt/Payment)
                     Amount = amount,
-                    CasherId = session.CashierId,
-                    CashierSessionId = session.Id,
+                    CasherId = session?.CashierId,
+                    CashierSessionId = session?.Id,
                     WarehouseId = WarehouseComboBox.SelectedValue != null ? (int)WarehouseComboBox.SelectedValue : null,
                     CustomerId = AccountComboBox.SelectedValue != null ? (int)AccountComboBox.SelectedValue : null,
                     Notes = ReceiptDescription.Text,
                     CreatedDate = ReceiptDate.SelectedDate ?? DateTime.Now,
                     UpdatedDate = DateTime.Now,
                     PaymentType = paymentType,
+                    ReasonCode = selectedReason?.Code ?? FinancialReasonCode.DefaultReceipt,
                     Checks = paymentType == PaymentType.Check ? _checks.ToList() : null
                 };
 
@@ -479,12 +485,13 @@ namespace RaccoonWarehouse.Vouchers
                     SourceType = sourceType,
                     SourceId = savedVoucherId,
 
-                    CashierSessionId = session.Id,
-                    CashierId = session.CashierId,
+                    CashierSessionId = session?.Id,
+                    CashierId = session?.CashierId,
 
                     Notes = $"{dto.VoucherType} Voucher #{dto.VoucherNumber}"
                     ,
-                    CounterpartAccountId = _insuranceReceiptMode ? _selectedInsuranceCompany?.ReceivableAccountId : null
+                    CounterpartAccountId = _insuranceReceiptMode ? _selectedInsuranceCompany?.ReceivableAccountId : null,
+                    ReasonCode = dto.ReasonCode
                 };
 
                 // مهم: إذا الطريقة Cash لازم SessionId مش null (حسب validations عندك)
@@ -786,6 +793,11 @@ namespace RaccoonWarehouse.Vouchers
                 AccountComboBox.SelectedIndex = -1;
                 AccountComboBox.Text = text ?? string.Empty;
                 AccountComboBox.IsDropDownOpen = filtered.Count > 0;
+                if (AccountComboBox.Template.FindName("PART_EditableTextBox", AccountComboBox) is TextBox editableTextBox)
+                {
+                    editableTextBox.SelectionLength = 0;
+                    editableTextBox.CaretIndex = editableTextBox.Text.Length;
+                }
             }
             finally { _isFilteringAccountUsers = false; }
         }
@@ -811,6 +823,7 @@ namespace RaccoonWarehouse.Vouchers
                 AccountComboBox.SelectedIndex = -1;
                 AccountComboBox.IsDropDownOpen = true;
                 textBox.Text = searchText;
+                textBox.SelectionLength = 0;
                 textBox.CaretIndex = textBox.Text.Length;
             }
             finally

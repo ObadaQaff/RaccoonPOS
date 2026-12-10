@@ -896,8 +896,13 @@ namespace RaccoonWarehouse.Invoices
             {
                 ProductsGrid.Focus();
                 ProductsGrid.SelectedIndex = 0;
-                ProductsGrid.CurrentCell = new DataGridCellInfo(_products[0], ProductsGrid.Columns[1]);
-                ProductsGrid.BeginEdit();
+                ProductsGrid.SelectedItem = _products[0];
+                var addColumn = ProductsGrid.Columns
+                    .Where(column => column.Visibility == Visibility.Visible)
+                    .OrderBy(column => column.DisplayIndex)
+                    .LastOrDefault();
+                if (addColumn != null)
+                    ProductsGrid.CurrentCell = new DataGridCellInfo(_products[0], addColumn);
                 e.Handled = true;
             }
             else if (e.Key == Key.Enter)

@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using RaccoonWarehouse.Data;
 
 #nullable disable
 
@@ -7,6 +9,8 @@ namespace RaccoonWarehouse.Data.Migrations
     /// <summary>
     /// Adds the optional product supplier link and the temporary agent text field.
     /// </summary>
+    [DbContext(typeof(ApplicationDbContext))]
+    [Migration("20261017160000_AddProductSupplierAndAgent")]
     public partial class AddProductSupplierAndAgent : Migration
     {
         protected override void Up(MigrationBuilder migrationBuilder)

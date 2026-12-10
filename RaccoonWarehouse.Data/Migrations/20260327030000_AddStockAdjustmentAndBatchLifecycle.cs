@@ -1,10 +1,14 @@
 using System;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using RaccoonWarehouse.Data;
 
 #nullable disable
 
 namespace RaccoonWarehouse.Data.Migrations
 {
+    [DbContext(typeof(ApplicationDbContext))]
+    [Migration("20260327030000_AddStockAdjustmentAndBatchLifecycle")]
     public partial class AddStockAdjustmentAndBatchLifecycle : Migration
     {
         protected override void Up(MigrationBuilder migrationBuilder)

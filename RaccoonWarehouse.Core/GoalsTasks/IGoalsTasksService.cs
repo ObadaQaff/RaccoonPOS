@@ -7,6 +7,7 @@ public interface IGoalsTasksService
     Task<IReadOnlyList<EmployeeTaskLookup>> GetEmployeesAsync(CancellationToken ct = default);
     Task<IReadOnlyList<GoalProgress>> GetGoalsAsync(CancellationToken ct = default);
     Task<IReadOnlyList<WorkTask>> GetTasksAsync(bool mine, string? search = null, WorkStatus? status = null, CancellationToken ct = default);
+    Task<IReadOnlyList<WorkTask>> GetTasksAsync(TaskViewScope scope, string? search = null, WorkStatus? status = null, CancellationToken ct = default);
     Task<WorkTask> GetTaskAsync(int id, CancellationToken ct = default);
     Task<int> SaveGoalAsync(GoalDraft draft, CancellationToken ct = default);
     Task<int> SaveTaskAsync(WorkTaskDraft draft, CancellationToken ct = default);

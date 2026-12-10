@@ -64,8 +64,8 @@ namespace RaccoonWarehouse
                 _user = result.Data;
                 FullName.Text = _user.Name;
                 PhoneNumber.Text = _user.PhoneNumber;
-                Password.Text = _user.Password;
-                ConfirmPassword.Text = _user.Password;
+                Password.Password = _user.Password;
+                ConfirmPassword.Password = _user.Password;
                 BankName.Text = _user.BankName;
                 BankAccountNumber.Text = _user.BankAccountNumber;
                 BankIban.Text = _user.BankIban;
@@ -87,13 +87,13 @@ namespace RaccoonWarehouse
         {
             _loadingService.Show();
             try
-            {if (string.IsNullOrWhiteSpace(FullName.Text) || string.IsNullOrWhiteSpace(Password.Text))
+            {if (string.IsNullOrWhiteSpace(FullName.Text) || string.IsNullOrWhiteSpace(Password.Password))
                 {
                     MessageBox.Show(UiText.T("Please fill in at least the name and password.", "Please fill in at least the name and password."));
                     return;
                 }
 
-                if (Password.Text != ConfirmPassword.Text)
+                if (Password.Password != ConfirmPassword.Password)
                 {
                     MessageBox.Show(UiText.T("Password confirmation does not match.", "Password confirmation does not match."));
                     ConfirmPassword.Focus();
@@ -108,7 +108,7 @@ namespace RaccoonWarehouse
 
                 _user.Name = FullName.Text.Trim();
                 _user.PhoneNumber = string.IsNullOrWhiteSpace(PhoneNumber.Text) ? null : PhoneNumber.Text.Trim();
-                _user.Password = Password.Text;
+                _user.Password = Password.Password;
                 _user.Role = selectedRole;
                 _user.BankName = string.IsNullOrWhiteSpace(BankName.Text) ? null : BankName.Text.Trim();
                 _user.BankAccountNumber = string.IsNullOrWhiteSpace(BankAccountNumber.Text) ? null : BankAccountNumber.Text.Trim();

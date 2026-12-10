@@ -129,6 +129,12 @@ namespace RaccoonWarehouse.Application.Service.Accounting
                     .Where(x => x.ParentAccountId == parent.Id)
                     .CountAsync();
 
+                if (siblingCount >= 9)
+                {
+                    return Result<AccountTreeNodeDto>.Fail(
+                        "This parent already has the maximum number of automatically coded children. Add a subgroup before creating another child account.");
+                }
+
                 accountCode = AccountCodeHelper.GenerateCode(parent, siblingCount + 1);
             }
             else
