@@ -1,6 +1,7 @@
 <Window x:Class="RaccoonWarehouse.CreateUser"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:localization="clr-namespace:RaccoonWarehouse.Localization"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
@@ -103,7 +104,13 @@
 
                     <StackPanel x:Name="RolePanel" Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2" Margin="0,0,0,18">
                         <TextBlock Text="نوع الحساب" Style="{StaticResource AppFieldLabelStyle}"/>
-                        <ComboBox x:Name="Role" Style="{StaticResource AppComboBoxStyle}"/>
+                        <ComboBox x:Name="Role" Style="{StaticResource AppComboBoxStyle}">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Mode=OneWay, Converter={x:Static localization:UserRoleDisplayConverter.Instance}}"/>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
                         <WrapPanel x:Name="QuickRolePanel" Margin="0,8,0,0" Visibility="Collapsed" HorizontalAlignment="Stretch">
                             <RadioButton x:Name="CustomerRoleRadio" Content="عميل / Customer" Tag="Customer"
                                          GroupName="QuickUserRole" Margin="0,0,18,10" FontSize="18" MinWidth="210"/>
@@ -166,11 +173,18 @@
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
+
+                            <StackPanel x:Name="SalesRegionPanel" Grid.Row="2" Grid.Column="0" Margin="0,18,18,0" Visibility="Collapsed">
+                                <TextBlock Text="منطقة المبيعات" Style="{StaticResource AppFieldLabelStyle}"/>
+                                <ComboBox x:Name="SalesRegionCombo" DisplayMemberPath="Name" Style="{StaticResource AppComboBoxStyle}"
+                                          ToolTip="منطقة العميل. مناديب هذه المنطقة (أو زونها) يرون العميل تلقائياً على التلفون."/>
+                            </StackPanel>
 
                             <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,18,18">
                                 <TextBlock Text="الحد الائتماني" Style="{StaticResource AppFieldLabelStyle}"/>

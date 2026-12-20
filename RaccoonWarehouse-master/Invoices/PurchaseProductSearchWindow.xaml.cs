@@ -78,6 +78,7 @@ namespace RaccoonWarehouse.Invoices
         private readonly Func<PurchaseProductSearchRow, Task<bool>>? _onSelectProduct;
         private readonly Func<string, Task>? _onCreateProduct;
         private readonly int? _supplierId;
+        private readonly bool _onlyInStock;
         private readonly DispatcherTimer _searchDebounceTimer = new() { Interval = TimeSpan.FromMilliseconds(300) };
         private readonly SemaphoreSlim _searchLock = new(1, 1);
         private int _searchVersion;
@@ -99,9 +100,10 @@ namespace RaccoonWarehouse.Invoices
             IStockService stockService,
             Func<PurchaseProductSearchRow, Task<bool>>? onSelectProduct = null,
             Func<string, Task>? onCreateProduct = null,
-            int? supplierId = null)
+            int? supplierId = null,
+            bool onlyInStock = false)
         {
-            _productService = productService; _stockService = stockService; _onSelectProduct = onSelectProduct; _onCreateProduct = onCreateProduct; _supplierId = supplierId;
+            _productService = productService; _stockService = stockService; _onSelectProduct = onSelectProduct; _onCreateProduct = onCreateProduct; _supplierId = supplierId; _onlyInStock = onlyInStock;
 
             InitializeComponent(); UiText.ApplyWindow(this); ProductsGrid.ItemsSource = Products;
             AddHandler(LostFocusEvent, new RoutedEventHandler(ExpiryDatePicker_LostFocus), true);
@@ -394,6 +396,8 @@ namespace RaccoonWarehouse.Invoices
                             100,
                             _selectedSupplierId)).Data ?? new List<PosProductSearchResultDto>()
                         : _catalogRows.Where(row => MatchesCatalogFilter(row, searchTerms, barcode, _selectedSupplierId));
+                    if (_onlyInStock)
+                        catalogProductRows = catalogProductRows.Where(row => row.StockQuantity > 0m);
                     var catalogProducts = BuildProducts(catalogProductRows);
 
                     // The shared catalog is optimized for active POS rows. A
@@ -402,7 +406,8 @@ namespace RaccoonWarehouse.Invoices
                     // purchase-search behavior as a fallback when no catalog
                     // row matches.
                     var catalogProductList = catalogProducts.ToList();
-                    if (catalogProductList.Count > 0)
+                    // A product missing from the catalog has no stock, so the database fallback is skipped for stock-out.
+                    if (catalogProductList.Count > 0 || _onlyInStock)
                     {
                         products = catalogProductList;
                     }
@@ -427,12 +432,6 @@ namespace RaccoonWarehouse.Invoices
                 CreateProductBtn.Visibility = Products.Count == 0 && _onCreateProduct != null ? Visibility.Visible : Visibility.Collapsed;
                 ProductsGrid.SelectedIndex = -1;
                 ProductsGrid.UnselectAllCells();
-                if (Products.Count > 0)
-                {
-                    ProductsGrid.SelectedIndex = 0;
-                    ProductsGrid.CurrentCell = new DataGridCellInfo(Products[0], ProductsGrid.Columns[0]);
-                    ProductsGrid.ScrollIntoView(Products[0]);
-                }
 
                 ProductsGrid.Items.Refresh();
                 UiText.ApplyTranslations(ProductsGrid);

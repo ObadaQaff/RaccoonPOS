@@ -185,14 +185,15 @@ public partial class EmployeesTable : Window
     private static string GetRoleLabel(UserRole role) => role switch
     {
         UserRole.Admin => "Admin / مدير",
-        UserRole.Casher => "Casher / كاشير",
+        UserRole.Casher => global::RaccoonWarehouse.Localization.UserRoleDisplayConverter.PharmacistLabel,
         UserRole.Customer => "Customer / عميل",
         UserRole.Supplier => "Supplier / مورد",
-        UserRole.Manager => "Manager / مدير مستودع",
+        UserRole.Manager => "Manager / مدير",
         UserRole.HR => "HR / موارد بشرية",
         UserRole.Doctor => "Doctor / طبيب",
         UserRole.Pharmacy => "Pharmacy / صيدلية",
         UserRole.PharmaceuticalWarehouse => "Pharmaceutical warehouse / مستودع أدوية",
+        UserRole.Delegate => "Sales rep / مندوب",
         _ => role.ToString()
     };
 

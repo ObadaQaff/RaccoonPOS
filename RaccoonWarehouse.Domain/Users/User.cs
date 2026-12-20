@@ -21,6 +21,8 @@ namespace RaccoonWarehouse.Domain.Users
         public string? BankIban { get; set; }
         public string? BankSwiftCode { get; set; }
         public decimal CreditLimit { get; set; }
+        /// <summary>Sales region of a customer; delegates of that region (or its zone) serve the customer.</summary>
+        public int? SalesRegionId { get; set; }
         public int CreditDays { get; set; }
         public decimal OpeningBalance { get; set; }
         public decimal CurrentBalance { get; set; }

@@ -1,191 +1,127 @@
 using RaccoonWarehouse.Application.Service.Vouchers;
 using RaccoonWarehouse.Common.Loading;
-using RaccoonWarehouse.Core.Common;
+using RaccoonWarehouse.Domain.Accounting.Enums;
 using RaccoonWarehouse.Domain.Checks.DTOs;
 using RaccoonWarehouse.Domain.Enums;
 using RaccoonWarehouse.Domain.Users.DTOs;
 using RaccoonWarehouse.Domain.Vouchers.DTOs;
+using RaccoonWarehouse.Helpers;
 using RaccoonWarehouse.Helpers.Localization;
 using System.Windows;
-using System.Windows.Input;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 
 namespace RaccoonWarehouse.Vouchers
 {
     public partial class SearchVoucherWindow : Window
     {
+        private const int MaxResults = 200;
+
         private readonly IVoucherService _voucherService;
-        private List<UserReadDto> _allUsers = new();
-        private bool _isFilteringUsers;
-        private bool _isNavigatingUserChoices;
+        private readonly List<UserReadDto> _allUsers;
+        private readonly Dictionary<int, string> _userNames;
         private readonly ILoadingService _loadingService;
         private bool _isBusy;
 
         public VoucherReadDto? Result { get; private set; }
         public List<CheckReadDto> Checks { get; set; }
         public UserReadDto? Customer { get; set; }
-        private readonly bool _isSale =false;
+        private readonly bool _isSale = false;
+
         public SearchVoucherWindow(IVoucherService voucherService, IEnumerable<UserReadDto> users, bool Sale)
         {
 
             InitializeComponent();
-            UiText.ApplyWindow(this);
             _voucherService = voucherService;
             _allUsers = users?.GroupBy(x => x.Id).Select(x => x.First()).ToList() ?? new();
-            CustomerTxt.ItemsSource = _allUsers;
-
+            _userNames = _allUsers
+                .Where(x => !string.IsNullOrWhiteSpace(x.Name))
+                .ToDictionary(x => x.Id, x => x.Name);
             _isSale = Sale;
             _loadingService = new LoadingService();
+
+            Title = _isSale ? "بحث عن سند قبض" : "بحث عن سند دفع";
+            HeaderTitleText.Text = _isSale ? "بحث عن سند قبض" : "بحث عن سند دفع";
+
+            SupplierComboBoxSearch.Attach(CustomerTxt);
+            SupplierComboBoxSearch.SetItems(CustomerTxt, _allUsers);
+
+            UiText.ApplyWindow(this);
+
+            Loaded += async (_, _) =>
+            {
+                DocNumberTxt.Focus();
+                await SearchVouchersAsync();
+            };
         }
+
         private void CustomerTxt_Loaded(object sender, RoutedEventArgs e)
         {
             CustomerTxt.DisplayMemberPath = "Name";
             CustomerTxt.SelectedValuePath = "Id";
         }
 
-        private void CustomerTxt_PreviewTextInput(object sender, TextCompositionEventArgs e)
-        {
-            CustomerTxt.SelectedItem = null;
-            Dispatcher.BeginInvoke(new Action(() => FilterUserList(CustomerTxt.Text)), System.Windows.Threading.DispatcherPriority.Input);
-        }
-
-        private void CustomerTxt_KeyUp(object sender, KeyEventArgs e)
-        {
-            if (e.Key == Key.Back || e.Key == Key.Delete)
-            {
-                CustomerTxt.SelectedItem = null;
-                FilterUserList(CustomerTxt.Text);
-            }
-        }
-
-        private void FilterUserList(string text)
-        {
-            var filtered = _allUsers
-                .Where(user => !string.IsNullOrEmpty(user.Name) && user.Name.Contains(text ?? string.Empty, StringComparison.OrdinalIgnoreCase))
-                .GroupBy(user => user.Id)
-                .Select(group => group.First())
-                .ToList();
-
-            _isFilteringUsers = true;
-            try
-            {
-                CustomerTxt.ItemsSource = filtered;
-                CustomerTxt.SelectedItem = null;
-                CustomerTxt.SelectedIndex = -1;
-                CustomerTxt.Text = text ?? string.Empty;
-                CustomerTxt.IsDropDownOpen = filtered.Count > 0;
-            }
-            finally { _isFilteringUsers = false; }
-        }
-        private void CustomerTxt_PreviewKeyDown(object sender, KeyEventArgs e)
-        {
-            if (e.Key is not (Key.Down or Key.Up or Key.Enter))
-                return;
-
-            if (CustomerTxt.Template.FindName("PART_EditableTextBox", CustomerTxt) is not TextBox textBox)
-                return;
-
-            if (e.Key == Key.Enter)
-            {
-                if (CustomerTxt.SelectedItem is UserReadDto selected)
-                {
-                    _isNavigatingUserChoices = true;
-                    try { textBox.Text = selected.Name; }
-                    finally { _isNavigatingUserChoices = false; }
-                    textBox.CaretIndex = textBox.Text.Length;
-                }
-
-                CustomerTxt.IsDropDownOpen = false;
-                e.Handled = true;
-                return;
-            }
-
-            var typedText = textBox.Text ?? string.Empty;
-            if (!CustomerTxt.IsDropDownOpen)
-                CustomerTxt.IsDropDownOpen = true;
-
-            var nextIndex = CustomerTxt.SelectedIndex;
-            nextIndex = e.Key == Key.Down
-                ? Math.Min(nextIndex + 1, CustomerTxt.Items.Count - 1)
-                : Math.Max(nextIndex - 1, 0);
-
-            if (CustomerTxt.Items.Count > 0)
-            {
-                _isNavigatingUserChoices = true;
-                try { CustomerTxt.SelectedIndex = nextIndex; }
-                finally { _isNavigatingUserChoices = false; }
-                textBox.Text = typedText;
-                textBox.CaretIndex = textBox.Text.Length;
-            }
-
-            e.Handled = true;
-        }
-        private void CustomerTxt_TextChanged(object sender, TextChangedEventArgs e)
-        {
-            if (_isFilteringUsers || _isNavigatingUserChoices || CustomerTxt.Template.FindName("PART_EditableTextBox", CustomerTxt) is not TextBox textBox)
-                return;
-
-            var typedText = textBox.Text ?? string.Empty;
-            var filterText = typedText.Trim();
-            _isFilteringUsers = true;
-            try
-            {
-                CustomerTxt.SelectedItem = null;
-                CustomerTxt.ItemsSource = string.IsNullOrWhiteSpace(filterText)
-                    ? _allUsers.ToList()
-                    : _allUsers.Where(x => x.Name.Contains(filterText, StringComparison.CurrentCultureIgnoreCase)).ToList();
-                CustomerTxt.IsDropDownOpen = true;
-                textBox.Text = typedText;
-                textBox.CaretIndex = textBox.Text.Length;
-            }
-            finally { _isFilteringUsers = false; }
-        }
         private async void SearchBtn_Click(object sender, RoutedEventArgs e)
+        {
+            await SearchVouchersAsync();
+        }
+
+        private async void ClearFiltersBtn_Click(object sender, RoutedEventArgs e)
+        {
+            DocNumberTxt.Clear();
+            CustomerTxt.SelectedItem = null;
+            CustomerTxt.Text = string.Empty;
+            DateFrom.SelectedDate = null;
+            DateTo.SelectedDate = null;
+            PaymentTypeCombo.SelectedIndex = 0;
+            await SearchVouchersAsync();
+            DocNumberTxt.Focus();
+        }
+
+        private async Task SearchVouchersAsync()
         {
             if (_isBusy)
                 return;
 
+            DateTime? from = DateFrom.SelectedDate?.Date;
+            DateTime? to = DateTo.SelectedDate?.Date;
+            if (from.HasValue && to.HasValue && from > to)
+            {
+                MessageBox.Show(
+                    UiText.T("تاريخ البداية يجب أن يكون قبل تاريخ النهاية.", "The start date must be before the end date."),
+                    UiText.T("تنبيه", "Notice"),
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return;
+            }
+
+            // Include the whole selected "to" day (DatePicker gives midnight).
+            DateTime? toInclusive = to?.AddDays(1).AddTicks(-1);
+
             _isBusy = true;
+            _loadingService.Show();
             try
             {
-                string number = DocNumberTxt.Text.Trim();
-                string customer = CustomerTxt.Text.Trim();
-
-                DateTime? from = DateFrom.SelectedDate;
-                DateTime? to = DateTo.SelectedDate;
-                if (from.HasValue && to.HasValue && from > to)
-                {
-                    MessageBox.Show(UiText.T("تاريخ البداية يجب أن يكون قبل تاريخ النهاية.", "The start date must be before the end date."), UiText.T("تنبيه", "Notice"));
-                    return;
-                }
-
-                _loadingService.Show();
-                var results = new List<VoucherReadDto>();
-                if (_isSale)
-                {
-                    results = await _voucherService.SearchVouchersAsync(
-                    voucherNumber: number,
-                    customerName: customer,
+                var results = await _voucherService.SearchVouchersAsync(
+                    voucherNumber: DocNumberTxt.Text?.Trim(),
+                    customerName: CustomerTxt.Text?.Trim(),
                     dateFrom: from,
-                    dateTo: to,
-                    paymentType: null,
-                    type: VoucherType.Receipt
-                    );
-                }
-                else
-                {
-                    results = await _voucherService.SearchVouchersAsync(
-                    voucherNumber: number,
-                    customerName: customer,
-                    dateFrom: from,
-                    dateTo: to,
-                    paymentType: null,
-                    type: VoucherType.Payment
-                );
-                }
+                    dateTo: toInclusive,
+                    paymentType: GetSelectedPaymentType(),
+                    type: _isSale ? VoucherType.Receipt : VoucherType.Payment,
+                    maxResults: MaxResults);
 
-                ResultsGrid.ItemsSource = results;
+                var rows = results.Select(v => new VoucherSearchRow(v, ResolveAccountName(v))).ToList();
+                ResultsGrid.ItemsSource = rows;
+                if (rows.Count > 0)
+                    ResultsGrid.SelectedIndex = 0;
+
+                ResultsStatusText.Text = rows.Count == 0
+                    ? UiText.T("لا توجد سندات مطابقة. جرّب تغيير الفلاتر.", "No matching documents were found. Try changing the filters.")
+                    : rows.Count >= MaxResults
+                        ? string.Format(UiText.T("يتم عرض آخر {0} سند. استخدم الفلاتر لتضييق البحث.", "Showing the latest {0} documents. Use the filters to narrow the search."), rows.Count)
+                        : string.Format(UiText.T("تم العثور على {0} سند. اختر سنداً للمتابعة.", "{0} document(s) found. Select one to continue."), rows.Count);
+                UiText.ApplyTranslations(ResultsGrid);
             }
             catch (Exception ex)
             {
@@ -198,8 +134,62 @@ namespace RaccoonWarehouse.Vouchers
             }
         }
 
+        private PaymentType? GetSelectedPaymentType()
+        {
+            if (PaymentTypeCombo.SelectedItem is not ComboBoxItem item)
+                return null;
 
-        private async void ResultsGrid_MouseDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+            return Enum.TryParse<PaymentType>(item.Tag?.ToString(), out var paymentType)
+                ? paymentType
+                : null;
+        }
+
+        private string ResolveAccountName(VoucherReadDto voucher)
+        {
+            if (voucher.CustomerId is int customerId && _userNames.TryGetValue(customerId, out var customerName))
+                return customerName;
+            if (voucher.SupplierId is int supplierId && _userNames.TryGetValue(supplierId, out var supplierName))
+                return supplierName;
+            return string.Empty;
+        }
+
+        private static string GetPaymentTypeName(PaymentType paymentType) => paymentType switch
+        {
+            PaymentType.Cash => UiText.T("نقدي", "Cash"),
+            PaymentType.Credit => UiText.T("آجل", "Credit"),
+            PaymentType.Debit => UiText.T("شبكة", "Debit"),
+            PaymentType.Check => UiText.T("شيك", "Check"),
+            PaymentType.MobilePayment => UiText.T("دفع إلكتروني", "Mobile payment"),
+            PaymentType.Master => UiText.T("ماستر", "Master"),
+            PaymentType.Visa => UiText.T("فيزا", "Visa"),
+            PaymentType.InsuranceReceivable => UiText.T("ذمم تأمين", "Insurance receivable"),
+            _ => paymentType.ToString()
+        };
+
+        private static string GetPostingStatusName(AccountingPostingStatus status) => status switch
+        {
+            AccountingPostingStatus.Posted => UiText.T("مرحّل", "Posted"),
+            AccountingPostingStatus.Pending => UiText.T("قيد الترحيل", "Pending"),
+            AccountingPostingStatus.Reversed => UiText.T("معكوس", "Reversed"),
+            _ => UiText.T("غير مرحّل", "Not posted")
+        };
+
+        private async void SearchVoucherWindow_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key != Key.Enter)
+                return;
+
+            if (CustomerTxt.IsDropDownOpen || PaymentTypeCombo.IsDropDownOpen)
+                return;
+
+            e.Handled = true;
+            if (ResultsGrid.IsKeyboardFocusWithin)
+                await SelectVoucherAsync();
+            else
+                await SearchVouchersAsync();
+        }
+
+        private async void ResultsGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
         {
             await SelectVoucherAsync();
         }
@@ -214,10 +204,14 @@ namespace RaccoonWarehouse.Vouchers
             if (_isBusy)
                 return;
 
-            Result = ResultsGrid.SelectedItem as VoucherReadDto;
+            Result = (ResultsGrid.SelectedItem as VoucherSearchRow)?.Voucher;
             if (Result == null)
             {
-                MessageBox.Show(UiText.T("يرجى اختيار سند.", "Please select a voucher."));
+                MessageBox.Show(
+                    UiText.T("يرجى اختيار سند.", "Please select a voucher."),
+                    UiText.T("تنبيه", "Notice"),
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
                 return;
             }
 
@@ -235,6 +229,28 @@ namespace RaccoonWarehouse.Vouchers
 
             DialogResult = true;
             Close();
+        }
+
+        public sealed class VoucherSearchRow
+        {
+            public VoucherSearchRow(VoucherReadDto voucher, string accountName)
+            {
+                Voucher = voucher;
+                AccountName = accountName;
+                PaymentTypeName = GetPaymentTypeName(voucher.PaymentType);
+                PostingStatusName = GetPostingStatusName(voucher.PostingStatus);
+            }
+
+            public VoucherReadDto Voucher { get; }
+            public string Number => string.IsNullOrWhiteSpace(Voucher.VoucherNumber) ? Voucher.Id.ToString() : Voucher.VoucherNumber!;
+            public DateTime CreatedDate => Voucher.CreatedDate;
+            public string AccountName { get; }
+            public string PaymentTypeName { get; }
+            public decimal Amount => Voucher.Amount;
+            public string? ReferenceNumber => Voucher.ReferenceNumber;
+            public string PostingStatusName { get; }
+            public string? Notes => Voucher.Notes;
+            public int ChecksCount => Voucher.Checks?.Count ?? 0;
         }
     }
 }

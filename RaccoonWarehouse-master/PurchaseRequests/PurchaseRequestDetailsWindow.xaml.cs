@@ -3,6 +3,7 @@ using RaccoonWarehouse.Common.Loading;
 using RaccoonWarehouse.Domain.PurchaseRequests.DTOs;
 using RaccoonWarehouse.Helpers.Localization;
 using System.Windows;
+using PurchasingText = RaccoonWarehouse.Localization.PurchasingText;
 
 namespace RaccoonWarehouse.PurchaseRequests;
 
@@ -28,7 +29,7 @@ public partial class PurchaseRequestDetailsWindow : Window
     {
         if (_requestId <= 0)
         {
-            MessageBox.Show("A valid purchase request is required.", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(UiText.T("يلزم طلب شراء صحيح.", "A valid purchase request is required."), UiText.T("خطأ", "Error"), MessageBoxButton.OK, MessageBoxImage.Error);
             Close();
             return;
         }
@@ -39,24 +40,24 @@ public partial class PurchaseRequestDetailsWindow : Window
             var result = await _service.GetByIdAsync(_requestId);
             if (!result.Success || result.Data == null)
             {
-                MessageBox.Show(result.Message, "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(PurchasingText.Message(result.Message), UiText.T("خطأ", "Error"), MessageBoxButton.OK, MessageBoxImage.Error);
                 Close();
                 return;
             }
 
             var request = result.Data;
             _request=request;
-            SummaryText.Text = $"{request.RequestNumber} | {request.Status}";
+            SummaryText.Text = $"{request.RequestNumber} | {PurchasingText.Label(request.Status)}";
             RequestNumberText.Text = request.RequestNumber;
-            StatusText.Text = request.Status.ToString();
-            CategoryText.Text = request.Category.ToString();
+            StatusText.Text = PurchasingText.Label(request.Status);
+            CategoryText.Text = PurchasingText.Label(request.Category);
             RequestDateText.Text = request.RequestDate.ToString("dd/MM/yyyy");
             RequesterText.Text = ValueOrDash(request.RequesterName);
             SubmittedText.Text = PersonAndDate(request.SubmittedByName ?? request.SubmittedBy?.ToString(), request.SubmittedDate);
             ApprovedText.Text = PersonAndDate(request.ApprovedByName ?? request.ApprovedBy?.ToString(), request.ApprovedDate);
             RejectedText.Text = PersonAndDate(request.RejectedByName ?? request.RejectedBy?.ToString(), request.RejectedDate);
             DepartmentText.Text = ValueOrDash(request.Department);
-            PriorityText.Text = ValueOrDash(request.Priority);
+            PriorityText.Text = PurchasingText.Label(request.Priority);
             NotesText.Text = JoinNotes(request.Notes, request.RejectionReason);
             ReviewNotesText.Text = ValueOrDash(request.ReviewNotes);
             LinesGrid.ItemsSource = request.Lines ?? new List<PurchaseRequestLineWriteDto>();
@@ -65,7 +66,7 @@ public partial class PurchaseRequestDetailsWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"Could not load purchase request details: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(UiText.T($"تعذر تحميل تفاصيل طلب الشراء: {ex.Message}", $"Could not load purchase request details: {ex.Message}"), UiText.T("خطأ", "Error"), MessageBoxButton.OK, MessageBoxImage.Error);
             Close();
         }
         finally
@@ -79,7 +80,7 @@ public partial class PurchaseRequestDetailsWindow : Window
         try
         {
             var result=await _service.GetByIdAsync(_requestId);
-            if(!result.Success || result.Data==null)throw new InvalidOperationException(result.Message);
+            if(!result.Success || result.Data==null)throw new InvalidOperationException(PurchasingText.Message(result.Message));
             _request=result.Data;
             RaccoonWarehouse.Helpers.Pdf.DocumentPrintRuntime.Preview(
                 RaccoonWarehouse.Helpers.Pdf.PurchasingDocument.Request(_request,
@@ -94,7 +95,7 @@ public partial class PurchaseRequestDetailsWindow : Window
     private static string PersonAndDate(string? person, DateTime? date)
     {
         var personText = ValueOrDash(person);
-        return date.HasValue ? $"{personText} | {date:dd/MM/yyyy HH:mm}" : personText;
+        return date.HasValue ? $"{personText} | {date.Value.ToString("dd/MM/yyyy hh:mm tt", System.Globalization.CultureInfo.InvariantCulture)}" : personText;
     }
 
     private static string JoinNotes(string? notes, string? rejectionReason)

@@ -168,12 +168,20 @@
                         </StackPanel>
                     </Button>
 
-                    <Button Grid.Column="6" Width="110" Style="{StaticResource SecondaryButtonStyle}" Click="BackBtn_Click">
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                            <fa:ImageAwesome Icon="ArrowLeft" Width="15" Height="15"/>
-                            <TextBlock Text=" رجوع" Margin="8,0,0,0"/>
-                        </StackPanel>
-                    </Button>
+                    <StackPanel Grid.Column="6" Orientation="Horizontal">
+                        <Button Margin="12,0,12,0" Width="160" Style="{StaticResource SecondaryButtonStyle}" Tag="print" Click="ExportBtn_Click">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                <fa:ImageAwesome Icon="Print" Width="15" Height="15"/>
+                                <TextBlock Text=" طباعة / تصدير" Margin="8,0,0,0"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Width="110" Style="{StaticResource SecondaryButtonStyle}" Click="BackBtn_Click">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                <fa:ImageAwesome Icon="ArrowLeft" Width="15" Height="15"/>
+                                <TextBlock Text=" رجوع" Margin="8,0,0,0"/>
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
                 </Grid>
             </Border>
 

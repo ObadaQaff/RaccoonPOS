@@ -4,6 +4,8 @@ using RaccoonWarehouse;
 using RaccoonWarehouse.Application.Service.Brands;
 using RaccoonWarehouse.Common.Loading;
 using RaccoonWarehouse.Domain.Brands.DTOs;
+using RaccoonWarehouse.Core.Permissions;
+using PermissionOperation = RaccoonWarehouse.Domain.Enums.PermissionOperation;
 using RaccoonWarehouse.Helpers.Localization;
 using System;
 using System.Windows;
@@ -17,14 +19,19 @@ namespace RaccoonWarehouse.Brands
         private readonly IMapper _mapper;
         private readonly ILoadingService _loadingService;
 
-        public CreateBrand(IBrandService brandService, IMapper mapper, ILoadingService loadingService)
+        private const string PermissionArea = "Inventory.Categories";
+        private readonly IPermissionService _permissions;
+
+        public CreateBrand(IBrandService brandService, IMapper mapper, ILoadingService loadingService, IPermissionService permissions)
         {
+            _permissions = permissions;
             _brandService = brandService;
             _mapper = mapper;
             _loadingService = loadingService;
 
             InitializeComponent();
             UiText.ApplyWindow(this);
+            if (!_permissions.Can(PermissionArea, PermissionOperation.Create)) CreateBrandBtn.Visibility = Visibility.Collapsed;
         }
 
         private void TextBox_TextChanged(object sender, TextChangedEventArgs e)
@@ -33,13 +40,23 @@ namespace RaccoonWarehouse.Brands
 
         private void Button_Click(object sender, RoutedEventArgs e)
         {
-            var brandsTable = ((App)System.Windows.Application.Current).ServiceProvider.GetRequiredService<BrandsTable>();
+            var brandsTable = global::RaccoonWarehouse.Navigation.ScopedWindowFactory.Create<BrandsTable>();
             brandsTable.Show();
             Close();
         }
 
+        private bool EnsureAllowed(PermissionOperation operation)
+        {
+            if (_permissions.Can(PermissionArea, operation)) return true;
+            MessageBox.Show(
+                UiText.T("ليس لديك صلاحية لتنفيذ هذه العملية.", "You do not have permission to perform this operation."),
+                UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+
         private async void Button_Click_1(object sender, RoutedEventArgs e)
         {
+            if (!EnsureAllowed(PermissionOperation.Create)) return;
             if (string.IsNullOrWhiteSpace(Name.Text))
             {
                 MessageBox.Show(UiText.T("يرجى إدخال اسم العلامة التجارية.", "Please enter the brand name."));

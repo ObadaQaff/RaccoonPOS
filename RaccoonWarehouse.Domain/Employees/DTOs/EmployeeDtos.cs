@@ -15,14 +15,15 @@ public sealed record EmployeeListItemDto(
     public string RoleLabel => Role switch
     {
         UserRole.Admin => "Admin / مدير",
-        UserRole.Casher => "Casher / كاشير",
+        UserRole.Casher => "صيدلي / Pharmacist",
         UserRole.Customer => "Customer / عميل",
         UserRole.Supplier => "Supplier / مورد",
-        UserRole.Manager => "Manager / مدير مستودع",
+        UserRole.Manager => "Manager / مدير",
         UserRole.HR => "HR / موارد بشرية",
         UserRole.Doctor => "Doctor / طبيب",
         UserRole.Pharmacy => "Pharmacy / صيدلية",
         UserRole.PharmaceuticalWarehouse => "Pharmaceutical warehouse / مستودع أدوية",
+        UserRole.Delegate => "Sales rep / مندوب",
         _ => "—"
     };
 }
@@ -71,7 +72,7 @@ public sealed record EmployeeUserLookupDto(int Id, int UserNumber, string Name, 
     public string RoleLabel => Role switch
     {
         UserRole.Admin => "Admin / مدير",
-        UserRole.Casher => "Casher / كاشير",
+        UserRole.Casher => "صيدلي / Pharmacist",
         UserRole.Customer => "Customer / عميل",
         UserRole.Supplier => "Supplier / مورد",
         UserRole.Manager => "Manager / مدير مستودع",
@@ -79,6 +80,7 @@ public sealed record EmployeeUserLookupDto(int Id, int UserNumber, string Name, 
         UserRole.Doctor => "Doctor / طبيب",
         UserRole.Pharmacy => "Pharmacy / صيدلية",
         UserRole.PharmaceuticalWarehouse => "Pharmaceutical warehouse / مستودع أدوية",
+        UserRole.Delegate => "Sales rep / مندوب",
         _ => Role.ToString()
     };
 }
@@ -94,7 +96,16 @@ public sealed class ShiftTemplateEditDto
     public List<DayOfWeek> WorkingDays { get; set; } = new();
 }
 
-public sealed record ShiftTemplateListItemDto(int Id, string Name, TimeSpan StartTime, TimeSpan EndTime, bool IsOvernight, bool IsActive, IReadOnlyList<DayOfWeek> WorkingDays);
+public sealed record ShiftTemplateListItemDto(int Id, string Name, TimeSpan StartTime, TimeSpan EndTime, bool IsOvernight, bool IsActive, IReadOnlyList<DayOfWeek> WorkingDays, int ActiveAssignments = 0);
+
+/// <summary>One roster cell: the shifts an employee works on that date (empty = rest day).</summary>
+public sealed record RosterCellDto(DateTime Date, IReadOnlyList<EmployeeShiftDto> Shifts, string? HolidayName);
+
+/// <summary>One employee's week in the roster (7 cells, Saturday first).</summary>
+public sealed record RosterRowDto(int EmployeeId, string EmployeeName, IReadOnlyList<RosterCellDto> Days);
+
+/// <summary>An employee on a shift template and the weekdays they work it.</summary>
+public sealed record ShiftEmployeeDto(int EmployeeId, string EmployeeName, IReadOnlyList<DayOfWeek> Days);
 
 public sealed class EmployeeShiftAssignmentEditDto
 {

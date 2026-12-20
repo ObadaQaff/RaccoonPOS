@@ -9,6 +9,21 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Remove="buildcheck\**" />
+    <Compile Remove="permissioncheck\**" />
+    <Compile Remove="isolated-*\**" />
+    <Compile Remove="artifacts\**" />
+    <EmbeddedResource Remove="buildcheck\**" />
+    <EmbeddedResource Remove="permissioncheck\**" />
+    <EmbeddedResource Remove="isolated-*\**" />
+    <EmbeddedResource Remove="artifacts\**" />
+    <None Remove="buildcheck\**" />
+    <None Remove="permissioncheck\**" />
+    <None Remove="isolated-*\**" />
+    <None Remove="artifacts\**" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="AutoMapper" Version="14.0.0" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="9.0.6">
       <PrivateAssets>all</PrivateAssets>

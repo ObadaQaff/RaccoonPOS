@@ -1,0 +1,73 @@
+<Window x:Class="RaccoonWarehouse.Employees.HrHolidaysWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Public holidays / العطل الرسمية" Width="1050" Height="640" MinWidth="900" MinHeight="560"
+        WindowStartupLocation="CenterOwner" FlowDirection="RightToLeft"
+        Background="{StaticResource Doc.PageBackground}"
+        FontFamily="Tajawal, Segoe UI" FontSize="14">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="64"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- HEADER -->
+        <Border Grid.Row="0" Style="{StaticResource Doc.HeaderBar}">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                <TextBlock x:Name="TitleText" Style="{StaticResource Doc.HeaderTitle}"/>
+                <TextBlock x:Name="SubtitleText" Foreground="#D9ECF8" FontSize="12" HorizontalAlignment="Center"/>
+            </StackPanel>
+        </Border>
+
+        <Grid Grid.Row="1" Margin="24,16,24,16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="340"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- ====== FORM ====== -->
+            <Border Grid.Column="0" Style="{StaticResource Doc.Card}" Margin="0,0,14,0" VerticalAlignment="Top">
+                <StackPanel>
+                    <TextBlock x:Name="FormTitle" Style="{StaticResource Doc.CardTitle}"/>
+                    <TextBlock x:Name="NameLabel" Style="{StaticResource Doc.FieldLabel}"/>
+                    <TextBox x:Name="NameBox" Style="{StaticResource Doc.InputBox}" Margin="0,0,0,10"/>
+                    <TextBlock x:Name="StartLabel" Style="{StaticResource Doc.FieldLabel}"/>
+                    <DatePicker x:Name="StartDatePicker" Style="{StaticResource Doc.DatePicker}" Margin="0,0,0,10" SelectedDateChanged="StartDate_Changed"/>
+                    <TextBlock x:Name="EndLabel" Style="{StaticResource Doc.FieldLabel}"/>
+                    <DatePicker x:Name="EndDatePicker" Style="{StaticResource Doc.DatePicker}" Margin="0,0,0,10"/>
+                    <TextBlock x:Name="NotesLabel" Style="{StaticResource Doc.FieldLabel}"/>
+                    <TextBox x:Name="NotesBox" Style="{StaticResource Doc.InputBox}" Margin="0,0,0,14"/>
+                    <UniformGrid Rows="1">
+                        <Button x:Name="SaveButton" Style="{StaticResource Doc.PrimaryButton}" MinWidth="0" Margin="0,0,6,0" Click="Save_Click"/>
+                        <Button x:Name="NewButton" Style="{StaticResource Doc.SecondaryButton}" MinWidth="0" Margin="0,0,6,0" Click="New_Click"/>
+                        <Button x:Name="DeleteButton" Style="{StaticResource Doc.DangerButton}" MinWidth="0" IsEnabled="False" Click="Delete_Click"/>
+                    </UniformGrid>
+                    <TextBlock x:Name="MessageText" Margin="0,10,0,0" TextWrapping="Wrap" Foreground="#C62828"/>
+                </StackPanel>
+            </Border>
+
+            <!-- ====== LIST ====== -->
+            <Border Grid.Column="1" Style="{StaticResource Doc.Card}" Margin="0">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,10">
+                        <TextBlock x:Name="YearLabel" Style="{StaticResource Doc.FieldLabel}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                        <ComboBox x:Name="YearCombo" Style="{StaticResource Doc.ComboBox}" Width="120" SelectionChanged="Year_Changed"/>
+                    </StackPanel>
+                    <Grid>
+                        <DataGrid x:Name="HolidaysGrid" Style="{StaticResource Doc.DataGrid}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                                  SelectionMode="Single" SelectionChanged="HolidaysGrid_SelectionChanged">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn x:Name="NameColumn" Binding="{Binding Name}" Width="2*"/>
+                                <DataGridTextColumn x:Name="FromColumn" Binding="{Binding StartDate, StringFormat='dd/MM/yyyy', ConverterCulture=en-US}" Width="*"/>
+                                <DataGridTextColumn x:Name="ToColumn" Binding="{Binding EndDate, StringFormat='dd/MM/yyyy', ConverterCulture=en-US}" Width="*"/>
+                                <DataGridTextColumn x:Name="DaysColumn" Binding="{Binding Days}" Width="0.6*"/>
+                                <DataGridTextColumn x:Name="NotesColumn" Binding="{Binding Notes}" Width="1.6*"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <TextBlock x:Name="EmptyText" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="16" Foreground="#5B6B7A" IsHitTestVisible="False"/>
+                    </Grid>
+                </DockPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

@@ -37,7 +37,7 @@
                 <DataGridTextColumn Header="الرسالة" Binding="{Binding Message}" Width="*" />
                 <DataGridTextColumn Header="الملاحظات" Binding="{Binding Notes}" Width="*" />
                 <DataGridTextColumn Header="الموظف" Binding="{Binding CreatedByName}" Width="150" />
-                <DataGridTextColumn Header="التاريخ" Binding="{Binding CreatedDate, StringFormat=dd/MM/yyyy HH:mm}" Width="150" />
+                <DataGridTextColumn Header="التاريخ" Binding="{Binding CreatedDate, StringFormat=dd/MM/yyyy hh:mm tt, ConverterCulture=en-US}" Width="150" />
             </DataGrid.Columns>
         </DataGrid>
     </Grid>

@@ -123,10 +123,20 @@ namespace RaccoonWarehouse.Helpers
                     if (string.IsNullOrWhiteSpace(_search))
                         filtered.Insert(0, new UserReadDto { Id = 0, Name = "All suppliers" });
 
-                    _combo.SelectedValue = string.IsNullOrWhiteSpace(_search) ? 0 : null;
+                    if (string.IsNullOrWhiteSpace(_search))
+                    {
+                        _combo.SelectedValue = 0;
+                    }
+                    else
+                    {
+                        // Changing ItemsSource can make WPF select the first match,
+                        // which highlights part of the text while the user is typing.
+                        _combo.SelectedItem = null;
+                        _combo.SelectedIndex = -1;
+                    }
                     _combo.ItemsSource = filtered;
                     textBox.Text = _search;
-                    textBox.CaretIndex = textBox.Text.Length;
+                    textBox.Select(textBox.Text.Length, 0);
                     _combo.IsDropDownOpen = true;
                 }
                 finally { _updating = false; }

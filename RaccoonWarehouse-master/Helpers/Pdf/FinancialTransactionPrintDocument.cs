@@ -26,7 +26,7 @@ public static class FinancialTransactionPrintDocument
             Branding = DocumentPrintRuntime.Branding(),
             Information = new()
             {
-                T("التاريخ: ", "Date: ") + transaction.TransactionDate.ToString("yyyy/MM/dd HH:mm", CultureInfo.InvariantCulture),
+                T("التاريخ: ", "Date: ") + transaction.TransactionDate.ToString("yyyy/MM/dd hh:mm tt", CultureInfo.InvariantCulture),
                 partyLabel + (string.IsNullOrWhiteSpace(partyName) ? T("غير محدد", "Not specified") : partyName),
                 T("هاتف الجهة: ", "Party phone: ") + (string.IsNullOrWhiteSpace(partyPhone) ? "—" : partyPhone),
                 T("طريقة الدفع: ", "Payment method: ") + transaction.Method,

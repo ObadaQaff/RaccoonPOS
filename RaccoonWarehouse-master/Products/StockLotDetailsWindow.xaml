@@ -1,0 +1,119 @@
+<Window x:Class="RaccoonWarehouse.Products.StockLotDetailsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="تفاصيل الدفعة"
+        Width="560"
+        SizeToContent="Height"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource AppPageBackgroundBrush}"
+        FlowDirection="{DynamicResource CurrentFlowDirection}"
+        PreviewKeyDown="Window_PreviewKeyDown">
+    <Window.Resources>
+        <Style x:Key="LotLabelStyle" TargetType="TextBlock" BasedOn="{StaticResource AppFieldLabelStyle}">
+            <Setter Property="Margin" Value="0,0,0,2"/>
+        </Style>
+        <Style x:Key="LotValueStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="16"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Foreground" Value="{StaticResource AppTextBrush}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style x:Key="LotCellStyle" TargetType="Border">
+            <Setter Property="Margin" Value="6"/>
+            <Setter Property="Padding" Value="12,8"/>
+            <Setter Property="Background" Value="#F7FBFD"/>
+            <Setter Property="BorderBrush" Value="{StaticResource AppBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="10"/>
+        </Style>
+    </Window.Resources>
+
+    <Border Style="{StaticResource AppCardBorderStyle}" Margin="16" Padding="18">
+        <StackPanel>
+            <TextBlock x:Name="TitleText" FontSize="22" FontWeight="Bold" Foreground="{StaticResource AppBlueBrush}" Margin="6,0,6,2"/>
+            <TextBlock x:Name="ProductNameText" Foreground="{StaticResource AppMutedTextBrush}" Margin="6,0,6,12" TextWrapping="Wrap"/>
+
+            <UniformGrid Columns="2">
+                <Border Style="{StaticResource LotCellStyle}">
+                    <StackPanel>
+                        <TextBlock Text="الوحدة" Style="{StaticResource LotLabelStyle}"/>
+                        <TextBlock x:Name="UnitText" Style="{StaticResource LotValueStyle}"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource LotCellStyle}">
+                    <StackPanel>
+                        <TextBlock Text="الحالة" Style="{StaticResource LotLabelStyle}"/>
+                        <TextBlock x:Name="StatusText" Style="{StaticResource LotValueStyle}"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource LotCellStyle}">
+                    <StackPanel>
+                        <TextBlock Text="الكمية الأصلية" Style="{StaticResource LotLabelStyle}"/>
+                        <TextBlock x:Name="OriginalQuantityText" Style="{StaticResource LotValueStyle}" FlowDirection="LeftToRight" TextAlignment="Right"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource LotCellStyle}">
+                    <StackPanel>
+                        <TextBlock Text="الكمية المتبقية" Style="{StaticResource LotLabelStyle}"/>
+                        <TextBlock x:Name="RemainingQuantityText" Style="{StaticResource LotValueStyle}" FlowDirection="LeftToRight" TextAlignment="Right"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource LotCellStyle}">
+                    <StackPanel>
+                        <TextBlock Text="سعر الشراء" Style="{StaticResource LotLabelStyle}"/>
+                        <TextBlock x:Name="PurchasePriceText" Style="{StaticResource LotValueStyle}" FlowDirection="LeftToRight" TextAlignment="Right"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource LotCellStyle}">
+                    <StackPanel>
+                        <TextBlock Text="سعر البيع" Style="{StaticResource LotLabelStyle}"/>
+                        <TextBlock x:Name="SalePriceText" Style="{StaticResource LotValueStyle}" FlowDirection="LeftToRight" TextAlignment="Right"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource LotCellStyle}">
+                    <StackPanel>
+                        <TextBlock Text="تاريخ الانتهاء" Style="{StaticResource LotLabelStyle}"/>
+                        <TextBlock x:Name="ExpiryDateText" Style="{StaticResource LotValueStyle}" FlowDirection="LeftToRight" TextAlignment="Right"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource LotCellStyle}">
+                    <StackPanel>
+                        <TextBlock Text="تاريخ الإنشاء" Style="{StaticResource LotLabelStyle}"/>
+                        <TextBlock x:Name="CreatedDateText" Style="{StaticResource LotValueStyle}" FlowDirection="LeftToRight" TextAlignment="Right"/>
+                    </StackPanel>
+                </Border>
+            </UniformGrid>
+
+            <Border Style="{StaticResource LotCellStyle}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                        <TextBlock Text="مستند المصدر" Style="{StaticResource LotLabelStyle}"/>
+                        <TextBlock x:Name="SourceText" Style="{StaticResource LotValueStyle}"/>
+                    </StackPanel>
+                    <Button x:Name="OpenSourceButton"
+                            Grid.Column="1"
+                            Content="فتح المستند"
+                            Padding="14,4"
+                            Margin="8,0,0,0"
+                            VerticalAlignment="Center"
+                            Style="{StaticResource AppSecondaryButtonStyle}"
+                            Click="OpenSourceButton_Click"/>
+                </Grid>
+            </Border>
+
+            <Button Content="إغلاق"
+                    HorizontalAlignment="Center"
+                    MinWidth="140"
+                    Margin="0,14,0,0"
+                    Padding="14,6"
+                    IsCancel="True"
+                    Style="{StaticResource AppFormButtonStyle}"
+                    Click="CloseButton_Click"/>
+        </StackPanel>
+    </Border>
+</Window>

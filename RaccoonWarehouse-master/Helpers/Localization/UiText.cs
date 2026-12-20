@@ -63,7 +63,8 @@ namespace RaccoonWarehouse.Helpers.Localization
         public static void ApplyWindow(Window window)
         {
             window.FlowDirection = CurrentFlowDirection;
-            window.Language = XmlLanguage.GetLanguage(IsEnglish ? "en-US" : "ar-JO");
+            // Arabic UI keeps RTL via FlowDirection; en-GB formats numbers with "." and dates as dd/MM/yyyy (same as ar-JO).
+            window.Language = XmlLanguage.GetLanguage(IsEnglish ? "en-US" : "en-GB");
             window.Title = Translate(window.Title);
             ApplyTranslations(window);
         }
@@ -209,8 +210,10 @@ namespace RaccoonWarehouse.Helpers.Localization
                 return;
             }
 
-            if (!string.IsNullOrWhiteSpace(comboBox.Text))
-                comboBox.Text = Translate(comboBox.Text);
+            // Data-bound ComboBoxes render their selected item through
+            // DisplayMemberPath/ItemTemplate. Assigning ComboBox.Text here
+            // replaces that rendered value with the item's ToString(), which
+            // exposes DTO type names such as SubCategoryReadDto.
         }
 
         private static string? TryTranslateExact(string text)

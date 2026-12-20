@@ -13,6 +13,9 @@ namespace RaccoonWarehouse.Domain.Accounting.Accounts.DTOs
         public string? Category { get; set; }
         public bool IsPosting { get; set; }
         public bool IsActive { get; set; }
+        public bool AllowManualEntry { get; set; } = true;
+        public string? Description { get; set; }
+        public int? ParentId { get; set; }
         public List<AccountTreeNodeDto> Children { get; set; } = new();
     }
 }

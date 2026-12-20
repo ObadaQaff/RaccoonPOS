@@ -2,12 +2,14 @@ using RaccoonWarehouse.Application.Service.Brands;
 using RaccoonWarehouse.Application.Service.Products;
 using RaccoonWarehouse.Application.Service.ProductUnits;
 using RaccoonWarehouse.Application.Service.Stocks;
+using RaccoonWarehouse.Application.Service.StockDocuments;
 using RaccoonWarehouse.Application.Service.StockTransactions;
 using RaccoonWarehouse.Application.Service.SubCategories;
 using RaccoonWarehouse.Application.Service.Units;
 using RaccoonWarehouse.Application.Service.Users;
 using RaccoonWarehouse.Common;
 using RaccoonWarehouse.Common.Loading;
+using RaccoonWarehouse.Core.Permissions;
 using RaccoonWarehouse.Helpers.Localization;
 using RaccoonWarehouse.Navigation;
 using RaccoonWarehouse.Units;
@@ -18,14 +20,17 @@ using RaccoonWarehouse.Domain.Stock;
 using RaccoonWarehouse.Domain.Stock.DTOs;
 using RaccoonWarehouse.Domain.StockTransactions;
 using RaccoonWarehouse.Domain.StockTransactions.DTOs;
+using RaccoonWarehouse.Domain.StockDocuments.DTOs;
 using System;
 using System.ComponentModel;
 using System.Collections.ObjectModel;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 
 namespace RaccoonWarehouse.Products
 {
@@ -40,6 +45,7 @@ namespace RaccoonWarehouse.Products
         private readonly IStockTransactionService _stockTransactionService;
         private readonly SourceDocumentNavigationService _sourceDocumentNavigationService;
         private readonly IStockService _stockService;
+        private readonly IStockDocumentService _stockDocumentService;
         private readonly ILoadingService _loadingService;
 
         private int _productId;
@@ -65,6 +71,18 @@ namespace RaccoonWarehouse.Products
         public decimal CurrentStockAverageSalePrice { get; set; }
         public string CurrentStockNearestExpiry { get; set; } = "-";
 
+        private const string PermissionArea = "Inventory.Products";
+        private readonly IPermissionService _permissions;
+
+        private bool EnsureAllowed(PermissionOperation operation)
+        {
+            if (_permissions.Can(PermissionArea, operation)) return true;
+            MessageBox.Show(
+                UiText.T("ليس لديك صلاحية لتنفيذ هذه العملية.", "You do not have permission to perform this operation."),
+                UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+
         public UpdateProduct(
             IProductService productService,
             ISubCategoryService subCategoryService,
@@ -74,8 +92,10 @@ namespace RaccoonWarehouse.Products
             IStockTransactionService stockTransactionService,
             SourceDocumentNavigationService sourceDocumentNavigationService,
             IStockService stockService,
+            IStockDocumentService stockDocumentService,
             IUserService userService,
-            ILoadingService loadingService)
+            ILoadingService loadingService,
+            IPermissionService permissions)
         {
 
             InitializeComponent();
@@ -88,8 +108,10 @@ namespace RaccoonWarehouse.Products
             _stockTransactionService = stockTransactionService;
             _sourceDocumentNavigationService = sourceDocumentNavigationService;
             _stockService = stockService;
+            _stockDocumentService = stockDocumentService;
             _userService = userService;
             _loadingService = loadingService;
+            _permissions = permissions;
             DataContext = this;
             Closing += UpdateProduct_Closing;
         }
@@ -164,9 +186,9 @@ namespace RaccoonWarehouse.Products
         private void SetEditorEnabled(bool enabled)
         {
             if (UpdateButton != null)
-                UpdateButton.IsEnabled = enabled && !_isSaving;
+                UpdateButton.IsEnabled = enabled && !_isSaving && _permissions.Can(PermissionArea, PermissionOperation.Edit);
             if (AddUnitButton != null)
-                AddUnitButton.IsEnabled = enabled && !_isSaving;
+                AddUnitButton.IsEnabled = enabled && !_isSaving && _permissions.Can(PermissionArea, PermissionOperation.Edit);
         }
 
         private async Task LoadDataAsync()
@@ -174,11 +196,9 @@ namespace RaccoonWarehouse.Products
             try
             {
                 SubCategoryComboBox.ItemsSource = (await _subCategoryService.GetAllAsync()).Data;
-                SubCategoryComboBox.DisplayMemberPath = "Name";
                 SubCategoryComboBox.SelectedValuePath = "Id";
 
                 BrandComboBox.ItemsSource = (await _brandService.GetAllAsync()).Data;
-                BrandComboBox.DisplayMemberPath = "Name";
                 BrandComboBox.SelectedValuePath = "Id";
 
                 var users = await _userService.GetAllAsync();
@@ -194,7 +214,6 @@ namespace RaccoonWarehouse.Products
                     .Select(unit => new UnitLookupItem(unit.Id, unit.Name, UiText.Translate(unit.Name)))
                     .ToList() ?? new List<UnitLookupItem>();
                 UnitComboBox.ItemsSource = _unitLookupItems;
-                UnitComboBox.DisplayMemberPath = nameof(UnitLookupItem.DisplayName);
                 UnitComboBox.SelectedValuePath = "Id";
 
                 StatusComboBox.ItemsSource = Enum.GetValues(typeof(ProductStatus)).Cast<ProductStatus>();
@@ -211,13 +230,13 @@ namespace RaccoonWarehouse.Products
                 DescriptionTextBox.Text = product.Data.Description;
                 StatusComboBox.SelectedValue = product.Data.Status;
                 TaxExemptCheckBox.IsChecked = product.Data.TaxExempt;
-                MinimumQuantityTextBox.Text = product.Data.MiniQuantity?.ToString("0.000");
+                MinimumQuantityTextBox.Text = product.Data.MiniQuantity?.ToString("0.00");
                 BrandComboBox.SelectedValue = product.Data.BrandId;
                 _selectedSupplierId = product.Data.SupplierId;
                 SupplierComboBox.SelectedValue = product.Data.SupplierId;
                 AgentNameTextBox.Text = product.Data.AgentName ?? string.Empty;
                 SubCategoryComboBox.SelectedValue = product.Data.SubCategoryId;
-                TaxRate.Text = product.Data.TaxRate.ToString();
+                TaxRate.Text = product.Data.TaxRate?.ToString("0.00") ?? string.Empty;
 
                 var units = await _productUnitService.GetAllWriteDtoWithFilteringAndIncludeAsync(pu => pu.ProductId == _productId, pu => pu.Unit, pu => pu.Barcodes);
                 _productUnits = units.Data?.ToList() ?? new List<ProductUnitWriteDto>();
@@ -339,8 +358,12 @@ namespace RaccoonWarehouse.Products
                     StockLotId = lot.StockLotId,
                     UnitName = lot.UnitName,
                     Quantity = lot.RemainingQuantity,
+                    OriginalQuantity = lot.OriginalQuantity,
+                    PurchasePrice = lot.PurchasePrice,
                     SalePrice = lot.SalePrice,
-                    ExpiryDate = lot.ExpiryDate
+                    ExpiryDate = lot.ExpiryDate,
+                    CreatedDate = lot.CreatedDate,
+                    Status = lot.Status
                 });
             }
 
@@ -402,25 +425,40 @@ namespace RaccoonWarehouse.Products
 
             ProductMovements.Clear();
 
+            var movements = result.Data ?? new List<StockTransactionReadDto>();
+            var stockDocuments = await LoadMovementStockDocumentsAsync(movements);
             var availableQuantity = CurrentStockTotalBaseQuantity;
             var movementIndex = 0;
-            foreach (var movement in (result.Data ?? new List<StockTransactionReadDto>())
+            foreach (var movement in movements
                 .OrderByDescending(m => m.TransactionDate)
                 .ThenByDescending(m => m.Id))
             {
+                var displayQuantity = movement.Quantity;
+                var quantityPerUnit = movement.QuantityPerUnitSnapshot > 0m ? movement.QuantityPerUnitSnapshot : 1m;
+                // POS may store the unit quantity in piece notation. Show the physical
+                // quantity from the posted movement, using its original conversion factor.
+                if (movement.TransactionType == TransactionType.Sale && movement.Invoice?.IsPOS == true &&
+                    movement.Quantity != decimal.Truncate(movement.Quantity) && movement.BaseQuantity != 0m)
+                {
+                    displayQuantity = movement.BaseQuantity / quantityPerUnit;
+                }
+
                 var availableAfterMovement = availableQuantity;
-                availableQuantity -= movement.BaseQuantity != 0
+                availableQuantity -= movement.BaseQuantity != 0m
                     ? movement.BaseQuantity
-                    : movement.Quantity * (movement.QuantityPerUnitSnapshot > 0 ? movement.QuantityPerUnitSnapshot : 1m);
+                    : movement.Quantity * quantityPerUnit;
 
                 if (movementIndex++ >= 200)
                     continue;
 
+                var stockDocument = ResolveStockDocument(movement, stockDocuments);
                 ProductMovements.Add(new ProductMovementRow
                 {
                     TransactionDate = movement.TransactionDate,
-                    TransactionTypeLabel = GetTransactionTypeLabel(movement.TransactionType),
-                    Quantity = movement.Quantity,
+                    TransactionTypeLabel = GetMovementTypeLabel(movement, stockDocument),
+                    StockDocumentId = stockDocument?.Id,
+                    StockDocumentRef = stockDocument?.DocumentNumber ?? "-",
+                    Quantity = displayQuantity,
                     BaseQuantity = movement.BaseQuantity,
                     UnitPrice = movement.UnitPrice,
                     InvoiceId = movement.InvoiceId,
@@ -465,6 +503,194 @@ namespace RaccoonWarehouse.Products
             }
         }
 
+        private async void StockDocumentRef_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button button || button.DataContext is not ProductMovementRow row || !row.HasStockDocumentRef)
+                return;
+
+            try
+            {
+                await _sourceDocumentNavigationService.OpenSourceDocument("StockDocument", row.StockDocumentId);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"{UiText.T("تعذر فتح مستند المخزون", "Could not open the stock document")}: {ex.Message}", UiText.T("خطأ", "Error"));
+            }
+        }
+
+        // Movements saved before StockDocumentId was filled carry the document only in their notes,
+        // e.g. "Stock in document #SI-1" or "Reverse stock out document #SO-3".
+        private static readonly Regex StockDocumentNoteRegex = new(
+            @"stock (?<type>in|out) document #(?<number>[^\s|]+)",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        private static string? GetStockDocumentKeyFromNotes(string? notes)
+        {
+            if (string.IsNullOrWhiteSpace(notes))
+                return null;
+
+            var match = StockDocumentNoteRegex.Match(notes);
+            if (!match.Success)
+                return null;
+
+            var type = string.Equals(match.Groups["type"].Value, "in", StringComparison.OrdinalIgnoreCase)
+                ? StockVoucherType.In
+                : StockVoucherType.Out;
+            return BuildStockDocumentKey(type, match.Groups["number"].Value);
+        }
+
+        private static string BuildStockDocumentKey(StockVoucherType type, string documentNumber)
+            => $"{(int)type}|{documentNumber.Trim()}";
+
+        private sealed class MovementStockDocuments
+        {
+            public Dictionary<int, StockDocumentReadDto> ById { get; } = new();
+            public Dictionary<string, StockDocumentReadDto> ByKey { get; } = new(StringComparer.OrdinalIgnoreCase);
+        }
+
+        private async Task<MovementStockDocuments> LoadMovementStockDocumentsAsync(IEnumerable<StockTransactionReadDto> movements)
+        {
+            var documents = new MovementStockDocuments();
+            var movementList = movements.ToList();
+            var ids = movementList
+                .Where(m => m.StockDocumentId > 0)
+                .Select(m => m.StockDocumentId!.Value)
+                .Distinct()
+                .ToList();
+            var numbers = movementList
+                .Where(m => !(m.StockDocumentId > 0) && !(m.InvoiceId > 0))
+                .Select(m => StockDocumentNoteRegex.Match(m.Notes ?? string.Empty))
+                .Where(match => match.Success)
+                .Select(match => match.Groups["number"].Value)
+                .Distinct()
+                .ToList();
+
+            if (ids.Count == 0 && numbers.Count == 0)
+                return documents;
+
+            var result = await _stockDocumentService.GetAllWithFilteringAndIncludeAsync(
+                document => ids.Contains(document.Id) || numbers.Contains(document.DocumentNumber));
+
+            foreach (var document in result.Data ?? new List<StockDocumentReadDto>())
+            {
+                documents.ById[document.Id] = document;
+                if (!string.IsNullOrWhiteSpace(document.DocumentNumber))
+                    documents.ByKey.TryAdd(BuildStockDocumentKey(document.Type, document.DocumentNumber), document);
+            }
+
+            return documents;
+        }
+
+        private static StockDocumentReadDto? ResolveStockDocument(StockTransactionReadDto movement, MovementStockDocuments documents)
+        {
+            if (movement.StockDocumentId > 0)
+                return documents.ById.TryGetValue(movement.StockDocumentId!.Value, out var byId) ? byId : null;
+
+            if (movement.InvoiceId > 0)
+                return null;
+
+            var key = GetStockDocumentKeyFromNotes(movement.Notes);
+            return key != null && documents.ByKey.TryGetValue(key, out var byKey) ? byKey : null;
+        }
+
+        private static string GetMovementTypeLabel(StockTransactionReadDto movement, StockDocumentReadDto? document)
+        {
+            if (document == null)
+                return GetTransactionTypeLabel(movement.TransactionType);
+
+            if (document.Type == StockVoucherType.In)
+                return UiText.T("سند إدخال", "Stock in");
+
+            return movement.Notes?.StartsWith("Reverse", StringComparison.OrdinalIgnoreCase) == true
+                ? UiText.T("عكس سند إخراج", "Stock out reversal")
+                : UiText.T("سند إخراج", "Stock out");
+        }
+
+        private async void ProductStockLotsGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+        {
+            if (e.OriginalSource is not DependencyObject source
+                || ItemsControl.ContainerFromElement(ProductStockLotsGrid, source) is not DataGridRow gridRow
+                || gridRow.Item is not ProductStockLotRow lot)
+                return;
+
+            // The window's DbContext must not run two queries at once.
+            if (_isLoadingDetails)
+                return;
+
+            _isLoadingDetails = true;
+            var details = new StockLotDetailsWindow.LotDetails
+            {
+                StockLotId = lot.StockLotId,
+                ProductName = NameTextBox.Text?.Trim() ?? string.Empty,
+                UnitName = lot.UnitName,
+                OriginalQuantity = lot.OriginalQuantity,
+                RemainingQuantity = lot.Quantity,
+                PurchasePrice = lot.PurchasePrice,
+                SalePrice = lot.SalePrice,
+                ExpiryDate = lot.ExpiryDate,
+                CreatedDate = lot.CreatedDate,
+                StatusLabel = GetBatchStatusLabel(lot.Status)
+            };
+
+            try
+            {
+                var sourceResult = await _stockTransactionService.GetAllWithFilteringAndIncludeAsync(
+                    transaction => transaction.StockLotId == lot.StockLotId && transaction.BaseQuantity > 0,
+                    transaction => transaction.Invoice);
+                var sourceMovement = (sourceResult.Data ?? new List<StockTransactionReadDto>())
+                    .OrderBy(transaction => transaction.TransactionDate)
+                    .ThenBy(transaction => transaction.Id)
+                    .FirstOrDefault();
+
+                if (sourceMovement != null)
+                {
+                    var stockDocuments = await LoadMovementStockDocumentsAsync(new[] { sourceMovement });
+                    var stockDocument = ResolveStockDocument(sourceMovement, stockDocuments);
+                    details.SourceTypeLabel = GetMovementTypeLabel(sourceMovement, stockDocument);
+
+                    if (stockDocument != null)
+                    {
+                        details.SourceReference = stockDocument.DocumentNumber;
+                        details.SourceReferenceType = "StockDocument";
+                        details.SourceReferenceId = stockDocument.Id;
+                    }
+                    else if (sourceMovement.InvoiceId > 0)
+                    {
+                        details.SourceReference = sourceMovement.Invoice?.InvoiceNumber ?? sourceMovement.InvoiceId!.Value.ToString();
+                        details.SourceReferenceType = "Invoice";
+                        details.SourceReferenceId = sourceMovement.InvoiceId;
+                    }
+                    else
+                    {
+                        details.SourceReference = sourceMovement.ReferenceNumber ?? "-";
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"{UiText.T("تعذر تحميل مصدر الدفعة", "Could not load the lot source")}: {ex.Message}", UiText.T("خطأ", "Error"));
+            }
+            finally
+            {
+                _isLoadingDetails = false;
+                CloseWhenIdleIfRequested();
+            }
+
+            if (!IsLoaded)
+                return;
+
+            var window = new StockLotDetailsWindow(details, _sourceDocumentNavigationService) { Owner = this };
+            window.ShowDialog();
+        }
+
+        private static string GetBatchStatusLabel(BatchStatus status) => status switch
+        {
+            BatchStatus.Active => UiText.T("نشطة", "Active"),
+            BatchStatus.Closed => UiText.T("مغلقة", "Closed"),
+            BatchStatus.Replaced => UiText.T("مستبدلة", "Replaced"),
+            _ => status.ToString()
+        };
+
         private static string GetTransactionTypeLabel(TransactionType transactionType)
         {
             return transactionType switch
@@ -507,10 +733,10 @@ namespace RaccoonWarehouse.Products
                 FlowDirection = UiText.CurrentFlowDirection
             };
 
-            row.Children.Add(CreateReadOnlyUnitPanel(UiText.T("آخر تكلفة بدون ضريبة", "Last cost without tax"), costUnit.LastCostWithoutTax.ToString("0.000"), 160));
-            row.Children.Add(CreateReadOnlyUnitPanel(UiText.T("تكلفة اللوت بدون ضريبة", "Lot cost without tax"), costUnit.AverageCostWithoutTax.ToString("0.000"), 170));
-            row.Children.Add(CreateReadOnlyUnitPanel(UiText.T("تكلفة اللوت شامل الضريبة", "Lot cost incl. tax"), costUnit.AverageCostIncludingTax.ToString("0.000"), 170));
-            row.Children.Add(CreateReadOnlyUnitPanel(UiText.T("سعر البيع الحالي", "Current sale price"), (saleUnit?.SalePrice ?? 0m).ToString("0.000"), 150));
+            row.Children.Add(CreateReadOnlyUnitPanel(UiText.T("آخر تكلفة بدون ضريبة", "Last cost without tax"), costUnit.LastCostWithoutTax.ToString("0.00"), 160));
+            row.Children.Add(CreateReadOnlyUnitPanel(UiText.T("تكلفة اللوت بدون ضريبة", "Lot cost without tax"), costUnit.AverageCostWithoutTax.ToString("0.00"), 170));
+            row.Children.Add(CreateReadOnlyUnitPanel(UiText.T("تكلفة اللوت شامل الضريبة", "Lot cost incl. tax"), costUnit.AverageCostIncludingTax.ToString("0.00"), 170));
+            row.Children.Add(CreateReadOnlyUnitPanel(UiText.T("سعر البيع الحالي", "Current sale price"), (saleUnit?.SalePrice ?? 0m).ToString("0.00"), 150));
 
             UnitCostSummaryStackPanel.Children.Add(row);
         }
@@ -560,15 +786,15 @@ namespace RaccoonWarehouse.Products
             };
 
             row.Children.Add(CreateReadOnlyUnitPanel(UiText.T("الوحدة", "Unit"), GetLocalizedUnitName(unit), 140));
-            var salePanel = CreateEditableDecimalPanel(UiText.T("سعر البيع", "Sale Price"), unit.SalePrice.ToString(), 100);
-            var purchasePanel = CreateEditableDecimalPanel(UiText.T("سعر الشراء", "Purchase Price"), unit.PurchasePrice.ToString(), 100);
+            var salePanel = CreateEditableDecimalPanel(UiText.T("سعر البيع", "Sale Price"), unit.SalePrice.ToString("0.00"), 100);
+            var purchasePanel = CreateEditableDecimalPanel(UiText.T("سعر الشراء", "Purchase Price"), unit.PurchasePrice.ToString("0.00"), 100);
             var fractionalCheckPanel = CreateCheckPanel(UiText.T("بيع جزئي", "Fractional sale"), unit.AllowFractionalSale);
-            var partsPanel = CreateEditableDecimalPanel(UiText.T("الأجزاء لكل عبوة", "Parts per package"), unit.FractionalPartsPerUnit > 0 ? unit.FractionalPartsPerUnit.ToString("0") : string.Empty, 110);
-            var fractionalPricePanel = CreateEditableDecimalPanel(UiText.T("سعر البيع الجزئي", "Partial Sale Price"), unit.FractionalSalePrice?.ToString() ?? string.Empty, 125);
-            var fractionalCostPanel = CreateEditableDecimalPanel(UiText.T("تكلفة البيع الجزئي", "Partial Sale Cost"), unit.FractionalSaleCost?.ToString() ?? string.Empty, 125);
+            var partsPanel = CreateEditableDecimalPanel(UiText.T("الأجزاء لكل عبوة", "Parts per package"), unit.FractionalPartsPerUnit > 0 ? unit.FractionalPartsPerUnit.ToString("0.00") : string.Empty, 110);
+            var fractionalPricePanel = CreateEditableDecimalPanel(UiText.T("سعر البيع الجزئي", "Partial Sale Price"), unit.FractionalSalePrice?.ToString("0.00") ?? string.Empty, 125);
+            var fractionalCostPanel = CreateEditableDecimalPanel(UiText.T("تكلفة البيع الجزئي", "Partial Sale Cost"), unit.FractionalSaleCost?.ToString("0.00") ?? string.Empty, 125);
             row.Children.Add(salePanel);
             row.Children.Add(purchasePanel);
-            row.Children.Add(CreateEditableDecimalPanel(UiText.T("الكمية لكل وحدة", "Quantity per Unit"), unit.QuantityPerUnit.ToString(), 110));
+            row.Children.Add(CreateEditableDecimalPanel(UiText.T("الكمية لكل وحدة", "Quantity per Unit"), unit.QuantityPerUnit.ToString("0.00"), 110));
             row.Children.Add(fractionalCheckPanel);
             row.Children.Add(partsPanel);
             row.Children.Add(fractionalPricePanel);
@@ -601,6 +827,7 @@ namespace RaccoonWarehouse.Products
 
             deleteBtn.Click += async (_, _) =>
             {
+                if (!EnsureAllowed(PermissionOperation.Edit)) return;
                 var result = MessageBox.Show(UiText.T("هل أنت متأكد من حذف هذه الوحدة؟", "Are you sure you want to delete this unit?"), UiText.T("تأكيد الحذف", "Delete confirmation"), MessageBoxButton.YesNo);
                 if (result != MessageBoxResult.Yes)
                     return;
@@ -683,13 +910,13 @@ namespace RaccoonWarehouse.Products
             {
                 if (string.IsNullOrWhiteSpace(priceBox.Text) || (state.AutoPrice.HasValue && decimal.TryParse(priceBox.Text, out var currentPrice) && currentPrice == state.AutoPrice.Value))
                 {
-                    priceBox.Text = suggestedPrice.ToString("0.###");
+                    priceBox.Text = suggestedPrice.ToString("0.00");
                     state.AutoPrice = suggestedPrice;
                 }
 
                 if (string.IsNullOrWhiteSpace(costBox.Text) || (state.AutoCost.HasValue && decimal.TryParse(costBox.Text, out var currentCost) && currentCost == state.AutoCost.Value))
                 {
-                    costBox.Text = suggestedCost.ToString("0.###");
+                    costBox.Text = suggestedCost.ToString("0.00");
                     state.AutoCost = suggestedCost;
                 }
             }
@@ -703,14 +930,14 @@ namespace RaccoonWarehouse.Products
         {
             var panel = new StackPanel
             {
-                Width = Math.Max(width, 150),
-                Margin = new Thickness(0, 0, 14, 10),
+                Width = Math.Max(width, 120),
+                Margin = new Thickness(0, 0, 8, 8),
                 FlowDirection = UiText.CurrentFlowDirection
             };
             panel.Children.Add(new TextBlock { Text = label, FontWeight = FontWeights.SemiBold });
             panel.Children.Add(new TextBox
             {
-                Width = Math.Max(width, 150),
+                Width = Math.Max(width, 120),
                 Height = 30,
                 IsReadOnly = true,
                 Text = value,
@@ -724,14 +951,14 @@ namespace RaccoonWarehouse.Products
         {
             var panel = new StackPanel
             {
-                Width = Math.Max(width, 150),
-                Margin = new Thickness(0, 0, 14, 10),
+                Width = Math.Max(width, 120),
+                Margin = new Thickness(0, 0, 8, 8),
                 FlowDirection = UiText.CurrentFlowDirection
             };
             panel.Children.Add(new TextBlock { Text = label, FontWeight = FontWeights.SemiBold });
             panel.Children.Add(new TextBox
             {
-                Width = Math.Max(width, 150),
+                Width = Math.Max(width, 120),
                 Height = 30,
                 Text = value,
                 FlowDirection = UiText.CurrentFlowDirection,
@@ -744,14 +971,14 @@ namespace RaccoonWarehouse.Products
         {
             var panel = new StackPanel
             {
-                Width = Math.Max(width, 150),
-                Margin = new Thickness(0, 0, 14, 10),
+                Width = Math.Max(width, 120),
+                Margin = new Thickness(0, 0, 8, 8),
                 FlowDirection = UiText.CurrentFlowDirection
             };
             panel.Children.Add(new TextBlock { Text = label, FontWeight = FontWeights.SemiBold });
             panel.Children.Add(new TextBox
             {
-                Width = Math.Max(width, 150),
+                Width = Math.Max(width, 120),
                 Height = 30,
                 Text = value,
                 FlowDirection = UiText.CurrentFlowDirection,
@@ -764,8 +991,8 @@ namespace RaccoonWarehouse.Products
         {
             var panel = new StackPanel
             {
-                Width = 150,
-                Margin = new Thickness(0, 0, 14, 10),
+                Width = 120,
+                Margin = new Thickness(0, 0, 8, 8),
                 VerticalAlignment = VerticalAlignment.Bottom,
                 FlowDirection = UiText.CurrentFlowDirection
             };
@@ -799,6 +1026,7 @@ namespace RaccoonWarehouse.Products
 
         private async void AddUnit_Click(object sender, RoutedEventArgs e)
         {
+            if (!EnsureAllowed(PermissionOperation.Edit)) return;
             if (_isInitializing || _isSaving)
                 return;
 
@@ -858,6 +1086,7 @@ namespace RaccoonWarehouse.Products
 
         private async void Update_Click(object sender, RoutedEventArgs e)
         {
+            if (!EnsureAllowed(PermissionOperation.Edit)) return;
             if (_isInitializing || _isSaving)
                 return;
 
@@ -1110,6 +1339,9 @@ namespace RaccoonWarehouse.Products
             public string InvoiceRef { get; set; } = "-";
             public int? VoucherId { get; set; }
             public string VoucherRef { get; set; } = "-";
+            public int? StockDocumentId { get; set; }
+            public string StockDocumentRef { get; set; } = "-";
+            public bool HasStockDocumentRef => StockDocumentId.HasValue && StockDocumentId.Value > 0;
             public string CashierName { get; set; } = "-";
             public string CustomerName { get; set; } = "-";
             public string Notes { get; set; } = "-";
@@ -1131,8 +1363,12 @@ namespace RaccoonWarehouse.Products
             public int StockLotId { get; set; }
             public string UnitName { get; set; } = "-";
             public decimal Quantity { get; set; }
+            public decimal OriginalQuantity { get; set; }
+            public decimal PurchasePrice { get; set; }
             public decimal SalePrice { get; set; }
             public DateTime? ExpiryDate { get; set; }
+            public DateTime CreatedDate { get; set; }
+            public BatchStatus Status { get; set; }
         }
     }
 }

@@ -87,7 +87,7 @@
                       SelectionMode="Single" MouseDoubleClick="Select_Click">
                 <DataGrid.Columns>
                     <DataGridTextColumn Header="Number / رقم الفاتورة" Binding="{Binding InvoiceNumber}" Width="190"/>
-                    <DataGridTextColumn Header="Date / التاريخ" Binding="{Binding CreatedDate, StringFormat=yyyy-MM-dd HH:mm}" Width="190"/>
+                    <DataGridTextColumn Header="Date / التاريخ" Binding="{Binding CreatedDate, StringFormat=yyyy-MM-dd hh:mm tt, ConverterCulture=en-US}" Width="190"/>
                     <DataGridTextColumn Header="Customer / العميل" Binding="{Binding CustomerName}" Width="*"/>
                     <DataGridTextColumn Header="Payment / طريقة الدفع" Binding="{Binding PaymentMethodDisplay}" Width="240"/>
                     <DataGridTextColumn Header="Total / الإجمالي" Binding="{Binding TotalAmount, StringFormat=N3}" Width="140"/>

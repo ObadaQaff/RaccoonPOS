@@ -9,9 +9,10 @@ namespace RaccoonWarehouse.Domain.Reports.Accounting.Dtos
         public string Description { get; set; } = string.Empty;
         public string? ReferenceType { get; set; }
         public int? ReferenceId { get; set; }
+        public string? ReferenceNumber { get; set; }
         public string ReferenceLabel => ReferenceType switch
         {
-            "Invoice" => $"فاتورة #{ReferenceId}",
+            "Invoice" => $"فاتورة #{ReferenceNumber ?? ReferenceId?.ToString()}",
             "Voucher" => $"سند #{ReferenceId}",
             "StockDocument" => $"سند مخزون #{ReferenceId}",
             "FinancialTransaction" => $"حركة مالية #{ReferenceId}",

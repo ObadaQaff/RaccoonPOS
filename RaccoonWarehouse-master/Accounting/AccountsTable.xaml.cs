@@ -25,11 +25,12 @@ namespace RaccoonWarehouse.Accounting
 
         private async void AccountsTable_Loaded(object sender, RoutedEventArgs e)
         {
+            string? error;
             try
             {
                 _loadingService.Show();
                 await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Render);
-                await _viewModel.RefreshAsync();
+                error = await _viewModel.LoadTreeAsync();
                 UpdateLayout();
                 await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Render);
                 await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
@@ -38,6 +39,9 @@ namespace RaccoonWarehouse.Accounting
             {
                 _loadingService.Hide();
             }
+
+            if (error != null)
+                MessageBox.Show($"تعذر تحميل الحسابات: {error}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
         }
 
         private void BackBtn_Click(object sender, RoutedEventArgs e)

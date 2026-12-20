@@ -1,0 +1,82 @@
+<Window x:Class="RaccoonWarehouse.Delegates.DelegateVanStockWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:help="clr-namespace:RaccoonWarehouse.Helpers"
+        Title="مخزون سيارات المندوبين" Width="1250" Height="740"
+        WindowStartupLocation="CenterScreen" FlowDirection="RightToLeft"
+        Background="{StaticResource AppPageBackgroundBrush}">
+    <Grid Margin="20">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+
+        <Grid Margin="0,0,0,14">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <StackPanel>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="مخزون سيارات المندوبين" FontSize="26" FontWeight="Bold" Foreground="{StaticResource AppTextBrush}"/>
+                    <Button help:HelpIcon.Text="رصيد السيارة هنا سجل عهدة: يبيّن ما حُمّل على سيارة المندوب وما باعه منها.&#x0a;البضاعة تبقى ضمن المخزون العام للنظام ولا تُخصم منه إلا عند إصدار فاتورة البيع.&#x0a;المندوب لا يستطيع بيع صنف من التلفون بأكثر من رصيد سيارته.&#x0a;اختر السيارة (مستودع السيارة المربوط بالمندوب) لعرض رصيدها."/>
+                </StackPanel>
+                <TextBlock Margin="0,4,0,0" Foreground="{StaticResource AppMutedTextBrush}" TextWrapping="Wrap"
+                           Text="التحميل يسجّل عهدة بضاعة على السيارة. البضاعة تبقى ضمن المخزون العام حتى تُباع بفاتورة."/>
+            </StackPanel>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                <TextBlock Text="السيارة (المستودع)" Style="{StaticResource AppFieldLabelStyle}"/>
+                <ComboBox x:Name="VanCombo" Width="300" DisplayMemberPath="Name" SelectedValuePath="Id"
+                          Style="{StaticResource AppComboBoxStyle}" SelectionChanged="VanCombo_SelectionChanged"/>
+            </StackPanel>
+        </Grid>
+
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+
+            <Border Style="{StaticResource AppCardBorderStyle}" Padding="12" Margin="0,0,8,0">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="رصيد السيارة" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,8" Foreground="{StaticResource AppTextBrush}"/>
+                    <DataGrid x:Name="BalanceGrid" AutoGenerateColumns="False" IsReadOnly="True" Style="{StaticResource AppModernDataGridStyle}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="الصنف" Binding="{Binding ProductName}" Width="3*"/>
+                            <DataGridTextColumn Header="الوحدة" Binding="{Binding UnitName}" Width="*"/>
+                            <DataGridTextColumn Header="الكمية" Binding="{Binding Quantity, StringFormat=0.###}" Width="*"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </Border>
+
+            <Border Grid.Column="1" Style="{StaticResource AppCardBorderStyle}" Padding="12" Margin="8,0,0,0">
+                <DockPanel>
+                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <TextBlock Text="حركة تحميل / تنزيل" FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource AppTextBrush}"/>
+                        <Button help:HelpIcon.Text="ابحث عن الصنف، اختره واكتب الكمية ثم (إضافة) ليدخل في القائمة.&#x0a;تحميل على السيارة: يزيد رصيد السيارة بالأصناف التي في القائمة (عند خروج المندوب).&#x0a;تنزيل من السيارة: ينقص الرصيد (عند إرجاع الباقي للمستودع) ولا يسمح بأكثر من الرصيد.&#x0a;الحركتان لا تنشئان قيداً ولا حركة مخزون عامة؛ هما تسجيل عهدة فقط."/>
+                    </StackPanel>
+                    <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <TextBox x:Name="SearchBox" Style="{StaticResource AppSearchTextBoxStyle}" KeyDown="SearchBox_KeyDown"/>
+                        <Button Grid.Column="1" Content="بحث" Width="80" Margin="8,0,0,0" Style="{StaticResource AppSecondaryButtonStyle}" Click="Search_Click"/>
+                    </Grid>
+                    <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="110"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <ComboBox x:Name="ProductCombo" DisplayMemberPath="Display" Style="{StaticResource AppComboBoxStyle}"/>
+                        <TextBox x:Name="QuantityBox" Grid.Column="1" Margin="8,0,0,0" Style="{StaticResource AppTextInputStyle}"/>
+                        <Button Grid.Column="2" Content="إضافة" Width="80" Margin="8,0,0,0" Style="{StaticResource AppSecondaryButtonStyle}" Click="AddLine_Click"/>
+                    </Grid>
+                    <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                        <TextBlock Text="المندوب (اختياري)" Style="{StaticResource AppFieldLabelStyle}"/>
+                        <ComboBox x:Name="DelegateCombo" DisplayMemberPath="Name" Style="{StaticResource AppComboBoxStyle}" Margin="0,0,0,8"/>
+                        <TextBlock Text="ملاحظة" Style="{StaticResource AppFieldLabelStyle}"/>
+                        <TextBox x:Name="NoteBox" Style="{StaticResource AppTextInputStyle}" Margin="0,0,0,10"/>
+                        <StackPanel Orientation="Horizontal">
+                            <Button Content="تحميل على السيارة" Width="160" Margin="0,0,8,0" Style="{StaticResource AppHeroButtonStyle}" Click="Load_Click"/>
+                            <Button Content="تنزيل من السيارة" Width="150" Margin="0,0,8,0" Style="{StaticResource AppSecondaryButtonStyle}" Click="Unload_Click"/>
+                            <Button Content="حذف السطر" Width="110" Style="{StaticResource AppSecondaryButtonStyle}" Click="RemoveLine_Click"/>
+                        </StackPanel>
+                    </StackPanel>
+                    <DataGrid x:Name="LinesGrid" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" Style="{StaticResource AppModernDataGridStyle}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="الصنف" Binding="{Binding Display}" Width="3*"/>
+                            <DataGridTextColumn Header="الكمية" Binding="{Binding Quantity, StringFormat=0.###}" Width="*"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

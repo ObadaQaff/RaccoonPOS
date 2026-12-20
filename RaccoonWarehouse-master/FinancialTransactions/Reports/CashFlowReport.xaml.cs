@@ -13,6 +13,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using RaccoonWarehouse.Helpers.Printing;
+using RaccoonWarehouse.Helpers.Reports;
 
 namespace RaccoonWarehouse.FinancialTransactions.Reports
 {
@@ -164,69 +166,38 @@ namespace RaccoonWarehouse.FinancialTransactions.Reports
         }
 
         private void ExportExcelBtn_Click(object sender, RoutedEventArgs e)
+            => AccountingReportExporter.Show(PreviewAction.Excel, BuildReport, this);
+
+        private ReportData BuildReport()
         {
-            if (_currentRows.Count == 0)
+            var report = new ReportData { Title = UiText.T("المدفوعات والمقبوضات", "Payments and Receipts"), FileName = "Payments-Receipts" }
+                .AddInfo(UiText.T("من تاريخ", "From date"), FromDatePicker.SelectedDate?.ToString("dd/MM/yyyy"))
+                .AddInfo(UiText.T("إلى تاريخ", "To date"), ToDatePicker.SelectedDate?.ToString("dd/MM/yyyy"))
+                .AddInfo(UiText.T("الاتجاه", "Direction"), DirectionComboBox.Text)
+                .AddInfo(UiText.T("طريقة الدفع", "Payment method"), PaymentMethodComboBox.Text)
+                .AddInfo(UiText.T("المصدر", "Source"), SourceTypeComboBox.Text)
+                .AddInfo(UiText.T("المستخدم", "User"), UserComboBox.Text)
+                .AddInfo(UiText.T("إجمالي الداخل", "Total in"), TotalInText.Text)
+                .AddInfo(UiText.T("إجمالي الخارج", "Total out"), TotalOutText.Text)
+                .AddInfo(UiText.T("الصافي", "Net"), NetText.Text)
+                .AddInfo(UiText.T("صافي النقد", "Cash net"), CashNetText.Text)
+                .AddInfo(UiText.T("صافي الفيزا", "Visa net"), VisaNetText.Text)
+                .AddInfo(UiText.T("عدد الحركات", "Transactions"), CountText.Text);
+            var headers = new[]
             {
-                MessageBox.Show(UiText.T("اعرض التقرير أولاً قبل التصدير.", "Generate the report before exporting."), UiText.T("تنبيه", "Notice"));
-                return;
-            }
-
-            try
+                UiText.T("التاريخ", "Date"), UiText.T("الاتجاه", "Direction"),
+                UiText.T("طريقة الدفع", "Payment method"), UiText.T("داخل", "In"),
+                UiText.T("خارج", "Out"), UiText.T("الصافي", "Net"),
+                UiText.T("المصدر", "Source"), UiText.T("رقم السند", "Voucher number"),
+                UiText.T("المستخدم", "User"), UiText.T("الصيدلي", "Pharmacist"),
+                UiText.T("الحالة", "Status"), UiText.T("ملاحظات", "Notes")
+            };
+            report.Sections.Add(ReportSection.Create(headers, _currentRows, row => new object?[]
             {
-                var dialog = new SaveFileDialog
-                {
-                    Filter = "Excel workbook (*.xlsx)|*.xlsx",
-                    FileName = $"Payments-Receipts-{DateTime.Now:yyyyMMdd-HHmmss}.xlsx",
-                    AddExtension = true,
-                    DefaultExt = ".xlsx"
-                };
-
-                if (dialog.ShowDialog() != true)
-                    return;
-
-                using var workbook = new XLWorkbook();
-                var sheet = workbook.Worksheets.Add(UiText.T("المدفوعات والمقبوضات", "Payments and Receipts"));
-                var headers = new[]
-                {
-                    UiText.T("التاريخ", "Date"), UiText.T("الاتجاه", "Direction"),
-                    UiText.T("طريقة الدفع", "Payment method"), UiText.T("داخل", "In"),
-                    UiText.T("خارج", "Out"), UiText.T("الصافي", "Net"),
-                    UiText.T("المصدر", "Source"), UiText.T("رقم السند", "Voucher number"),
-                    UiText.T("الكاشير", "Cashier"), UiText.T("الحالة", "Status"),
-                    UiText.T("ملاحظات", "Notes")
-                };
-
-                for (var column = 0; column < headers.Length; column++)
-                    sheet.Cell(1, column + 1).Value = headers[column];
-
-                for (var index = 0; index < _currentRows.Count; index++)
-                {
-                    var row = _currentRows[index];
-                    var excelRow = index + 2;
-                    sheet.Cell(excelRow, 1).Value = row.Date;
-                    sheet.Cell(excelRow, 2).Value = row.Direction.ToString();
-                    sheet.Cell(excelRow, 3).Value = row.Method.ToString();
-                    sheet.Cell(excelRow, 4).Value = row.AmountIn;
-                    sheet.Cell(excelRow, 5).Value = row.AmountOut;
-                    sheet.Cell(excelRow, 6).Value = row.Net;
-                    sheet.Cell(excelRow, 7).Value = row.SourceType.ToString();
-                    sheet.Cell(excelRow, 8).Value = row.DocumentNumber;
-                    sheet.Cell(excelRow, 9).Value = row.CashierName;
-                    sheet.Cell(excelRow, 10).Value = row.StatusText;
-                    sheet.Cell(excelRow, 11).Value = row.Notes;
-                }
-
-                sheet.Row(1).Style.Font.Bold = true;
-                sheet.Row(1).Style.Fill.BackgroundColor = XLColor.LightBlue;
-                sheet.Columns().AdjustToContents();
-                workbook.SaveAs(dialog.FileName);
-
-                MessageBox.Show(UiText.T("تم تصدير التقرير بنجاح.", "The report was exported successfully."), UiText.T("نجاح", "Success"));
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"{UiText.T("تعذر تصدير التقرير", "Could not export the report")}: {ex.Message}", UiText.T("خطأ", "Error"));
-            }
+                row.Date, row.Direction.ToString(), row.Method.ToString(), row.AmountIn, row.AmountOut, row.Net,
+                row.SourceType.ToString(), row.DocumentNumber, row.UserName, row.CashierName, row.StatusText, row.Notes
+            }));
+            return report;
         }
 
         private void BackBtn_Click(object sender, RoutedEventArgs e) => Close();

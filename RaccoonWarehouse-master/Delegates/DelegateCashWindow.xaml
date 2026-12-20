@@ -1,0 +1,70 @@
+<Window x:Class="RaccoonWarehouse.Delegates.DelegateCashWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:help="clr-namespace:RaccoonWarehouse.Helpers"
+        Title="تحصيلات وعهدة المندوبين" Width="1350" Height="780"
+        WindowStartupLocation="CenterScreen" FlowDirection="RightToLeft"
+        Background="{StaticResource AppPageBackgroundBrush}">
+    <Grid Margin="20">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="360"/></Grid.ColumnDefinitions>
+
+        <StackPanel Grid.ColumnSpan="2" Margin="0,0,0,12">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="تحصيلات وعهدة المندوبين" FontSize="26" FontWeight="Bold" Foreground="{StaticResource AppTextBrush}"/>
+                <Button help:HelpIcon.Text="كل مبلغ يقبضه المندوب من عميل (نقد أو شيك) يظهر هنا بحالة (بعهدة المندوب): أي أن المال معه ولم يدخل الصندوق بعد.&#x0a;لا يتأثر حساب العميل ولا الصندوق حتى تُرحّل التحصيل.&#x0a;الترحيل ينشئ سند قبض للعميل ويرحّل قيده، ويحتاج المستخدم صلاحية سندات القبض.&#x0a;استخدم الفلاتر لعرض مندوب أو حالة أو فترة."/>
+            </StackPanel>
+            <TextBlock Margin="0,4,0,0" Foreground="{StaticResource AppMutedTextBrush}" TextWrapping="Wrap"
+                       Text="التحصيل يبقى بعهدة المندوب حتى ترحّله أو تقفل عهدته. الترحيل ينشئ سند قبض للعميل."/>
+        </StackPanel>
+
+        <WrapPanel Grid.Row="1" Margin="0,0,0,10">
+            <StackPanel Margin="0,0,10,0"><TextBlock Text="الحالة" Style="{StaticResource AppFieldLabelStyle}"/><ComboBox x:Name="StatusCombo" Width="170" DisplayMemberPath="Name" Style="{StaticResource AppComboBoxStyle}"/></StackPanel>
+            <StackPanel Margin="0,0,10,0"><TextBlock Text="المندوب" Style="{StaticResource AppFieldLabelStyle}"/><ComboBox x:Name="DelegateCombo" Width="240" DisplayMemberPath="Name" Style="{StaticResource AppComboBoxStyle}" SelectionChanged="DelegateCombo_SelectionChanged"/></StackPanel>
+            <StackPanel Margin="0,0,10,0"><TextBlock Text="من" Style="{StaticResource AppFieldLabelStyle}"/><DatePicker x:Name="FromDate" Width="140"/></StackPanel>
+            <StackPanel Margin="0,0,10,0"><TextBlock Text="إلى" Style="{StaticResource AppFieldLabelStyle}"/><DatePicker x:Name="ToDate" Width="140"/></StackPanel>
+            <Button Content="تحديث" Width="100" VerticalAlignment="Bottom" Style="{StaticResource AppHeroButtonStyle}" Click="Refresh_Click"/>
+        </WrapPanel>
+
+        <Border Grid.Row="2" Style="{StaticResource AppCardBorderStyle}" Padding="10" Margin="0,0,12,0">
+            <DataGrid x:Name="CollectionsGrid" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" Style="{StaticResource AppModernDataGridStyle}">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="رقم" Binding="{Binding Id}" Width="70"/>
+                    <DataGridTextColumn Header="التاريخ" Binding="{Binding CreatedDate, StringFormat='yyyy-MM-dd hh:mm tt'}" Width="1.3*"/>
+                    <DataGridTextColumn Header="المندوب" Binding="{Binding DelegateName}" Width="1.3*"/>
+                    <DataGridTextColumn Header="العميل" Binding="{Binding CustomerName}" Width="1.6*"/>
+                    <DataGridTextColumn Header="المبلغ" Binding="{Binding Amount, StringFormat=0.000}" Width="*"/>
+                    <DataGridTextColumn Header="الطريقة" Binding="{Binding MethodText}" Width="*"/>
+                    <DataGridTextColumn Header="استحقاق الشيك" Binding="{Binding CheckDueDate, StringFormat=yyyy-MM-dd}" Width="*"/>
+                    <DataGridTextColumn Header="الحالة" Binding="{Binding StatusText}" Width="*"/>
+                    <DataGridTextColumn Header="السند" Binding="{Binding VoucherNumber}" Width="0.8*"/>
+                    <DataGridTextColumn Header="ملاحظات" Binding="{Binding Notes}" Width="1.5*"/>
+                </DataGrid.Columns>
+            </DataGrid>
+        </Border>
+
+        <Border Grid.Row="2" Grid.Column="1" Style="{StaticResource AppCardBorderStyle}" Padding="16">
+            <StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                    <TextBlock Text="إقفال عهدة المندوب" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource AppTextBrush}"/>
+                    <Button help:HelpIcon.Text="يُستخدم عند تسليم المندوب ما معه نهاية اليوم.&#x0a;اختر المندوب: يظهر النقد والشيكات التي بعهدته وسقف العهدة.&#x0a;اكتب النقد المستلم فعلياً ثم اضغط (إقفال العهدة وترحيل الكل): يُنشأ سند قبض لكل تحصيل، ويُسجَّل الفرق بين المتوقع والمستلم كزيادة أو عجز في سجل الإقفال.&#x0a;الفرق يُسجَّل للمتابعة فقط ولا يُرحَّل له قيد محاسبي."/>
+                </StackPanel>
+                <TextBlock x:Name="CustodyText" TextWrapping="Wrap" Margin="0,0,0,10" Foreground="{StaticResource AppTextBrush}" Text="اختر مندوباً من القائمة لعرض عهدته."/>
+                <TextBlock Text="النقد المستلم فعلياً" Style="{StaticResource AppFieldLabelStyle}"/>
+                <TextBox x:Name="CountedBox" Style="{StaticResource AppTextInputStyle}" Margin="0,0,0,8"/>
+                <TextBlock Text="ملاحظة" Style="{StaticResource AppFieldLabelStyle}"/>
+                <TextBox x:Name="SettlementNoteBox" Style="{StaticResource AppTextInputStyle}" Margin="0,0,0,12"/>
+                <Button Content="إقفال العهدة وترحيل الكل" Style="{StaticResource AppHeroButtonStyle}" Click="CloseSettlement_Click"/>
+                <TextBlock Margin="0,10,0,0" FontSize="12" Foreground="{StaticResource AppMutedTextBrush}" TextWrapping="Wrap"
+                           Text="الإقفال يرحّل كل تحصيلات المندوب المعلقة (نقد وشيكات) ويسجّل الفرق بين المتوقع والمستلم."/>
+            </StackPanel>
+        </Border>
+
+        <WrapPanel Grid.Row="3" Margin="0,12,0,0">
+            <StackPanel Margin="0,0,10,0"><TextBlock Text="سبب الرفض" Style="{StaticResource AppFieldLabelStyle}"/><TextBox x:Name="NoteBox" Width="280" Style="{StaticResource AppTextInputStyle}"/></StackPanel>
+            <Button Content="ترحيل المحدد" Width="130" Margin="0,0,8,0" VerticalAlignment="Bottom" Style="{StaticResource AppHeroButtonStyle}" Click="Post_Click"/>
+            <Button Content="رفض المحدد" Width="120" VerticalAlignment="Bottom" Style="{StaticResource AppSecondaryButtonStyle}" Click="Reject_Click"/>
+            <Button help:HelpIcon.Text="ترحيل المحدد: ينشئ سند قبض للتحصيل المحدد فقط دون إقفال كامل العهدة.&#x0a;رفض المحدد: يلغي تحصيلاً سُجّل بالخطأ (اكتب السبب). التحصيل المرفوض لا يُحسب على العميل ولا على عهدة المندوب." VerticalAlignment="Bottom" Margin="8,0,8,8"/>
+        </WrapPanel>
+    </Grid>
+</Window>

@@ -9,6 +9,7 @@
                 <ResourceDictionary Source="/UI/Styles/WarehouseTheme.xaml"/>
                 <ResourceDictionary Source="/UI/Styles/Buttons.xaml"/>
                 <ResourceDictionary Source="/UI/Styles/AppChrome.xaml"/>
+                <ResourceDictionary Source="/UI/Styles/DocumentForm.xaml"/>
             </ResourceDictionary.MergedDictionaries>
             <FlowDirection x:Key="CurrentFlowDirection">RightToLeft</FlowDirection>
             <TextAlignment x:Key="CurrentTextAlignment">Right</TextAlignment>

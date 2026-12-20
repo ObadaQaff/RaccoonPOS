@@ -20,7 +20,8 @@ public sealed class HrDashboardActionHandler : IDashboardActionHandler
         _permissions = permissions;
     }
 
-    public bool CanHandle(string actionKey) => actionKey is "HR.Dashboard" or "HR.Attendance" or "HR.Leaves" or "HR.Payroll" or "HR.Reports";
+    public bool CanHandle(string actionKey) => actionKey is "HR.Dashboard" or "HR.Attendance" or "HR.Leaves" or "HR.Payroll" or "HR.Reports"
+        || HrReportKeys.IsHrReport(actionKey);
 
     public Task ExecuteAsync(string actionKey, DashboardActionContext context)
     {
@@ -41,10 +42,17 @@ public sealed class HrDashboardActionHandler : IDashboardActionHandler
             case "HR.Attendance": WindowManager.Show<HrAttendanceWindow>(WindowSizeType.LargeRectangle); break;
             case "HR.Leaves": WindowManager.Show<HrLeaveManagementWindow>(WindowSizeType.LargeRectangle); break;
             case "HR.Payroll": WindowManager.Show<HrPayrollWindow>(WindowSizeType.LargeRectangle); break;
-            case "HR.Reports": WindowManager.Show<HrReportsWindow>(WindowSizeType.LargeRectangle); break;
+            case "HR.Reports": WindowManager.Show<HrReportsWindow>(WindowSizeType.LargeRectangle, w => w.ShowSingleReport(null)); break;
+            case HrReportKeys.Attendance: OpenReport(context, HrReportsWindow.AttendanceReport); break;
+            case HrReportKeys.Absence: OpenReport(context, HrReportsWindow.AbsenceReport); break;
+            case HrReportKeys.Leaves: OpenReport(context, HrReportsWindow.LeavesReport); break;
+            case HrReportKeys.Sessions: OpenReport(context, HrReportsWindow.SessionsReport); break;
             default: WindowManager.Show<HrDashboardWindow>(WindowSizeType.FullScreen); break;
         }
 
         return Task.CompletedTask;
     }
+
+    private static void OpenReport(DashboardActionContext context, string report)
+        => context.OpenReportWindow(() => WindowManager.Show<HrReportsWindow>(WindowSizeType.LargeRectangle, w => w.ShowSingleReport(report)));
 }

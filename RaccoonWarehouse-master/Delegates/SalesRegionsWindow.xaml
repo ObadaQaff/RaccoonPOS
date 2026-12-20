@@ -1,0 +1,114 @@
+<Window x:Class="RaccoonWarehouse.Delegates.SalesRegionsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:help="clr-namespace:RaccoonWarehouse.Helpers"
+        Title="الزونات ومناطق المبيعات" Width="1320" Height="800" MinWidth="1000" MinHeight="620"
+        WindowStartupLocation="CenterScreen" FlowDirection="RightToLeft"
+        Background="{StaticResource AppPageBackgroundBrush}">
+    <Grid Margin="20">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="1.2*"/></Grid.RowDefinitions>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="340"/></Grid.ColumnDefinitions>
+
+        <StackPanel Grid.ColumnSpan="2" Margin="0,0,0,14">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="الزونات ومناطق المبيعات" FontSize="26" FontWeight="Bold" Foreground="{StaticResource AppTextBrush}"/>
+                <Button help:HelpIcon.Text="التقسيم مستويان: زون (مثل: الشمال) وتحته مناطق (مثل: إربد، جرش). لإنشاء زون أضف منطقة عادية، ثم اجعل المناطق الأخرى (تابعة لزون) من النموذج الجانبي.&#x0a;المندوب يُربط بأي عدد من المناطق أو الزونات من شاشة المندوب، والمنطقة الواحدة يعمل عليها أكثر من مندوب. ربط المندوب بزون يشمل كل مناطقه.&#x0a;العميل ينتمي لمنطقة واحدة، وكل مناديب تلك المنطقة (أو زونها) يرونه تلقائياً بدون ربط يدوي.&#x0a;اختر منطقة من القائمة لترى في الأسفل مناديبها وعملاءها، وتنقل العملاء منها وإليها."/>
+            </StackPanel>
+            <TextBlock Margin="0,4,0,0" Foreground="{StaticResource AppMutedTextBrush}" TextWrapping="Wrap"
+                       Text="المندوب يعمل على أكثر من منطقة، والمنطقة يعمل عليها أكثر من مندوب. عملاء المنطقة يتبعون مناديبها تلقائياً. المنطقة المرتبطة بمندوبين أو عملاء لا تُحذف، عطّلها بدلاً من ذلك."/>
+        </StackPanel>
+
+        <Border Grid.Row="1" Style="{StaticResource AppCardBorderStyle}" Padding="12" Margin="0,0,12,0">
+            <DockPanel>
+                <CheckBox x:Name="ShowInactiveCheck" DockPanel.Dock="Top" Content="إظهار المعطّلة" Margin="0,0,0,8"
+                          Checked="ShowInactive_Changed" Unchecked="ShowInactive_Changed"/>
+                <DataGrid x:Name="RegionsGrid" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single"
+                          Style="{StaticResource AppModernDataGridStyle}" SelectionChanged="RegionsGrid_SelectionChanged">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="الزون / المنطقة" Binding="{Binding DisplayName}" Width="2.2*"/>
+                        <DataGridTextColumn Header="النوع" Binding="{Binding KindText}" Width="*"/>
+                        <DataGridTextColumn Header="الكود" Binding="{Binding Code}" Width="0.8*"/>
+                        <DataGridTextColumn Header="المندوبون" Binding="{Binding DelegateCount}" Width="0.8*"/>
+                        <DataGridTextColumn Header="العملاء" Binding="{Binding CustomerCount}" Width="0.8*"/>
+                        <DataGridCheckBoxColumn Header="نشطة" Binding="{Binding IsActive}" Width="0.6*"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </DockPanel>
+        </Border>
+
+        <Border Grid.Row="1" Grid.RowSpan="2" Grid.Column="1" Style="{StaticResource AppCardBorderStyle}" Padding="16">
+            <StackPanel>
+                <TextBlock x:Name="FormTitle" Text="منطقة جديدة" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,10" Foreground="{StaticResource AppTextBrush}"/>
+                <TextBlock Text="الاسم *" Style="{StaticResource AppFieldLabelStyle}"/>
+                <TextBox x:Name="NameBox" Style="{StaticResource AppTextInputStyle}" Margin="0,0,0,8"/>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="تابعة لزون" Style="{StaticResource AppFieldLabelStyle}"/>
+                    <Button help:HelpIcon.Text="اتركها (بدون) لتكون زوناً أو منطقة مستقلة.&#x0a;اختر زوناً لتصبح هذه منطقة تابعة له. المستويات اثنان فقط، فالمنطقة التابعة لا يتبعها مناطق."/>
+                </StackPanel>
+                <ComboBox x:Name="ParentCombo" DisplayMemberPath="Name" Style="{StaticResource AppComboBoxStyle}" Margin="0,0,0,8"/>
+                <TextBlock Text="الكود" Style="{StaticResource AppFieldLabelStyle}"/>
+                <TextBox x:Name="CodeBox" Style="{StaticResource AppTextInputStyle}" Margin="0,0,0,8"/>
+                <TextBlock Text="ملاحظات" Style="{StaticResource AppFieldLabelStyle}"/>
+                <TextBox x:Name="NotesBox" Height="70" TextWrapping="Wrap" AcceptsReturn="True" Style="{StaticResource AppTextInputStyle}" Margin="0,0,0,8"/>
+                <CheckBox x:Name="ActiveCheck" Content="نشطة" IsChecked="True"/>
+                <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+                    <Button Content="جديد" Width="90" Style="{StaticResource AppSecondaryButtonStyle}" Click="New_Click"/>
+                    <Button Content="حفظ" Width="90" Margin="8,0" Style="{StaticResource AppHeroButtonStyle}" Click="Save_Click"/>
+                    <Button x:Name="DeleteButton" Content="حذف" Width="90" IsEnabled="False" Style="{StaticResource AppSecondaryButtonStyle}" Click="Delete_Click"/>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <Border Grid.Row="2" Style="{StaticResource AppCardBorderStyle}" Padding="12" Margin="0,12,12,0">
+            <DockPanel>
+                <TextBlock x:Name="DetailTitle" DockPanel.Dock="Top" Margin="0,0,0,8" FontSize="16" FontWeight="SemiBold"
+                           Foreground="{StaticResource AppTextBrush}" Text="اختر منطقة لعرض مناديبها وعملائها."/>
+                <TabControl x:Name="DetailTabs" IsEnabled="False">
+                    <TabItem Header="المندوبون">
+                        <DataGrid x:Name="RegionDelegatesGrid" Margin="0,8,0,0" AutoGenerateColumns="False" IsReadOnly="True" Style="{StaticResource AppModernDataGridStyle}">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="الكود" Binding="{Binding Code}" Width="0.7*"/>
+                                <DataGridTextColumn Header="المندوب" Binding="{Binding FullName}" Width="1.6*"/>
+                                <DataGridTextColumn Header="الصلاحيات" Binding="{Binding CapabilitiesText}" Width="2*"/>
+                                <DataGridTextColumn Header="الارتباط" Binding="{Binding SourceText}" Width="1.4*"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </TabItem>
+                    <TabItem Header="العملاء">
+                        <Grid Margin="0,8,0,0">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <DockPanel>
+                                <TextBlock x:Name="RegionCustomersTitle" DockPanel.Dock="Top" Margin="0,0,0,6" Foreground="{StaticResource AppMutedTextBrush}" Text="عملاء المنطقة"/>
+                                <DataGrid x:Name="RegionCustomersGrid" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Extended" Style="{StaticResource AppModernDataGridStyle}">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="العميل" Binding="{Binding CustomerName}" Width="2*"/>
+                                        <DataGridTextColumn Header="الهاتف" Binding="{Binding PhoneNumber}" Width="*"/>
+                                        <DataGridTextColumn Header="المنطقة" Binding="{Binding RegionName}" Width="*"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </DockPanel>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="10,0">
+                                <Button Content="→ إضافة للمنطقة" Width="150" Margin="0,0,0,8" Style="{StaticResource AppHeroButtonStyle}" Click="AddCustomers_Click"/>
+                                <Button Content="إزالة من المنطقة ←" Width="150" Style="{StaticResource AppSecondaryButtonStyle}" Click="RemoveCustomers_Click"/>
+                                <Button help:HelpIcon.Text="اليمين: عملاء هذه المنطقة (ولو كانت زوناً، عملاء مناطقها أيضاً).&#x0a;اليسار: باقي العملاء مع منطقتهم الحالية. حدّد عميلاً أو أكثر (Ctrl أو Shift) ثم (إضافة للمنطقة).&#x0a;العميل له منطقة واحدة، فإضافته هنا تنقله من منطقته السابقة.&#x0a;(إزالة من المنطقة) تجعل العميل بدون منطقة." HorizontalAlignment="Center" Margin="0,10,0,0"/>
+                            </StackPanel>
+                            <DockPanel Grid.Column="2">
+                                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                                    <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" Margin="8,0,0,0" Foreground="{StaticResource AppMutedTextBrush}" Text="بحث"/>
+                                    <TextBox x:Name="CustomerSearchBox" Style="{StaticResource AppTextInputStyle}" TextChanged="CustomerSearch_TextChanged"/>
+                                </DockPanel>
+                                <DataGrid x:Name="OtherCustomersGrid" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Extended" Style="{StaticResource AppModernDataGridStyle}">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="عميل آخر" Binding="{Binding CustomerName}" Width="2*"/>
+                                        <DataGridTextColumn Header="الهاتف" Binding="{Binding PhoneNumber}" Width="*"/>
+                                        <DataGridTextColumn Header="منطقته الحالية" Binding="{Binding RegionName}" Width="*"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </DockPanel>
+                        </Grid>
+                    </TabItem>
+                </TabControl>
+            </DockPanel>
+        </Border>
+    </Grid>
+</Window>

@@ -134,7 +134,7 @@
                     <DataGridTextColumn Header="&#x627;&#x644;&#x645;&#x639;&#x631;&#x641;" Binding="{Binding Id}" Width="90"/>
                     <DataGridTextColumn Header="&#x631;&#x642;&#x645; &#x627;&#x644;&#x641;&#x627;&#x62A;&#x648;&#x631;&#x629;" Binding="{Binding InvoiceNumber}" Width="*"/>
                     <DataGridTextColumn Header="&#x627;&#x644;&#x639;&#x645;&#x64A;&#x644;" Binding="{Binding CustomerName}" Width="*"/>
-                    <DataGridTextColumn Header="&#x627;&#x644;&#x62A;&#x627;&#x631;&#x64A;&#x62E;" Binding="{Binding CreatedDate, StringFormat={}{0:yyyy-MM-dd HH:mm}}" Width="170"/>
+                    <DataGridTextColumn Header="&#x627;&#x644;&#x62A;&#x627;&#x631;&#x64A;&#x62E;" Binding="{Binding CreatedDate, StringFormat={}{0:yyyy-MM-dd hh:mm tt}, ConverterCulture=en-US}" Width="170"/>
                     <DataGridTextColumn Header="&#x627;&#x644;&#x62D;&#x627;&#x644;&#x629;" Binding="{Binding Status}" Width="130"/>
                     <DataGridTextColumn Header="&#x639;&#x62F;&#x62F; &#x627;&#x644;&#x623;&#x635;&#x646;&#x627;&#x641;" Binding="{Binding DisplayItemsCount}" Width="140"/>
                     <DataGridTextColumn Header="&#x627;&#x644;&#x625;&#x62C;&#x645;&#x627;&#x644;&#x64A;" Binding="{Binding TotalAmount, StringFormat={}{0:N2}}" Width="140"/>

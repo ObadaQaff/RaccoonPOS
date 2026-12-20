@@ -8,6 +8,8 @@ namespace RaccoonWarehouse.Domain.Cashiers
     {
         public int CashierId { get; set; }
         public User Cashier { get; set; } = null!;
+        // Employee linked to the cashier when the session was opened; stays fixed if the user is relinked later.
+        public int? EmployeeId { get; set; }
         public string? SessionNumber { get; set; }
         public int? BranchId { get; set; }
         public DateTime OpenedAt { get; set; }

@@ -16,13 +16,15 @@ public partial class CreateInsuranceCompany : Window
     private readonly IInsuranceManagementService _service;
     private readonly IAccountingService _accounting;
     private readonly ILoadingService _loading;
+    private readonly RaccoonWarehouse.Core.Permissions.IPermissionService _permissions;
     private bool _busy;
     private int _companyId;
     private InsuranceCompanyWriteDto? _original;
     public bool Saved { get; private set; }
 
-    public CreateInsuranceCompany(IInsuranceManagementService service, IAccountingService accounting, ILoadingService loading)
+    public CreateInsuranceCompany(IInsuranceManagementService service, IAccountingService accounting, ILoadingService loading, RaccoonWarehouse.Core.Permissions.IPermissionService permissions)
     {
+        _permissions = permissions;
         _service = service;
         _accounting = accounting;
         _loading = loading;
@@ -142,6 +144,11 @@ public partial class CreateInsuranceCompany : Window
     private async void Save_Click(object sender, RoutedEventArgs e)
     {
         if (_busy || (_companyId > 0 && _original == null)) return;
+        if (!_permissions.Can("Insurance.Management", _companyId > 0 ? RaccoonWarehouse.Domain.Enums.PermissionOperation.Edit : RaccoonWarehouse.Domain.Enums.PermissionOperation.Create))
+        {
+            MessageBox.Show(this, UiText.T("ليس لديك صلاحية لتنفيذ هذه العملية.", "You do not have permission to perform this operation."), UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
         if (string.IsNullOrWhiteSpace(CodeTextBox.Text) || string.IsNullOrWhiteSpace(NameTextBox.Text))
         {
             MessageBox.Show(this, UiText.T("أدخل رمز شركة التأمين واسمها.", "Enter the insurance company code and name."), UiText.T("خطأ", "Error"));

@@ -1,6 +1,7 @@
 <Window x:Class="RaccoonWarehouse.UsersTable"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:localization="clr-namespace:RaccoonWarehouse.Localization"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:fa="http://schemas.fontawesome.io/icons/"
@@ -95,7 +96,7 @@
                                       SelectionChanged="RoleFilterComboBox_SelectionChanged">
                                 <ComboBoxItem Content="All roles / كل الأدوار" Tag="all" />
                                 <ComboBoxItem Content="Admin / مدير" Tag="Admin" />
-                                <ComboBoxItem Content="Casher / كاشير" Tag="Casher" />
+                                <ComboBoxItem Content="{x:Static localization:UserRoleDisplayConverter.PharmacistLabel}" Tag="Casher" />
                                 <ComboBoxItem Content="Customer / عميل" Tag="Customer" />
                                 <ComboBoxItem Content="Supplier / مورد" Tag="Supplier" />
                                 <ComboBoxItem Content="Manager / مدير مستودع" Tag="Manager" />
@@ -195,14 +196,14 @@
                         <DataGridTextColumn Header="رقم المستخدم" Binding="{Binding UserNumber}" Width="110"/>
                         <DataGridTextColumn Header="الاسم" Binding="{Binding Name}" Width="2*"/>
                         <DataGridTextColumn Header="الهاتف" Binding="{Binding PhoneNumber}" Width="1.6*"/>
-                        <DataGridTextColumn Header="الدور" Binding="{Binding Role}" Width="1.1*"/>
+                        <DataGridTextColumn Header="الدور" Binding="{Binding Role, Mode=OneWay, Converter={x:Static localization:UserRoleDisplayConverter.Instance}}" Width="1.1*"/>
                         <DataGridTextColumn Header="آخر تحديث" Binding="{Binding UpdatedDate, StringFormat={}{0:yyyy-MM-dd hh:mm tt}}" Width="1.5*"/>
                     </DataGrid.Columns>
                     <DataGrid.ContextMenu>
                         <ContextMenu>
                             <MenuItem Style="{StaticResource AppMenuItemStyle}" Header="كشف الحساب" Click="ViewStatement_Click"/>
-                            <MenuItem Style="{StaticResource AppMenuItemStyle}" Header="تعديل" Click="Update_User"/>
-                            <MenuItem Style="{StaticResource AppMenuItemStyle}" Header="حذف" Click="Delete_User"/>
+                            <MenuItem Style="{StaticResource AppMenuItemStyle}" Header="تعديل" x:Name="EditUserMenuItem" Click="Update_User"/>
+                            <MenuItem Style="{StaticResource AppMenuItemStyle}" Header="حذف" x:Name="DeleteUserMenuItem" Click="Delete_User"/>
                         </ContextMenu>
                     </DataGrid.ContextMenu>
                 </DataGrid>

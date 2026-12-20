@@ -39,7 +39,10 @@ namespace RaccoonWarehouse.Application.Service.Accounting
                     Nature = x.AccountNature,
                     Category = x.AccountCategory,
                     IsPosting = x.IsPosting,
-                    IsActive = x.IsActive
+                    IsActive = x.IsActive,
+                    AllowManualEntry = x.AllowManualEntry,
+                    Description = x.Description,
+                    ParentId = x.ParentAccountId
                 });
 
             var roots = new List<AccountTreeNodeDto>();
@@ -67,7 +70,8 @@ namespace RaccoonWarehouse.Application.Service.Accounting
             string? accountCode = null,
             string? accountTypeCode = null,
             bool? isPosting = null,
-            string? description = null)
+            string? description = null,
+            bool allowManualEntry = true)
         {
             using var scope = _scopeFactory.CreateScope();
             var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
@@ -100,12 +104,23 @@ namespace RaccoonWarehouse.Application.Service.Accounting
 
             var parentLevel = parent.AccountLevel ?? 1;
 
-            var siblingCount = await dbContext.Accounts.CountAsync(x => x.ParentAccountId == parent.Id);
             var level = parentLevel + 1;
-            var generatedCode = AccountCodeHelper.GenerateCode(parent, siblingCount + 1);
-            var code = string.IsNullOrWhiteSpace(accountCode) ? generatedCode : accountCode.Trim();
+            var parentCode = string.IsNullOrWhiteSpace(parent.AccountCode) ? parent.Code : parent.AccountCode;
+            string code;
+            if (string.IsNullOrWhiteSpace(accountCode))
+            {
+                var allCodes = await dbContext.Accounts.Select(x => x.AccountCode ?? x.Code).ToListAsync();
+                code = AccountCodeHelper.NextChildCode(parentCode, allCodes)
+                    ?? throw new InvalidOperationException("لا يوجد رمز متاح تحت هذا الحساب. أضف مجموعة فرعية.");
+            }
+            else
+            {
+                code = accountCode.Trim();
+                if (!AccountCodeHelper.IsValidChildCode(code, parentCode))
+                    throw new InvalidOperationException("رمز الحساب لازم يكون 10 أرقام ويبدأ برمز الحساب الأب.");
+            }
 
-            var codeExists = await dbContext.Accounts.AnyAsync(x => x.AccountCode == code);
+            var codeExists = await dbContext.Accounts.AnyAsync(x => x.AccountCode == code || x.Code == code);
             if (codeExists)
             {
                 throw new InvalidOperationException("Account code already exists.");
@@ -130,6 +145,7 @@ namespace RaccoonWarehouse.Application.Service.Accounting
                 AccountTypeCode = resolvedTypeCode,
                 IsPosting = isPosting ?? level >= 3,
                 IsActive = true,
+                AllowManualEntry = allowManualEntry,
                 Code = code,
                 AccountType = ResolveAccountType(category),
                 Level = level,
@@ -146,24 +162,63 @@ namespace RaccoonWarehouse.Application.Service.Accounting
             return account;
         }
 
-        public async Task UpdateAsync(int id, string name, bool isActive)
+        public async Task UpdateAsync(int id, string name, string? description, bool isPosting, bool allowManualEntry)
         {
             using var scope = _scopeFactory.CreateScope();
             var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
 
             if (string.IsNullOrWhiteSpace(name))
+                throw new InvalidOperationException("اسم الحساب مطلوب.");
+
+            var account = await dbContext.Accounts.FirstOrDefaultAsync(x => x.Id == id)
+                ?? throw new InvalidOperationException("الحساب غير موجود.");
+
+            if (account.IsPosting != isPosting)
             {
-                throw new InvalidOperationException("Account name is required.");
+                if (isPosting)
+                {
+                    if (await dbContext.Accounts.AnyAsync(x => x.ParentAccountId == id))
+                        throw new InvalidOperationException("ما بنقدر نحوّل الحساب لحساب ترحيل لأنه إله حسابات فرعية.");
+                }
+                else if (await dbContext.JournalEntryLines.AnyAsync(x => x.AccountId == id))
+                {
+                    throw new InvalidOperationException("ما بنقدر نحوّل الحساب لمجموعة لأنه عليه حركات قيود.");
+                }
             }
 
-            var account = await dbContext.Accounts.FirstOrDefaultAsync(x => x.Id == id);
-            if (account == null)
+            var newName = name.Trim();
+            if (string.Equals(account.ArabicName, account.Name, StringComparison.Ordinal))
+                account.ArabicName = newName;
+            account.Name = newName;
+            account.Description = string.IsNullOrWhiteSpace(description) ? null : description.Trim();
+            account.IsPosting = isPosting;
+            account.AllowManualEntry = allowManualEntry;
+            account.UpdatedDate = DateTime.Now;
+            await dbContext.SaveChangesAsync();
+        }
+
+        public async Task ReactivateAsync(int id)
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+
+            var account = await dbContext.Accounts.FirstOrDefaultAsync(x => x.Id == id)
+                ?? throw new InvalidOperationException("الحساب غير موجود.");
+            if (account.IsActive)
+                return;
+
+            if (account.ParentAccountId.HasValue)
             {
-                throw new InvalidOperationException("Account was not found.");
+                var parentId = account.ParentAccountId.Value;
+                var parentActive = await dbContext.Accounts
+                    .Where(x => x.Id == parentId)
+                    .Select(x => x.IsActive)
+                    .FirstOrDefaultAsync();
+                if (!parentActive)
+                    throw new InvalidOperationException("فعّل الحساب الأب أولاً.");
             }
 
-            account.Name = name.Trim();
-            account.IsActive = isActive;
+            account.IsActive = true;
             account.UpdatedDate = DateTime.Now;
             await dbContext.SaveChangesAsync();
         }
@@ -216,14 +271,45 @@ namespace RaccoonWarehouse.Application.Service.Accounting
                 throw new InvalidOperationException("Account was not found.");
             }
 
-            var balances = await dbContext.JournalEntryLines
-                .Where(x => x.AccountId == id)
+            // Include the account and all of its descendants so group accounts show a rolled-up balance.
+            var accountLinks = await dbContext.Accounts
+                .AsNoTracking()
+                .Select(a => new { a.Id, a.ParentAccountId })
+                .ToListAsync();
+            var childrenByParent = accountLinks
+                .Where(a => a.ParentAccountId.HasValue)
+                .ToLookup(a => a.ParentAccountId!.Value, a => a.Id);
+            var accountIds = new HashSet<int> { id };
+            var pending = new Queue<int>();
+            pending.Enqueue(id);
+            while (pending.Count > 0)
+            {
+                foreach (var childId in childrenByParent[pending.Dequeue()])
+                {
+                    if (accountIds.Add(childId))
+                        pending.Enqueue(childId);
+                }
+            }
+            var accountIdList = accountIds.ToList();
+
+            // Same rule as the reports: fiscal-year base + movements since the year start
+            // (reversed originals and their reversal entries are both excluded).
+            var fiscalBase = await FiscalBalanceCalculator.GetBaseAsync(dbContext, DateTime.Now);
+            var movements = dbContext.JournalEntryLines
+                .Where(x => accountIdList.Contains(x.AccountId))
                 .Join(
                     dbContext.JournalEntries,
                     line => line.JournalEntryId,
                     entry => entry.Id,
-                    (line, entry) => new { line.Debit, line.Credit, entry.Status })
-                .Where(x => x.Status == JournalEntryStatus.Posted)
+                    (line, entry) => new { line.Debit, line.Credit, entry.Status, entry.ReferenceType, entry.EntryDate })
+                .Where(x => x.Status == JournalEntryStatus.Posted && x.ReferenceType != "Reversal");
+            if (fiscalBase.YearStart.HasValue)
+            {
+                var yearStart = fiscalBase.YearStart.Value;
+                movements = movements.Where(x => x.EntryDate >= yearStart);
+            }
+
+            var balances = await movements
                 .GroupBy(_ => 1)
                 .Select(g => new
                 {
@@ -232,8 +318,9 @@ namespace RaccoonWarehouse.Application.Service.Accounting
                 })
                 .FirstOrDefaultAsync();
 
-            var debit = balances?.Debit ?? 0m;
-            var credit = balances?.Credit ?? 0m;
+            var baseBalance = fiscalBase.For(accountIdList);
+            var debit = (balances?.Debit ?? 0m) + (baseBalance > 0m ? baseBalance : 0m);
+            var credit = (balances?.Credit ?? 0m) + (baseBalance < 0m ? -baseBalance : 0m);
             return new AccountBalanceDto
             {
                 DebitBalance = debit,

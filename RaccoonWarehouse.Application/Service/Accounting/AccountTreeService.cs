@@ -125,17 +125,17 @@ namespace RaccoonWarehouse.Application.Service.Accounting
 
                 parentLevel = parent.AccountLevel ?? 1;
 
-                var siblingCount = await _uow.Accounts.GetAllAsQueryable()
-                    .Where(x => x.ParentAccountId == parent.Id)
-                    .CountAsync();
-
-                if (siblingCount >= 9)
+                var parentCode = string.IsNullOrWhiteSpace(parent.AccountCode) ? parent.Code : parent.AccountCode;
+                var allCodes = await _uow.Accounts.GetAllAsQueryable()
+                    .Select(x => x.AccountCode ?? x.Code)
+                    .ToListAsync();
+                var nextCode = AccountCodeHelper.NextChildCode(parentCode, allCodes);
+                if (nextCode == null)
                 {
-                    return Result<AccountTreeNodeDto>.Fail(
-                        "This parent already has the maximum number of automatically coded children. Add a subgroup before creating another child account.");
+                    return Result<AccountTreeNodeDto>.Fail("No free account code is left under this parent. Add a subgroup first.");
                 }
 
-                accountCode = AccountCodeHelper.GenerateCode(parent, siblingCount + 1);
+                accountCode = nextCode;
             }
             else
             {
@@ -262,8 +262,8 @@ namespace RaccoonWarehouse.Application.Service.Accounting
                     _uow.JournalEntries.GetAllAsQueryable(),
                     line => line.JournalEntryId,
                     entry => entry.Id,
-                    (line, entry) => new { line.Debit, line.Credit, entry.Status })
-                .Where(x => x.Status == postedStatus)
+                    (line, entry) => new { line.Debit, line.Credit, entry.Status, entry.ReferenceType })
+                .Where(x => x.Status == postedStatus && x.ReferenceType != "Reversal")
                 .GroupBy(_ => 1)
                 .Select(g => new
                 {

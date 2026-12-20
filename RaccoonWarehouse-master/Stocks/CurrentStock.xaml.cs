@@ -17,6 +17,8 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using RaccoonWarehouse.Helpers.Printing;
+using RaccoonWarehouse.Helpers.Reports;
 
 namespace RaccoonWarehouse.Stocks
 {
@@ -28,10 +30,12 @@ namespace RaccoonWarehouse.Stocks
         private readonly ILoadingService _loadingService;
         private readonly IServiceProvider _serviceProvider;
         private readonly IUserService _userService;
+        private readonly bool _canSeeCost;
         private readonly SemaphoreSlim _stockLoadLock = new(1, 1);
 
         private int _searchVersion;
         private int? _selectedSupplierId;
+        private decimal? _selectedTaxRate;
 
         public ObservableCollection<CurrentStockDto> CurrentStockItems { get; set; }
             = new ObservableCollection<CurrentStockDto>();
@@ -42,17 +46,20 @@ namespace RaccoonWarehouse.Stocks
             IStockReportService stockReportService,
             ILoadingService loadingService,
             IServiceProvider serviceProvider,
-            IUserService userService)
+            IUserService userService,
+            RaccoonWarehouse.Core.Permissions.IPermissionService permissions)
         {
             _stockReportService = stockReportService;
             _loadingService = loadingService;
             _serviceProvider = serviceProvider;
             _userService = userService;
+            _canSeeCost = permissions.Can("Inventory.Products.Cost", RaccoonWarehouse.Domain.Enums.PermissionOperation.View);
             
             InitializeComponent();
             SupplierComboBoxSearch.Attach(SupplierComboBox);
             DataContext = this;
             UiText.ApplyWindow(this);
+            if (!_canSeeCost) CostColumn.Visibility = Visibility.Collapsed;
 
             Loaded += CurrentStock_Loaded;
         }
@@ -211,70 +218,110 @@ namespace RaccoonWarehouse.Stocks
         }
 
         private void ExportBtn_Click(object sender, RoutedEventArgs e)
+            => AccountingReportExporter.Show(PreviewAction.Excel, BuildReport, this);
+
+        private ReportData BuildReport()
         {
-            try
+            var items = FilteredStockItems.ToList();
+            var report = new ReportData { Title = UiText.T("المخزون الحالي", "Current Stock"), FileName = "InventoryReport" }
+                .AddInfo(UiText.T("بتاريخ", "As of date"), AsOfDatePicker.SelectedDate?.ToString("dd/MM/yyyy"))
+                .AddInfo(UiText.T("البحث", "Search"), SearchText.Text)
+                .AddInfo(UiText.T("المورد", "Supplier"), SupplierComboBox.Text)
+                .AddInfo(UiText.T("عدد صفوف المخزون المصدرة", "Exported stock rows"), items.Count.ToString())
+                .AddInfo(UiText.T("عدد الأصناف", "Distinct products"), items.Select(item => item.ProductId).Distinct().Count().ToString())
+                .AddInfo(UiText.T("أصناف متوفرة بالمخزون", "Products in stock"), items.Count(item => item.Quantity > 0m).ToString())
+                .AddInfo(UiText.T("أصناف منخفضة المخزون", "Low stock products"), items.Count(item => item.IsLowStock).ToString());
+            if (_canSeeCost)
+                report.AddInfo(UiText.T("قيمة المخزون التقديرية", "Estimated inventory value"),
+                    items.Where(item => item.Quantity > 0m).Sum(item => item.Quantity * item.PurchasePrice)
+                        .ToString("N3", System.Globalization.CultureInfo.GetCultureInfo("en-US")));
+
+            var units = items
+                .GroupBy(item => string.IsNullOrWhiteSpace(item.UnitName) ? UiText.T("غير محدد", "Unspecified") : item.UnitName!)
+                .OrderBy(group => group.Key);
+            report.Sections.Add(ReportSection.Create(
+                new[] { UiText.T("الوحدة", "Unit"), UiText.T("إجمالي الكمية", "Total quantity") },
+                units, group => new object?[] { group.Key, group.Sum(item => item.Quantity) },
+                UiText.T("الكميات حسب الوحدة", "Quantity by unit")));
+
+            var headers = new List<string>
             {
-                var dlg = new Microsoft.Win32.SaveFileDialog
+                "#", UiText.T("الباركود", "Barcode"), UiText.T("المنتج", "Product"),
+                UiText.T("المورد", "Supplier"), UiText.T("الوحدة", "Unit"), UiText.T("الكمية", "Quantity")
+            };
+            if (_canSeeCost)
+                headers.AddRange(new[] { UiText.T("تكلفة الوحدة", "Unit Cost"), UiText.T("قيمة المخزون", "Stock Value") });
+            headers.AddRange(new[]
+            {
+                UiText.T("سعر البيع", "Sale Price"), UiText.T("نسبة الضريبة (%)", "Tax Rate (%)"),
+                UiText.T("أقرب انتهاء", "Nearest Expiry"), UiText.T("الحد الأدنى", "Minimum Quantity"),
+                UiText.T("تنبيه المخزون", "Stock Alert")
+            });
+            var number = 0;
+            report.Sections.Add(ReportSection.Create(headers, items, item =>
+            {
+                var values = new List<object?> { ++number, item.ITEMCODE, item.ProductName, item.SupplierName, item.UnitName, item.Quantity };
+                if (_canSeeCost)
                 {
-                    Filter = "Excel File (*.xlsx)|*.xlsx",
-                    FileName = "InventoryReport.xlsx"
-                };
-
-                if (dlg.ShowDialog() != true)
-                    return;
-
-                using var workbook = new ClosedXML.Excel.XLWorkbook();
-                var ws = workbook.Worksheets.Add(UiText.T("المخزون الحالي", "Inventory Report"));
-
-                ws.Cell(1, 1).Value = UiText.T("الباركود", "Barcode");
-                ws.Cell(1, 2).Value = UiText.T("المنتج", "Product");
-                ws.Cell(1, 3).Value = UiText.T("الوحدة", "Unit");
-                ws.Cell(1, 4).Value = UiText.T("الكمية", "Quantity");
-                ws.Cell(1, 5).Value = UiText.T("تكلفة المخزون", "Inventory Cost");
-                ws.Cell(1, 6).Value = UiText.T("سعر البيع الحالي", "Current Sale Price");
-                ws.Cell(1, 7).Value = UiText.T("أقرب انتهاء", "Nearest Expiry");
-                ws.Cell(1, 8).Value = UiText.T("الحد الأدنى", "Minimum Quantity");
-                ws.Cell(1, 9).Value = UiText.T("تنبيه", "Alert");
-
-                ws.Row(1).Style.Font.Bold = true;
-                ws.Row(1).Style.Fill.BackgroundColor = ClosedXML.Excel.XLColor.LightGray;
-
-                int row = 2;
-                foreach (var item in FilteredStockItems)
-                {
-                    ws.Cell(row, 1).Value = item.ITEMCODE;
-                    ws.Cell(row, 2).Value = item.ProductName;
-                    ws.Cell(row, 3).Value = item.UnitName;
-                    ws.Cell(row, 4).Value = item.Quantity;
-                    ws.Cell(row, 5).Value = item.PurchasePrice;
-                    ws.Cell(row, 6).Value = item.SalePrice;
-                    ws.Cell(row, 7).Value = item.NearestExpiryDate?.ToString("yyyy-MM-dd") ?? "-";
-                    ws.Cell(row, 8).Value = item.MinimumQuantity;
-                    ws.Cell(row, 9).Value = item.IsLowStock ? UiText.T("⚠ قليل", "⚠ Low") : "";
-                    row++;
+                    values.Add(item.PurchasePrice);
+                    values.Add(item.Quantity > 0m ? item.Quantity * item.PurchasePrice : 0m);
                 }
+                values.AddRange(new object?[]
+                {
+                    item.SalePrice, item.TaxRate, item.NearestExpiryDate, item.MinimumQuantity,
+                    item.IsLowStock ? UiText.T("منخفض", "Low") : string.Empty
+                });
+                return values.ToArray();
+            }, UiText.T("تفاصيل المخزون", "Stock Details")));
 
-                ws.Columns().AdjustToContents();
-                workbook.SaveAs(dlg.FileName);
-
-                MessageBox.Show(
-                    UiText.T("تم استخراج ملف Excel بنجاح!", "Excel file exported successfully!"),
-                    UiText.T("نجاح", "Success"),
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Information);
-            }
-            catch (Exception ex)
+            var lots = items.SelectMany(item => item.Lots.Select(lot => (Item: item, Lot: lot))).ToList();
+            if (lots.Count > 0)
             {
-                MessageBox.Show(
-                    $"{UiText.T("حدث خطأ أثناء التصدير", "An error occurred during export")}: {ex.Message}",
-                    UiText.T("خطأ", "Error"),
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Error);
+                var lotNumber = 0;
+                report.Sections.Add(ReportSection.Create(
+                    new[]
+                    {
+                        "#", UiText.T("الباركود", "Barcode"), UiText.T("المنتج", "Product"), UiText.T("المورد", "Supplier"),
+                        UiText.T("رقم الدفعة", "Lot ID"), UiText.T("الكمية المتبقية", "Remaining Quantity"),
+                        UiText.T("سعر البيع", "Sale Price"), UiText.T("نسبة الضريبة (%)", "Tax Rate (%)"),
+                        UiText.T("تاريخ الانتهاء", "Expiry Date")
+                    },
+                    lots, x => new object?[]
+                    {
+                        ++lotNumber, x.Item.ITEMCODE, x.Item.ProductName, x.Item.SupplierName, x.Lot.StockLotId,
+                        x.Lot.CurrentQuantity, x.Lot.SalePrice, x.Item.TaxRate, x.Lot.ExpiryDate
+                    },
+                    UiText.T("تفاصيل الدفعات", "Lot Details")));
             }
+
+            return report;
         }
 
         private void QuantityFilterComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (IsInitialized)
+                ApplyQuantityFilter();
+        }
+
+        private void TaxRateFilterTextBox_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            var value = TaxRateFilterTextBox.Text?.Trim();
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                _selectedTaxRate = null;
+            }
+            else if (decimal.TryParse(value, System.Globalization.NumberStyles.Number,
+                         System.Globalization.CultureInfo.CurrentCulture, out var taxRate) ||
+                     decimal.TryParse(value, System.Globalization.NumberStyles.Number,
+                         System.Globalization.CultureInfo.InvariantCulture, out taxRate))
+            {
+                _selectedTaxRate = taxRate;
+            }
+            else
+            {
+                _selectedTaxRate = null;
+            }
+
             if (IsInitialized)
                 ApplyQuantityFilter();
         }
@@ -294,17 +341,56 @@ namespace RaccoonWarehouse.Stocks
             var filter = (QuantityFilterComboBox.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "all";
             var filtered = filter switch
             {
+                "lowStock" => CurrentStockItems.Where(item => item.IsLowStock),
                 "greater" => CurrentStockItems.Where(item => item.Quantity > 0),
                 "equal" => CurrentStockItems.Where(item => item.Quantity == 0),
                 "less" => CurrentStockItems.Where(item => item.Quantity < 0),
                 _ => CurrentStockItems
             };
 
+            if (_selectedTaxRate.HasValue)
+                filtered = filtered.Where(item => item.TaxRate == _selectedTaxRate.Value);
+
             FilteredStockItems.Clear();
-            foreach (var item in filtered)
-                FilteredStockItems.Add(item);
-            DisplayedQuantityTotalTextBlock.Text = FilteredStockItems.Sum(item => item.Quantity).ToString("N3");
+            var displayedItems = filtered.ToList();
+            for (var index = 0; index < displayedItems.Count; index++)
+            {
+                displayedItems[index].DisplayRowNumber = index + 1;
+                FilteredStockItems.Add(displayedItems[index]);
+            }
+
+            var displayedCount = FilteredStockItems.Count.ToString("N0");
+            DisplayedRowsCountTextBlock.Text = UiText.IsEnglish
+                ? $"Rows displayed: {displayedCount}"
+                : $"الصفوف المعروضة: {displayedCount}";
+
+            UpdateInventorySummary();
         }
+
+        private void UpdateInventorySummary()
+        {
+            var items = FilteredStockItems.ToList();
+            SummaryProductCountTextBlock.Text = items.Select(item => item.ProductId).Distinct().Count().ToString("N0");
+            SummaryInStockCountTextBlock.Text = items.Count(item => item.Quantity > 0m).ToString("N0");
+            SummaryLowStockCountTextBlock.Text = items.Count(item => item.IsLowStock).ToString("N0");
+
+            var estimatedValue = items
+                .Where(item => item.Quantity > 0m)
+                .Sum(item => item.Quantity * item.PurchasePrice);
+            SummaryInventoryValueTextBlock.Text = _canSeeCost ? estimatedValue.ToString("N2") : "—";
+
+            UnitQuantitySummaryItemsControl.ItemsSource = items
+                .GroupBy(item => string.IsNullOrWhiteSpace(item.UnitName)
+                    ? UiText.T("غير محدد", "Unspecified")
+                    : item.UnitName!)
+                .OrderBy(group => group.Key)
+                .Select(group => new UnitQuantitySummary(
+                    $"{group.Key}: {group.Sum(item => item.Quantity).ToString("N2")}"))
+                .ToList();
+        }
+
+        private sealed record UnitQuantitySummary(string DisplayText);
+
         private string? GetSearchText()
         {
             var searchText = SearchText.Text?.Trim();

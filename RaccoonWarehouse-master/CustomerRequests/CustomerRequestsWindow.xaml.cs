@@ -10,13 +10,23 @@ public partial class CustomerRequestsWindow : Window
 {
     private readonly ICustomerRequestService _service;
     private readonly IServiceProvider _provider;
+    private readonly RaccoonWarehouse.Core.Permissions.IPermissionService _permissions;
+    private const string RequestsArea = "Customers.CustomerRequests";
+    private bool _canCreate, _canEdit, _canPost, _canSell;
     private List<CustomerRequestDto> _all = new();
 
-    public CustomerRequestsWindow(ICustomerRequestService service, IServiceProvider provider)
+    public CustomerRequestsWindow(ICustomerRequestService service, IServiceProvider provider, RaccoonWarehouse.Core.Permissions.IPermissionService permissions)
     {
         _service = service;
         _provider = provider;
+        _permissions = permissions;
         InitializeComponent();
+        _canCreate = _permissions.Can(RequestsArea, RaccoonWarehouse.Domain.Enums.PermissionOperation.Create);
+        _canEdit = _permissions.Can(RequestsArea, RaccoonWarehouse.Domain.Enums.PermissionOperation.Edit);
+        _canPost = _permissions.Can(RequestsArea, RaccoonWarehouse.Domain.Enums.PermissionOperation.Post);
+        // "Convert to sale" opens the POS, so it follows the same rule as the dashboard POS button.
+        _canSell = _permissions.HasPermission("Sales.PointOfSale", RaccoonWarehouse.Domain.Enums.PermissionLevel.Manage);
+        CreateButton.Visibility = _canCreate ? Visibility.Visible : Visibility.Collapsed;
         Loaded += async (_, _) => await LoadAsync();
     }
 
@@ -72,17 +82,22 @@ public partial class CustomerRequestsWindow : Window
         }
 
         SelectionSummary.Text = $"{row.RequestNumber}  •  {row.CustomerName}  •  {row.CustomerPhone}  •  {row.StatusText}  •  {row.SalesStatusText}";
-        ApproveButton.Visibility = row.Status == CustomerRequestStatus.Submitted ? Visibility.Visible : Visibility.Collapsed;
-        CancelButton.Visibility = row.Status != CustomerRequestStatus.Cancelled && row.SalesStatus != CustomerRequestSalesStatus.Sold ? Visibility.Visible : Visibility.Collapsed;
-        ReceiveButton.Visibility = row.Status == CustomerRequestStatus.Approved && row.ReceivingStatus != CustomerRequestReceivingStatus.Received ? Visibility.Visible : Visibility.Collapsed;
-        SaleButton.Visibility = row.Status == CustomerRequestStatus.Approved && row.SalesStatus != CustomerRequestSalesStatus.Sold && HasSellableLines(row) ? Visibility.Visible : Visibility.Collapsed;
+        ApproveButton.Visibility = _canPost && row.Status == CustomerRequestStatus.Submitted ? Visibility.Visible : Visibility.Collapsed;
+        CancelButton.Visibility = _canPost && row.Status != CustomerRequestStatus.Cancelled && row.SalesStatus != CustomerRequestSalesStatus.Sold ? Visibility.Visible : Visibility.Collapsed;
+        ReceiveButton.Visibility = _canEdit && row.Status == CustomerRequestStatus.Approved && row.ReceivingStatus != CustomerRequestReceivingStatus.Received ? Visibility.Visible : Visibility.Collapsed;
+        SaleButton.Visibility = _canSell && row.Status == CustomerRequestStatus.Approved && row.SalesStatus != CustomerRequestSalesStatus.Sold && HasSellableLines(row) ? Visibility.Visible : Visibility.Collapsed;
         DetailsButton.Visibility = Visibility.Visible;
     }
 
     private static bool HasSellableLines(CustomerRequestDto row) => row.Lines.Any(x => x.ProductId.HasValue && x.ProductUnitId.HasValue && x.Quantity > x.SoldQuantity);
 
+    private static void ShowDenied() => MessageBox.Show(
+        RaccoonWarehouse.Helpers.Localization.UiText.T("ليس لديك صلاحية لتنفيذ هذه العملية.", "You do not have permission to perform this operation."),
+        RaccoonWarehouse.Helpers.Localization.UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
+
     private void Create_Click(object sender, RoutedEventArgs e)
     {
+        if (!_canCreate) { ShowDenied(); return; }
         var window = _provider.GetRequiredService<CustomerRequestCreateWindow>();
         window.Owner = this;
         if (window.ShowDialog() == true) _ = LoadAsync();
@@ -90,6 +105,7 @@ public partial class CustomerRequestsWindow : Window
 
     private async void Approve_Click(object sender, RoutedEventArgs e)
     {
+        if (!_canPost) { ShowDenied(); return; }
         if (Selected == null) return;
         var result = await _service.ApproveAsync(Selected.Id);
         if (!result.Success) MessageBox.Show(result.Message);
@@ -98,6 +114,7 @@ public partial class CustomerRequestsWindow : Window
 
     private async void Cancel_Click(object sender, RoutedEventArgs e)
     {
+        if (!_canPost) { ShowDenied(); return; }
         if (Selected == null) return;
         var result = await _service.CancelAsync(Selected.Id);
         if (!result.Success) MessageBox.Show(result.Message);
@@ -106,6 +123,7 @@ public partial class CustomerRequestsWindow : Window
 
     private void Receive_Click(object sender, RoutedEventArgs e)
     {
+        if (!_canEdit) { ShowDenied(); return; }
         if (Selected == null) return;
         var window = _provider.GetRequiredService<CustomerRequestReceivingWindow>();
         window.Owner = this;
@@ -131,6 +149,7 @@ public partial class CustomerRequestsWindow : Window
 
     private void Sale_Click(object sender, RoutedEventArgs e)
     {
+        if (!_canSell) { ShowDenied(); return; }
         var row = Selected;
         if (row == null) return;
         var lines = row.Lines

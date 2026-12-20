@@ -18,6 +18,7 @@ public partial class InsuranceClaimsWindow : Window
     private readonly ObservableCollection<ClaimRow> _claims=new();
     private bool _busy;
     private bool _canReview;
+    private readonly RaccoonWarehouse.Core.Permissions.IPermissionService _permissions;
     public sealed record StatusChoice(InsuranceClaimStatus? Value,string Label);
     public sealed class ClaimRow
     {
@@ -33,10 +34,11 @@ public partial class InsuranceClaimsWindow : Window
         public decimal ApprovedAmount=>Claim.ApprovedAmount;
         public decimal PaidAmount=>Claim.PaidAmount;
         public decimal OutstandingAmount=>Claim.OutstandingAmount;
+        public PosInsuranceBillingDto? Snapshot { get; init; }
     }
-    public InsuranceClaimsWindow(IInsuranceManagementService service,ILoadingService loading,ApplicationDbContext db)
+    public InsuranceClaimsWindow(IInsuranceManagementService service,ILoadingService loading,ApplicationDbContext db,RaccoonWarehouse.Core.Permissions.IPermissionService permissions)
     {
-        _service=service;_loading=loading;_db=db;
+        _service=service;_loading=loading;_db=db;_permissions=permissions;
             InitializeComponent();
         ClaimsGrid.ItemsSource=_claims;
         var choices=Enum.GetValues<InsuranceClaimStatus>().Select(x=>new StatusChoice(x,StatusText(x))).ToList();
@@ -67,7 +69,7 @@ public partial class InsuranceClaimsWindow : Window
     {
         try
         {
-            _canReview=true;
+            _canReview=_permissions.Can("Insurance.Management",RaccoonWarehouse.Domain.Enums.PermissionOperation.Post);
             var companies=await _service.GetCompaniesAsync();
             if(!companies.Success)throw new InvalidOperationException(companies.Message);
             var list=new[]{new InsuranceCompanyDto { Id=0,Name=UiText.T("كل الشركات","All companies") }}.Concat(companies.Data??new()).ToList();
@@ -120,7 +122,7 @@ public partial class InsuranceClaimsWindow : Window
                 if(!records.TryGetValue(claim.Id,out var r))continue;
                 PosInsuranceBillingDto? snapshot=null;
                 if(!string.IsNullOrWhiteSpace(r.SnapshotJson))try{snapshot=JsonSerializer.Deserialize<PosInsuranceBillingDto>(r.SnapshotJson);}catch(JsonException){}
-                _claims.Add(new ClaimRow { Claim=claim,CreatedDate=r.CreatedDate,CompanyName=r.Name,InvoiceNumber=r.InvoiceNumber,
+                _claims.Add(new ClaimRow { Claim=claim,Snapshot=snapshot,CreatedDate=r.CreatedDate,CompanyName=r.Name,InvoiceNumber=r.InvoiceNumber,
                     CustomerName=snapshot?.CustomerName??(r.CustomerId.HasValue?customers.GetValueOrDefault(r.CustomerId.Value):null)??"—",
                     MemberNumber=snapshot?.MemberNumber??(r.InsuranceMemberPolicyId.HasValue?members.GetValueOrDefault(r.InsuranceMemberPolicyId.Value):null)??"—" });
             }
@@ -131,9 +133,79 @@ public partial class InsuranceClaimsWindow : Window
         catch(Exception ex){MessageBox.Show(this,UiText.T("تعذر تحميل المطالبات.","Could not load claims.")+"\n"+ex.Message,Title);}
         finally{_loading.Hide();_busy=false;RefreshButton.IsEnabled=true;SaveDecisionButton.IsEnabled=false;}
     }
+    private void ExportBtn_Click(object sender,RoutedEventArgs e)=>RaccoonWarehouse.Helpers.Reports.AccountingReportExporter.Run(sender,BuildClaimsReport,this);
+
+    // Claims statement: the claims table as shown, with the filters, for the insurance company.
+    private RaccoonWarehouse.Helpers.Reports.ReportData BuildClaimsReport()
+    {
+        var inv=System.Globalization.CultureInfo.InvariantCulture;
+        return new RaccoonWarehouse.Helpers.Reports.ReportData{Title=UiText.T("كشف مطالبات التأمين","Insurance claims statement"),FileName="InsuranceClaims"}
+            .AddInfo(UiText.T("شركة التأمين","Insurance company"),CompanyFilter.Text)
+            .AddInfo(UiText.T("الفترة","Period"),FromFilter.SelectedDate?.ToString("dd/MM/yyyy",inv)+" - "+ToFilter.SelectedDate?.ToString("dd/MM/yyyy",inv))
+            .AddInfo(UiText.T("الحالة","Status"),(ClaimStatusFilter.SelectedItem as StatusChoice)?.Label)
+            .AddInfo(UiText.T("الإجماليات","Totals"),ClaimsTotals.Text)
+            .AddSection(RaccoonWarehouse.Helpers.Reports.AccountingReportExporter.FromDataGrid(ClaimsGrid));
+    }
+
+    // Claim document for the selected claim (values locked): billing split from the coverage snapshot + claim amounts.
+    private void PrintClaim_Click(object sender,RoutedEventArgs e)
+    {
+        if(ClaimsGrid.SelectedItem is not ClaimRow row){MessageBox.Show(this,UiText.T("اختر مطالبة من الجدول أولاً.","Select a claim from the table first."),Title);return;}
+        try{RaccoonWarehouse.Helpers.Pdf.DocumentPrintRuntime.Preview(BuildClaimDocument(row),this);}
+        catch(Exception ex){MessageBox.Show(this,ex.Message,Title);}
+    }
+
+    private static RaccoonWarehouse.Helpers.Pdf.FormDocument BuildClaimDocument(ClaimRow row)
+    {
+        static string N(decimal value)=>RaccoonWarehouse.Helpers.Pdf.FormDocument.N(value);
+        var c=row.Claim;var s=row.Snapshot;
+        var amountHeaders=new[]{UiText.T("البند","Item"),UiText.T("المبلغ","Amount")};
+        var tables=new List<RaccoonWarehouse.Helpers.Pdf.FormTable>();
+        if(s!=null)
+            tables.Add(new RaccoonWarehouse.Helpers.Pdf.FormTable{Title=UiText.T("تفاصيل الفاتورة","Invoice breakdown"),Headers=amountHeaders,Widths=new float[]{4f,1.4f},Rows=new()
+            {
+                new[]{UiText.T("إجمالي الفاتورة قبل الخصم","Original total"),N(s.OriginalTotal)},
+                new[]{UiText.T("خصم العميل","Customer discount")+$" ({s.CustomerDiscountPercent:0.##}%)",N(s.CustomerDiscountAmount)},
+                new[]{UiText.T("الخصم التعاقدي","Contractual discount")+$" ({s.ContractualDiscountPercent:0.##}%)",N(s.ContractualDiscountAmount)},
+                new[]{UiText.T("حصة المريض","Patient share"),N(s.PatientAmount)},
+                new[]{UiText.T("حصة شركة التأمين","Insurer share"),N(s.InsurerAmount)},
+                new[]{UiText.T("صافي الفاتورة","Invoice total"),N(s.InvoiceTotal)},
+            }});
+        tables.Add(new RaccoonWarehouse.Helpers.Pdf.FormTable{Title=UiText.T("مبالغ المطالبة","Claim amounts"),Headers=amountHeaders,Widths=new float[]{4f,1.4f},Rows=new()
+        {
+            new[]{UiText.T("المبلغ المقدم","Submitted"),N(c.SubmittedAmount)},
+            new[]{UiText.T("المبلغ المعتمد","Approved"),N(c.ApprovedAmount)},
+            new[]{UiText.T("المبلغ المرفوض","Rejected"),N(c.RejectedAmount)},
+            new[]{UiText.T("الخصم","Deduction"),N(c.DeductionAmount)},
+            new[]{UiText.T("المدفوع","Paid"),N(c.PaidAmount)},
+        }});
+        return new RaccoonWarehouse.Helpers.Pdf.FormDocument
+        {
+            FileName="InsuranceClaim-"+c.ClaimNumber,
+            Title=UiText.T("مطالبة تأمين","Insurance Claim"),
+            Number=c.ClaimNumber,
+            Branding=RaccoonWarehouse.Helpers.Pdf.DocumentPrintRuntime.Branding(invoiceId:c.InvoiceId),
+            Info=new()
+            {
+                new(UiText.T("شركة التأمين","Insurance company"),row.CompanyName),
+                new(UiText.T("رقم الفاتورة","Invoice no."),row.InvoiceNumber),
+                new(UiText.T("تاريخ المطالبة","Claim date"),RaccoonWarehouse.Helpers.Pdf.FormDocument.D(row.CreatedDate)),
+                new(UiText.T("تاريخ الإرسال","Submission date"),RaccoonWarehouse.Helpers.Pdf.FormDocument.D(c.SubmissionDate)),
+                new(UiText.T("المريض","Patient"),row.CustomerName),
+                new(UiText.T("رقم العضوية","Member no."),row.MemberNumber),
+                new(UiText.T("رقم البوليصة","Policy no."),s?.PolicyNumber??""),
+                new(UiText.T("الهاتف","Phone"),s?.Phone??""),
+                new(UiText.T("الحالة","Status"),row.StatusLabel),
+            },
+            Tables=tables,
+            Totals=new(){new(UiText.T("المتبقي على شركة التأمين","Outstanding from insurer"),N(c.OutstandingAmount))},
+            Signatures=new[]{UiText.T("الصيدلي المسؤول","Pharmacist in charge"),UiText.T("ختم الصيدلية","Pharmacy stamp"),UiText.T("مراجع شركة التأمين","Insurer reviewer")}
+        };
+    }
+
     private async void SaveDecision_Click(object sender,RoutedEventArgs e)
     {
-        if(_busy||ClaimsGrid.SelectedItem is not ClaimRow row)return;
+        if(_busy||!_canReview||ClaimsGrid.SelectedItem is not ClaimRow row)return;
         if(!decimal.TryParse(ApprovedTextBox.Text,out var approved)||!decimal.TryParse(RejectedTextBox.Text,out var rejected)
             ||!decimal.TryParse(DeductionTextBox.Text,out var deduction)||StatusComboBox.SelectedItem is not StatusChoice choice||!choice.Value.HasValue)
         {MessageBox.Show(this,UiText.T("أدخل مبالغ صحيحة.","Enter valid amounts."));return;}

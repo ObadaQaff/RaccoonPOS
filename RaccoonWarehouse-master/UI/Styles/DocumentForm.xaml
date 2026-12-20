@@ -1,0 +1,525 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!--
+        Shared document-screen design (reference: Stocks/StockIn.xaml).
+        All keys use the "Doc." prefix so they never clash with styles that
+        windows define locally (CardBorder, FieldLabel, InputBoxStyle, ...).
+    -->
+
+    <!-- ============== COLORS ============== -->
+    <SolidColorBrush x:Key="Doc.PageBackground" Color="#F3F7FA"/>
+    <SolidColorBrush x:Key="Doc.CardBorderBrush" Color="#E1E8EF"/>
+    <SolidColorBrush x:Key="Doc.LabelBrush" Color="#5B6B7A"/>
+    <SolidColorBrush x:Key="Doc.AccentBrush" Color="#2478D4"/>
+
+    <LinearGradientBrush x:Key="Doc.HeaderBrush" StartPoint="0,0" EndPoint="1,0">
+        <GradientStop Color="#13B8B0" Offset="0"/>
+        <GradientStop Color="#1698C7" Offset="0.52"/>
+        <GradientStop Color="#145477" Offset="1"/>
+    </LinearGradientBrush>
+
+    <!-- ============== HEADER (64px row) ============== -->
+    <Style x:Key="Doc.HeaderBar" TargetType="Border">
+        <Setter Property="Background" Value="{StaticResource Doc.HeaderBrush}"/>
+        <Setter Property="Padding" Value="24,0"/>
+    </Style>
+
+    <Style x:Key="Doc.HeaderTitle" TargetType="TextBlock">
+        <Setter Property="Foreground" Value="White"/>
+        <Setter Property="FontSize" Value="24"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="HorizontalAlignment" Value="Center"/>
+    </Style>
+
+    <!-- ============== CARDS ============== -->
+    <Style x:Key="Doc.Card" TargetType="Border">
+        <Setter Property="Background" Value="White"/>
+        <Setter Property="CornerRadius" Value="12"/>
+        <Setter Property="BorderBrush" Value="{StaticResource Doc.CardBorderBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Padding" Value="18,14"/>
+        <Setter Property="Margin" Value="0,0,0,14"/>
+    </Style>
+
+    <!-- Totals card (light blue-gray) -->
+    <Style x:Key="Doc.TotalsCard" TargetType="Border" BasedOn="{StaticResource Doc.Card}">
+        <Setter Property="Background" Value="#F7FAFD"/>
+    </Style>
+
+    <Style x:Key="Doc.CardTitle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="17"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Foreground" Value="#333333"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+
+    <Style x:Key="Doc.FieldLabel" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Foreground" Value="{StaticResource Doc.LabelBrush}"/>
+        <Setter Property="Margin" Value="0,0,0,6"/>
+        <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+    </Style>
+
+    <!-- ============== INPUTS (38px) ============== -->
+    <Style x:Key="Doc.InputBox" TargetType="TextBox">
+        <Setter Property="Height" Value="38"/>
+        <Setter Property="FontSize" Value="15"/>
+        <Setter Property="Padding" Value="6"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="Background" Value="White"/>
+        <Setter Property="BorderBrush" Value="#CBD5DF"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TextBox">
+                    <Border Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="8">
+                        <ScrollViewer x:Name="PART_ContentHost"/>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property="IsFocused" Value="True">
+                <Setter Property="BorderBrush" Value="#2478D4"/>
+                <Setter Property="Effect">
+                    <Setter.Value>
+                        <DropShadowEffect BlurRadius="6" Color="#A8D2FF" ShadowDepth="0"/>
+                    </Setter.Value>
+                </Setter>
+            </Trigger>
+            <Trigger Property="IsReadOnly" Value="True">
+                <Setter Property="Background" Value="#EEF3F8"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- Multi-line notes box -->
+    <Style x:Key="Doc.NotesBox" TargetType="TextBox" BasedOn="{StaticResource Doc.InputBox}">
+        <Setter Property="Height" Value="64"/>
+        <Setter Property="VerticalContentAlignment" Value="Top"/>
+        <Setter Property="TextWrapping" Value="Wrap"/>
+        <Setter Property="AcceptsReturn" Value="True"/>
+    </Style>
+
+    <!-- Big blue Total -->
+    <Style x:Key="Doc.TotalBox" TargetType="TextBox" BasedOn="{StaticResource Doc.InputBox}">
+        <Setter Property="FontSize" Value="20"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+        <Setter Property="Foreground" Value="#2478D4"/>
+        <Setter Property="BorderBrush" Value="#2478D4"/>
+        <Setter Property="Background" Value="#EAF3FD"/>
+        <Setter Property="Padding" Value="6,2"/>
+        <Setter Property="IsReadOnly" Value="True"/>
+    </Style>
+
+    <!-- Read-only value shown as text (details screens) -->
+    <Style x:Key="Doc.ValueText" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="15"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Foreground" Value="#1F2D3A"/>
+        <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+    </Style>
+
+    <Style x:Key="Doc.TotalText" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="20"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+        <Setter Property="Foreground" Value="#2478D4"/>
+    </Style>
+
+    <Style x:Key="Doc.ComboBox" TargetType="ComboBox">
+        <Setter Property="Height" Value="38"/>
+        <Setter Property="FontSize" Value="14"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+
+    <Style x:Key="Doc.DatePicker" TargetType="DatePicker">
+        <Setter Property="Height" Value="38"/>
+        <Setter Property="FontSize" Value="14"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+
+    <!-- ============== BUTTONS (blue, like Stock In) ============== -->
+    <Style x:Key="Doc.PrimaryButton" TargetType="Button">
+        <Setter Property="Background" Value="#2478D4"/>
+        <Setter Property="Foreground" Value="White"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+        <Setter Property="FontSize" Value="15"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Padding" Value="14,8"/>
+        <Setter Property="MinWidth" Value="130"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Bd"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="8"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Bd" Property="Opacity" Value="0.45"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="#2479B6"/>
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+                <Setter Property="Background" Value="#1E6A9E"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style x:Key="Doc.SecondaryButton" TargetType="Button" BasedOn="{StaticResource Doc.PrimaryButton}">
+        <Setter Property="Background" Value="#E3EAF0"/>
+        <Setter Property="Foreground" Value="#2478D4"/>
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="#D5E0EA"/>
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+                <Setter Property="Background" Value="#C6D4E1"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- Approve / Reject -->
+    <Style x:Key="Doc.SuccessButton" TargetType="Button" BasedOn="{StaticResource Doc.PrimaryButton}">
+        <Setter Property="Background" Value="#1E8A4C"/>
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="#187A42"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style x:Key="Doc.DangerButton" TargetType="Button" BasedOn="{StaticResource Doc.PrimaryButton}">
+        <Setter Property="Background" Value="#D64545"/>
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="#BF3737"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- ============== DATAGRID ============== -->
+    <Style x:Key="Doc.DataGrid" TargetType="DataGrid">
+        <Setter Property="RowHeight" Value="42"/>
+        <Setter Property="ColumnHeaderHeight" Value="44"/>
+        <Setter Property="FontSize" Value="15"/>
+        <Setter Property="GridLinesVisibility" Value="None"/>
+        <Setter Property="HeadersVisibility" Value="Column"/>
+        <Setter Property="BorderBrush" Value="#CBD5DF"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Background" Value="White"/>
+        <Setter Property="AlternatingRowBackground" Value="#F2F6FA"/>
+        <Setter Property="HorizontalGridLinesBrush" Value="#E0E6EB"/>
+        <Setter Property="AutoGenerateColumns" Value="False"/>
+        <Setter Property="CanUserAddRows" Value="False"/>
+        <Setter Property="SelectionMode" Value="Single"/>
+        <Setter Property="HorizontalScrollBarVisibility" Value="Auto"/>
+        <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
+    </Style>
+
+    <!-- ============== REPORT SCREENS ==============
+         Shared look for read-only report windows (stock reports):
+         header bar + filter card (Doc.Card) + Doc.ReportGrid + Doc.EmptyState.
+    -->
+    <Style x:Key="Doc.ReportHeaderTitle" TargetType="TextBlock">
+        <Setter Property="Foreground" Value="White"/>
+        <Setter Property="FontSize" Value="22"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+
+    <Style x:Key="Doc.ReportHeaderSubtitle" TargetType="TextBlock">
+        <Setter Property="Foreground" Value="#DDEFF7"/>
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="Margin" Value="0,2,0,0"/>
+        <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+    </Style>
+
+    <!-- Header stat chip (count / total) -->
+    <Style x:Key="Doc.ReportHeaderChip" TargetType="Border">
+        <Setter Property="Background" Value="#33FFFFFF"/>
+        <Setter Property="CornerRadius" Value="10"/>
+        <Setter Property="Padding" Value="14,4"/>
+        <Setter Property="Margin" Value="8,0,0,0"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="TextElement.Foreground" Value="White"/>
+    </Style>
+
+    <!-- LTR date picker: date reads correctly, calendar icon on the right -->
+    <Style x:Key="Doc.FilterDatePicker" TargetType="DatePicker" BasedOn="{StaticResource Doc.DatePicker}">
+        <Setter Property="FlowDirection" Value="LeftToRight"/>
+    </Style>
+
+    <Style x:Key="Doc.ReportGrid" TargetType="DataGrid" BasedOn="{StaticResource Doc.DataGrid}">
+        <!-- Rows grow with wrapped text instead of cutting it -->
+        <Setter Property="RowHeight" Value="NaN"/>
+        <Setter Property="MinRowHeight" Value="38"/>
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="ColumnHeaderHeight" Value="NaN"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="IsReadOnly" Value="True"/>
+        <Setter Property="CanUserDeleteRows" Value="False"/>
+        <Setter Property="CanUserResizeRows" Value="False"/>
+        <Setter Property="ColumnHeaderStyle">
+            <Setter.Value>
+                <Style TargetType="DataGridColumnHeader">
+                    <Setter Property="Background" Value="#F1F6FA"/>
+                    <Setter Property="Foreground" Value="#27445D"/>
+                    <Setter Property="FontWeight" Value="Bold"/>
+                    <Setter Property="FontSize" Value="13"/>
+                    <Setter Property="Padding" Value="8,0"/>
+                    <Setter Property="BorderBrush" Value="#DDE5EC"/>
+                    <Setter Property="BorderThickness" Value="0,0,0,1"/>
+                    <Setter Property="HorizontalContentAlignment" Value="Center"/>
+                    <Setter Property="MinHeight" Value="44"/>
+                    <Setter Property="ContentTemplate">
+                        <Setter.Value>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding}" TextWrapping="Wrap" TextAlignment="Center"
+                                           Margin="0,4"/>
+                            </DataTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </Setter.Value>
+        </Setter>
+        <Setter Property="CellStyle">
+            <Setter.Value>
+                <Style TargetType="DataGridCell">
+                    <Setter Property="BorderThickness" Value="0"/>
+                    <Setter Property="VerticalContentAlignment" Value="Center"/>
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="DataGridCell">
+                                <Border Background="{TemplateBinding Background}" Padding="8,0">
+                                    <ContentPresenter VerticalAlignment="Center"/>
+                                </Border>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                    <Style.Triggers>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter Property="Background" Value="#DCEBFA"/>
+                            <Setter Property="Foreground" Value="#1F2D3A"/>
+                        </Trigger>
+                    </Style.Triggers>
+                </Style>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Cell text styles (use as ElementStyle) -->
+    <Style x:Key="Doc.TextCell" TargetType="TextBlock">
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="TextWrapping" Value="Wrap"/>
+        <Setter Property="Margin" Value="0,3"/>
+        <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+    </Style>
+
+    <!-- Product names (usually English): LTR, left-aligned, wrapping, full name on hover -->
+    <Style x:Key="Doc.ProductNameCell" TargetType="TextBlock">
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="FlowDirection" Value="LeftToRight"/>
+        <Setter Property="TextAlignment" Value="Left"/>
+        <Setter Property="TextWrapping" Value="Wrap"/>
+        <Setter Property="Margin" Value="0,3"/>
+        <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+    </Style>
+
+    <!-- Numbers: LTR, right-aligned (format bindings as {0:0.000}) -->
+    <Style x:Key="Doc.NumberCell" TargetType="TextBlock">
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="FlowDirection" Value="LeftToRight"/>
+        <Setter Property="TextAlignment" Value="Right"/>
+    </Style>
+
+    <!-- Codes / barcodes / dates: LTR, centred -->
+    <Style x:Key="Doc.CodeCell" TargetType="TextBlock">
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="FlowDirection" Value="LeftToRight"/>
+        <Setter Property="TextAlignment" Value="Center"/>
+        <Setter Property="TextWrapping" Value="Wrap"/>
+        <Setter Property="Margin" Value="0,3"/>
+        <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+    </Style>
+
+    <!-- Empty-state message over a grid.
+         Usage: <TextBlock Style="{StaticResource Doc.EmptyState}"
+                           Tag="{Binding ElementName=MyGrid}" Text="لا توجد بيانات"/> -->
+    <Style x:Key="Doc.EmptyState" TargetType="TextBlock">
+        <Setter Property="Visibility" Value="Collapsed"/>
+        <Setter Property="IsHitTestVisible" Value="False"/>
+        <Setter Property="HorizontalAlignment" Value="Center"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="Margin" Value="0,44,0,0"/>
+        <Setter Property="FontSize" Value="16"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Foreground" Value="#8A9AA8"/>
+        <Setter Property="TextWrapping" Value="Wrap"/>
+        <Setter Property="TextAlignment" Value="Center"/>
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding Tag.HasItems, RelativeSource={RelativeSource Self}}" Value="False">
+                <Setter Property="Visibility" Value="Visible"/>
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style x:Key="Doc.ReportFooter" TargetType="TextBlock">
+        <Setter Property="HorizontalAlignment" Value="Center"/>
+        <Setter Property="Foreground" Value="#7A8B99"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="Margin" Value="0,0,0,8"/>
+    </Style>
+
+    <!-- ============== ACTION BAR (fixed bottom row) ============== -->
+    <Style x:Key="Doc.ActionBar" TargetType="Border">
+        <Setter Property="Background" Value="White"/>
+        <Setter Property="BorderBrush" Value="{StaticResource Doc.CardBorderBrush}"/>
+        <Setter Property="BorderThickness" Value="0,1,0,0"/>
+        <Setter Property="Padding" Value="24,12"/>
+    </Style>
+
+    <!-- ============== STATUS BADGE ==============
+         Usage (no extra binding needed):
+           <Border Style="{StaticResource Doc.StatusBadge}">
+               <TextBlock Text="{Binding Status}"/>
+           </Border>
+         Colour follows the child TextBlock's text (enum name).
+    -->
+    <Style x:Key="Doc.StatusBadge" TargetType="Border">
+        <Setter Property="CornerRadius" Value="10"/>
+        <Setter Property="Padding" Value="10,3"/>
+        <Setter Property="HorizontalAlignment" Value="Center"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="Background" Value="#EEF2F6"/>
+        <Setter Property="TextElement.Foreground" Value="#5B6B7A"/>
+        <Setter Property="TextElement.FontWeight" Value="SemiBold"/>
+        <Setter Property="TextElement.FontSize" Value="13"/>
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding Child.Text, RelativeSource={RelativeSource Self}}" Value="Submitted">
+                <Setter Property="Background" Value="#FFF4DB"/>
+                <Setter Property="TextElement.Foreground" Value="#9A6B00"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Child.Text, RelativeSource={RelativeSource Self}}" Value="Approved">
+                <Setter Property="Background" Value="#E3F6EC"/>
+                <Setter Property="TextElement.Foreground" Value="#1E8A4C"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Child.Text, RelativeSource={RelativeSource Self}}" Value="Rejected">
+                <Setter Property="Background" Value="#FDE8E8"/>
+                <Setter Property="TextElement.Foreground" Value="#C62828"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Child.Text, RelativeSource={RelativeSource Self}}" Value="Cancelled">
+                <Setter Property="Background" Value="#ECEFF1"/>
+                <Setter Property="TextElement.Foreground" Value="#6B7680"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Child.Text, RelativeSource={RelativeSource Self}}" Value="Converted">
+                <Setter Property="Background" Value="#E6F0FC"/>
+                <Setter Property="TextElement.Foreground" Value="#2478D4"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Child.Text, RelativeSource={RelativeSource Self}}" Value="Paid">
+                <Setter Property="Background" Value="#E3F6EC"/>
+                <Setter Property="TextElement.Foreground" Value="#1E8A4C"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Child.Text, RelativeSource={RelativeSource Self}}" Value="Unpaid">
+                <Setter Property="Background" Value="#FFF4DB"/>
+                <Setter Property="TextElement.Foreground" Value="#9A6B00"/>
+            </DataTrigger>
+            <!-- Arabic display names (screens that format the status text) -->
+            <DataTrigger Binding="{Binding Child.Text, RelativeSource={RelativeSource Self}}" Value="مقدم">
+                <Setter Property="Background" Value="#FFF4DB"/>
+                <Setter Property="TextElement.Foreground" Value="#9A6B00"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Child.Text, RelativeSource={RelativeSource Self}}" Value="معتمد">
+                <Setter Property="Background" Value="#E3F6EC"/>
+                <Setter Property="TextElement.Foreground" Value="#1E8A4C"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Child.Text, RelativeSource={RelativeSource Self}}" Value="مرفوض">
+                <Setter Property="Background" Value="#FDE8E8"/>
+                <Setter Property="TextElement.Foreground" Value="#C62828"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Child.Text, RelativeSource={RelativeSource Self}}" Value="ملغي">
+                <Setter Property="Background" Value="#ECEFF1"/>
+                <Setter Property="TextElement.Foreground" Value="#6B7680"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Child.Text, RelativeSource={RelativeSource Self}}" Value="محول">
+                <Setter Property="Background" Value="#E6F0FC"/>
+                <Setter Property="TextElement.Foreground" Value="#2478D4"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Child.Text, RelativeSource={RelativeSource Self}}" Value="مدفوع">
+                <Setter Property="Background" Value="#E3F6EC"/>
+                <Setter Property="TextElement.Foreground" Value="#1E8A4C"/>
+            </DataTrigger>
+            <!-- Leave request statuses (HR leaves) -->
+            <DataTrigger Binding="{Binding Child.Text, RelativeSource={RelativeSource Self}}" Value="Pending">
+                <Setter Property="Background" Value="#FFF4DB"/>
+                <Setter Property="TextElement.Foreground" Value="#9A6B00"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Child.Text, RelativeSource={RelativeSource Self}}" Value="قيد الانتظار">
+                <Setter Property="Background" Value="#FFF4DB"/>
+                <Setter Property="TextElement.Foreground" Value="#9A6B00"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Child.Text, RelativeSource={RelativeSource Self}}" Value="مقبولة">
+                <Setter Property="Background" Value="#E3F6EC"/>
+                <Setter Property="TextElement.Foreground" Value="#1E8A4C"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Child.Text, RelativeSource={RelativeSource Self}}" Value="مرفوضة">
+                <Setter Property="Background" Value="#FDE8E8"/>
+                <Setter Property="TextElement.Foreground" Value="#C62828"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Child.Text, RelativeSource={RelativeSource Self}}" Value="ملغاة">
+                <Setter Property="Background" Value="#ECEFF1"/>
+                <Setter Property="TextElement.Foreground" Value="#6B7680"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Child.Text, RelativeSource={RelativeSource Self}}" Value="غير مدفوع">
+                <Setter Property="Background" Value="#FFF4DB"/>
+                <Setter Property="TextElement.Foreground" Value="#9A6B00"/>
+            </DataTrigger>
+            <!-- Invoice statuses (sales / purchase report) -->
+            <DataTrigger Binding="{Binding Child.Text, RelativeSource={RelativeSource Self}}" Value="Completed">
+                <Setter Property="Background" Value="#E3F6EC"/>
+                <Setter Property="TextElement.Foreground" Value="#1E8A4C"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Child.Text, RelativeSource={RelativeSource Self}}" Value="Posted">
+                <Setter Property="Background" Value="#E6F0FC"/>
+                <Setter Property="TextElement.Foreground" Value="#2478D4"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Child.Text, RelativeSource={RelativeSource Self}}" Value="Draft">
+                <Setter Property="Background" Value="#EEF2F6"/>
+                <Setter Property="TextElement.Foreground" Value="#5B6B7A"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Child.Text, RelativeSource={RelativeSource Self}}" Value="Returned">
+                <Setter Property="Background" Value="#FDE8E8"/>
+                <Setter Property="TextElement.Foreground" Value="#C62828"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Child.Text, RelativeSource={RelativeSource Self}}" Value="OnHold">
+                <Setter Property="Background" Value="#FFF4DB"/>
+                <Setter Property="TextElement.Foreground" Value="#9A6B00"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Child.Text, RelativeSource={RelativeSource Self}}" Value="InProcess">
+                <Setter Property="Background" Value="#EDE7FB"/>
+                <Setter Property="TextElement.Foreground" Value="#6A45C2"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Child.Text, RelativeSource={RelativeSource Self}}" Value="Unknown">
+                <Setter Property="Background" Value="#FFF4DB"/>
+                <Setter Property="TextElement.Foreground" Value="#9A6B00"/>
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
+</ResourceDictionary>

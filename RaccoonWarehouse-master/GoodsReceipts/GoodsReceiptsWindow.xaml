@@ -1,18 +1,162 @@
-<Window x:Class="RaccoonWarehouse.GoodsReceipts.GoodsReceiptsWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Goods Receipts" Width="1100" Height="700" Loaded="Window_Loaded" FlowDirection="RightToLeft">
-  <Grid Margin="18">
-    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-    <TextBlock Text="استلامات المشتريات / Goods Receipts" FontSize="24" FontWeight="Bold" Margin="0,0,0,14"/>
-    <WrapPanel Grid.Row="1" Margin="0,0,0,14">
-      <TextBlock Text="PO ID" VerticalAlignment="Center" Margin="0,0,5,0"/><TextBox x:Name="PurchaseOrderIdTextBox" Width="85" Margin="0,0,10,0"/>
-      <TextBlock Text="PO Line ID" VerticalAlignment="Center" Margin="0,0,5,0"/><TextBox x:Name="PurchaseOrderLineIdTextBox" Width="85" Margin="0,0,10,0"/>
-      <TextBlock Text="Product ID" VerticalAlignment="Center" Margin="0,0,5,0"/><TextBox x:Name="ProductIdTextBox" Width="85" Margin="0,0,10,0"/>
-      <TextBlock Text="Unit ID" VerticalAlignment="Center" Margin="0,0,5,0"/><TextBox x:Name="ProductUnitIdTextBox" Width="70" Margin="0,0,10,0"/>
-      <TextBlock Text="Received" VerticalAlignment="Center" Margin="0,0,5,0"/><TextBox x:Name="ReceivedTextBox" Width="75" Margin="0,0,10,0"/>
-      <TextBlock Text="Accepted" VerticalAlignment="Center" Margin="0,0,5,0"/><TextBox x:Name="AcceptedTextBox" Width="75" Margin="0,0,10,0"/>
-      <Button Content="Save draft" Click="Create_Click" Padding="14,5" Margin="0,0,8,0"/><Button Content="Confirm selected" Click="Confirm_Click" Padding="14,5"/><Button Content="Refresh" Click="Refresh_Click" Padding="14,5" Margin="8,0,0,0"/>
-    </WrapPanel>
-    <DataGrid x:Name="ReceiptsGrid" Grid.Row="2" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False">
-      <DataGrid.Columns><DataGridTextColumn Header="ID" Binding="{Binding Id}"/><DataGridTextColumn Header="Receipt" Binding="{Binding ReceiptNumber}"/><DataGridTextColumn Header="PO" Binding="{Binding PurchaseOrderId}"/><DataGridTextColumn Header="Status" Binding="{Binding Status}"/><DataGridTextColumn Header="Date" Binding="{Binding ReceiptDate}"/></DataGrid.Columns>
-    </DataGrid>
-  </Grid>
+<Window x:Class="RaccoonWarehouse.GoodsReceipts.GoodsReceiptsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="استلام البضاعة"
+        Height="760" Width="1300" MinHeight="560" MinWidth="980"
+        WindowStartupLocation="CenterScreen" Background="{StaticResource Doc.PageBackground}"
+        Loaded="Window_Loaded">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="64"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- HEADER -->
+        <Border Grid.Row="0" Style="{StaticResource Doc.HeaderBar}">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                <TextBlock Text="استلام البضاعة" Style="{StaticResource Doc.HeaderTitle}"/>
+                <TextBlock Text="توثيق البضاعة المستلمة مقابل أوامر الشراء — لا يحرّك المخزون" Foreground="#D9ECF8" FontSize="12" HorizontalAlignment="Center"/>
+            </StackPanel>
+        </Border>
+
+        <TabControl x:Name="MainTabs" Grid.Row="1" Margin="24,16,24,0" Background="Transparent" BorderThickness="0">
+            <!-- ===== NEW RECEIPT ===== -->
+            <TabItem Header="استلام جديد" FontSize="14" Padding="16,6">
+                <Grid Margin="0,12,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <Border Grid.Row="0" Style="{StaticResource Doc.Card}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="2*"/>
+                                <ColumnDefinition Width="1.4*"/>
+                                <ColumnDefinition Width="1*"/>
+                                <ColumnDefinition Width="2*"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                                <TextBlock Text="أمر الشراء" Style="{StaticResource Doc.FieldLabel}"/>
+                                <ComboBox x:Name="PurchaseOrderComboBox" Style="{StaticResource Doc.ComboBox}"
+                                          DisplayMemberPath="Display" IsTextSearchEnabled="True" MaxDropDownHeight="300"
+                                          SelectionChanged="PurchaseOrderComboBox_SelectionChanged"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Margin="0,0,12,0">
+                                <TextBlock Text="المورد" Style="{StaticResource Doc.FieldLabel}"/>
+                                <TextBox x:Name="SupplierTextBox" Style="{StaticResource Doc.InputBox}" IsReadOnly="True"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Margin="0,0,12,0">
+                                <TextBlock Text="تاريخ الاستلام" Style="{StaticResource Doc.FieldLabel}"/>
+                                <DatePicker x:Name="ReceiptDatePicker" Style="{StaticResource Doc.DatePicker}"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="3">
+                                <TextBlock Text="ملاحظات (رقم إشعار التسليم / فاتورة المورد)" Style="{StaticResource Doc.FieldLabel}"/>
+                                <TextBox x:Name="NotesTextBox" Style="{StaticResource Doc.InputBox}"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <Border Grid.Row="1" Style="{StaticResource Doc.Card}">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <DockPanel Margin="0,0,0,10">
+                                <Button x:Name="FillRemainingButton" Content="استلام كامل المتبقي" Click="FillRemaining_Click"
+                                        Style="{StaticResource Doc.SecondaryButton}" DockPanel.Dock="Left"/>
+                                <TextBlock Text="أصناف أمر الشراء" Style="{StaticResource Doc.CardTitle}" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <DataGrid x:Name="EntryGrid" Grid.Row="1" Style="{StaticResource Doc.DataGrid}"
+                                      AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
+                                      IsReadOnly="False" SelectionUnit="Cell" HeadersVisibility="Column">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="الصنف" Binding="{Binding ProductName}" IsReadOnly="True" Width="2*"/>
+                                    <DataGridTextColumn Header="الباركود" Binding="{Binding Barcode}" IsReadOnly="True" Width="1.1*"/>
+                                    <DataGridTextColumn Header="الوحدة" Binding="{Binding UnitName}" IsReadOnly="True" Width="0.8*"/>
+                                    <DataGridTextColumn Header="المطلوب" Binding="{Binding OrderedQuantity, StringFormat=N3}" IsReadOnly="True" Width="0.8*"/>
+                                    <DataGridTextColumn Header="مستلم سابقاً" Binding="{Binding PreviouslyReceived, StringFormat=N3}" IsReadOnly="True" Width="0.9*"/>
+                                    <DataGridTextColumn Header="المتبقي" Binding="{Binding RemainingQuantity, StringFormat=N3}" IsReadOnly="True" Width="0.8*"/>
+                                    <DataGridTextColumn Header="المستلم الآن" Binding="{Binding QuantityReceived, StringFormat=N3, UpdateSourceTrigger=PropertyChanged}" Width="0.9*"/>
+                                    <DataGridTextColumn Header="تالف" Binding="{Binding QuantityDamaged, StringFormat=N3, UpdateSourceTrigger=PropertyChanged}" Width="0.7*"/>
+                                    <DataGridTextColumn Header="مرفوض" Binding="{Binding QuantityRejected, StringFormat=N3, UpdateSourceTrigger=PropertyChanged}" Width="0.7*"/>
+                                    <DataGridTextColumn Header="المقبول" Binding="{Binding QuantityAccepted, StringFormat=N3}" IsReadOnly="True" Width="0.8*"/>
+                                    <DataGridTextColumn Header="مجاني" Binding="{Binding FreeQuantity, StringFormat=N3, UpdateSourceTrigger=PropertyChanged}" Width="0.7*"/>
+                                    <DataGridTextColumn Header="تاريخ الانتهاء" Binding="{Binding ExpiryText, UpdateSourceTrigger=PropertyChanged}" Width="1*"/>
+                                    <DataGridTextColumn Header="التشغيلة" Binding="{Binding BatchNumber, UpdateSourceTrigger=PropertyChanged}" Width="0.9*"/>
+                                    <DataGridTextColumn Header="سبب الرفض / التلف" Binding="{Binding RejectionReason, UpdateSourceTrigger=PropertyChanged}" Width="1.4*"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <!-- ===== HISTORY ===== -->
+            <TabItem Header="سجل الاستلامات" FontSize="14" Padding="16,6">
+                <Grid Margin="0,12,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="1.2*"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <Border Grid.Row="0" Style="{StaticResource Doc.Card}">
+                        <DataGrid x:Name="ReceiptsGrid" Style="{StaticResource Doc.DataGrid}"
+                                  AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single"
+                                  SelectionChanged="ReceiptsGrid_SelectionChanged" HeadersVisibility="Column">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="رقم الاستلام" Binding="{Binding ReceiptNumber}" Width="1*"/>
+                                <DataGridTextColumn Header="أمر الشراء" Binding="{Binding OrderNumber}" Width="1.6*"/>
+                                <DataGridTextColumn Header="المورد" Binding="{Binding SupplierName}" Width="1.4*"/>
+                                <DataGridTextColumn Header="التاريخ" Binding="{Binding ReceiptDate, StringFormat='dd/MM/yyyy  hh:mm tt', ConverterCulture=en-US}" Width="1.3*"/>
+                                <DataGridTextColumn Header="الأصناف" Binding="{Binding LineCount}" Width="0.6*"/>
+                                <DataGridTextColumn Header="استلمها" Binding="{Binding ReceivedByName}" Width="1*"/>
+                                <DataGridTemplateColumn Header="الحالة" SortMemberPath="Status" Width="1*">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Border Style="{StaticResource Doc.StatusBadge}">
+                                                <TextBlock Text="{Binding Status}"/>
+                                            </Border>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="ملاحظات" Binding="{Binding Notes}" Width="1.6*"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Border>
+                    <Border Grid.Row="1" Style="{StaticResource Doc.Card}">
+                        <DataGrid x:Name="ReceiptLinesGrid" Style="{StaticResource Doc.DataGrid}"
+                                  AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="الصنف" Binding="{Binding ProductName}" Width="2*"/>
+                                <DataGridTextColumn Header="الباركود" Binding="{Binding Barcode}" Width="1.1*"/>
+                                <DataGridTextColumn Header="الوحدة" Binding="{Binding UnitName}" Width="0.8*"/>
+                                <DataGridTextColumn Header="المستلم" Binding="{Binding QuantityReceived, StringFormat=N3}" Width="0.8*"/>
+                                <DataGridTextColumn Header="المقبول" Binding="{Binding QuantityAccepted, StringFormat=N3}" Width="0.8*"/>
+                                <DataGridTextColumn Header="تالف" Binding="{Binding QuantityDamaged, StringFormat=N3}" Width="0.7*"/>
+                                <DataGridTextColumn Header="مرفوض" Binding="{Binding QuantityRejected, StringFormat=N3}" Width="0.7*"/>
+                                <DataGridTextColumn Header="مجاني" Binding="{Binding FreeQuantity, StringFormat=N3}" Width="0.7*"/>
+                                <DataGridTextColumn Header="تاريخ الانتهاء" Binding="{Binding ExpiryDate, StringFormat=dd/MM/yyyy}" Width="1*"/>
+                                <DataGridTextColumn Header="التشغيلة" Binding="{Binding BatchNumber}" Width="0.9*"/>
+                                <DataGridTextColumn Header="سبب الرفض / التلف" Binding="{Binding RejectionReason}" Width="1.4*"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Border>
+                </Grid>
+            </TabItem>
+        </TabControl>
+
+        <!-- ACTION BAR -->
+        <Border Grid.Row="2" Style="{StaticResource Doc.ActionBar}">
+            <Grid>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+                    <Button x:Name="SaveButton" Content="حفظ الاستلام" Click="Save_Click" Style="{StaticResource Doc.PrimaryButton}"/>
+                    <Button Content="تحديث" Click="Refresh_Click" Style="{StaticResource Doc.SecondaryButton}" Margin="10,0,0,0"/>
+                    <Button x:Name="PrintReceiptButton" Content="طباعة السند" Click="PrintReceipt_Click" Style="{StaticResource Doc.SecondaryButton}" Margin="10,0,0,0"/>
+                </StackPanel>
+                <Button Content="رجوع" Click="Close_Click" Style="{StaticResource Doc.SecondaryButton}" HorizontalAlignment="Right"/>
+            </Grid>
+        </Border>
+    </Grid>
 </Window>

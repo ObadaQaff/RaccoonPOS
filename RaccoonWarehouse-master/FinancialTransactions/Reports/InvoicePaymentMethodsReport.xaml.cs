@@ -11,6 +11,8 @@ using System.Linq;
 using System.Windows;
 using ClosedXML.Excel;
 using Microsoft.Win32;
+using RaccoonWarehouse.Helpers.Printing;
+using RaccoonWarehouse.Helpers.Reports;
 
 namespace RaccoonWarehouse.FinancialTransactions.Reports
 {
@@ -41,7 +43,7 @@ namespace RaccoonWarehouse.FinancialTransactions.Reports
             CountLabel.Text = UiText.T("الفواتير:", "Invoices:"); TotalLabel.Text = UiText.T("الإجمالي:", "Total:");
             GenerateButton.Content = UiText.T("عرض التقرير", "Show report"); BackButton.Content = UiText.T("رجوع", "Back");
             InvoiceNumberColumn.Header = UiText.T("رقم الفاتورة", "Invoice"); DateColumn.Header = UiText.T("التاريخ", "Date");
-            CustomerColumn.Header = UiText.T("العميل", "Customer"); CashierColumn.Header = UiText.T("الكاشير", "Cashier");
+            CustomerColumn.Header = UiText.T("العميل", "Customer"); CashierColumn.Header = UiText.T("الصيدلي", "Pharmacist");
             InvoiceTotalColumn.Header = UiText.T("إجمالي الفاتورة", "Invoice total"); CashColumn.Header = UiText.T("نقدي", "Cash");
             VisaColumn.Header = UiText.T("فيزا", "Visa"); MasterColumn.Header = UiText.T("ماستر", "Master");
             DebitColumn.Header = UiText.T("تحويل", "Debit"); CheckColumn.Header = UiText.T("شيك", "Check");
@@ -89,50 +91,42 @@ namespace RaccoonWarehouse.FinancialTransactions.Reports
         private void BackButton_Click(object sender, RoutedEventArgs e) => Close();
 
         private void ExportExcelButton_Click(object sender, RoutedEventArgs e)
+            => AccountingReportExporter.Show(PreviewAction.Excel, BuildReport, this);
+
+        private ReportData BuildReport()
         {
-            if (_currentRows.Count == 0)
+            var report = new ReportData { Title = UiText.T("طرق دفع الفواتير", "Invoice payment methods"), FileName = "InvoicePaymentMethods" }
+                .AddInfo(UiText.T("من تاريخ", "From date"), FromDatePicker.SelectedDate?.ToString("dd/MM/yyyy"))
+                .AddInfo(UiText.T("إلى تاريخ", "To date"), ToDatePicker.SelectedDate?.ToString("dd/MM/yyyy"))
+                .AddInfo(UiText.T("عدد الفواتير", "Invoices"), CountText.Text)
+                .AddInfo(UiText.T("إجمالي الفواتير", "Invoices total"), TotalText.Text);
+            var headers = new[]
             {
-                MessageBox.Show(UiText.T("اعرض التقرير أولاً.", "Show the report first."));
-                return;
-            }
-
-            try
+                UiText.T("الفاتورة", "Invoice"), UiText.T("التاريخ", "Date"), UiText.T("العميل", "Customer"),
+                UiText.T("الصيدلي", "Pharmacist"), UiText.T("إجمالي الفاتورة", "Invoice total"), UiText.T("نقدي", "Cash"),
+                UiText.T("فيزا", "Visa"), UiText.T("ماستر", "Master"), UiText.T("مدى", "Debit"),
+                UiText.T("شيك", "Check"), UiText.T("محفظة", "Mobile"), UiText.T("آجل", "Credit")
+            };
+            report.Sections.Add(ReportSection.Create(headers, _currentRows, row => new object?[]
             {
-                var dialog = new SaveFileDialog { Filter = "Excel File (*.xlsx)|*.xlsx", FileName = "InvoicePaymentMethods.xlsx" };
-                if (dialog.ShowDialog() != true)
-                    return;
-
-                using var workbook = new XLWorkbook();
-                var sheet = workbook.Worksheets.Add("Payment methods");
-                var headers = new[] { "Invoice", "Date", "Customer", "Cashier", "Invoice total", "Cash", "Visa", "Master", "Debit", "Check", "Mobile", "Credit" };
-                for (var column = 0; column < headers.Length; column++) sheet.Cell(1, column + 1).Value = headers[column];
-                sheet.Row(1).Style.Font.Bold = true;
-                for (var index = 0; index < _currentRows.Count; index++)
-                {
-                    var row = _currentRows[index];
-                    sheet.Cell(index + 2, 1).Value = row.InvoiceNumber;
-                    sheet.Cell(index + 2, 2).Value = row.Date;
-                    sheet.Cell(index + 2, 3).Value = row.CustomerName;
-                    sheet.Cell(index + 2, 4).Value = row.CashierName;
-                    sheet.Cell(index + 2, 5).Value = row.InvoiceTotal;
-                    sheet.Cell(index + 2, 6).Value = row.CashAmount;
-                    sheet.Cell(index + 2, 7).Value = row.VisaAmount;
-                    sheet.Cell(index + 2, 8).Value = row.MasterAmount;
-                    sheet.Cell(index + 2, 9).Value = row.DebitAmount;
-                    sheet.Cell(index + 2, 10).Value = row.CheckAmount;
-                    sheet.Cell(index + 2, 11).Value = row.MobileAmount;
-                    sheet.Cell(index + 2, 12).Value = row.CreditAmount;
-                }
-                sheet.Columns().AdjustToContents();
-                var totals = workbook.Worksheets.Add("Totals");
-                totals.Cell(1, 1).Value = "Payment method"; totals.Cell(1, 2).Value = "Total"; totals.Row(1).Style.Font.Bold = true;
-                var totalRows = new[] { ("Cash", _currentRows.Sum(x => x.CashAmount)), ("Visa", _currentRows.Sum(x => x.VisaAmount)), ("Master", _currentRows.Sum(x => x.MasterAmount)), ("Debit", _currentRows.Sum(x => x.DebitAmount)), ("Check", _currentRows.Sum(x => x.CheckAmount)), ("Mobile", _currentRows.Sum(x => x.MobileAmount)), ("Credit", _currentRows.Sum(x => x.CreditAmount)) };
-                for (var index = 0; index < totalRows.Length; index++) { totals.Cell(index + 2, 1).Value = totalRows[index].Item1; totals.Cell(index + 2, 2).Value = totalRows[index].Item2; }
-                totals.Columns().AdjustToContents();
-                workbook.SaveAs(dialog.FileName);
-                MessageBox.Show(UiText.T("تم تصدير التقرير.", "Report exported successfully."));
-            }
-            catch (Exception ex) { MessageBox.Show($"{UiText.T("خطأ", "Error")}: {ex.Message}", UiText.T("خطأ", "Error")); }
+                row.InvoiceNumber, row.Date, row.CustomerName, row.CashierName, row.InvoiceTotal, row.CashAmount,
+                row.VisaAmount, row.MasterAmount, row.DebitAmount, row.CheckAmount, row.MobileAmount, row.CreditAmount
+            }));
+            var totals = new (string Name, decimal Total)[]
+            {
+                (UiText.T("نقدي", "Cash"), _currentRows.Sum(x => x.CashAmount)),
+                (UiText.T("فيزا", "Visa"), _currentRows.Sum(x => x.VisaAmount)),
+                (UiText.T("ماستر", "Master"), _currentRows.Sum(x => x.MasterAmount)),
+                (UiText.T("مدى", "Debit"), _currentRows.Sum(x => x.DebitAmount)),
+                (UiText.T("شيك", "Check"), _currentRows.Sum(x => x.CheckAmount)),
+                (UiText.T("محفظة", "Mobile"), _currentRows.Sum(x => x.MobileAmount)),
+                (UiText.T("آجل", "Credit"), _currentRows.Sum(x => x.CreditAmount))
+            };
+            report.Sections.Add(ReportSection.Create(
+                new[] { UiText.T("طريقة الدفع", "Payment method"), UiText.T("الإجمالي", "Total") },
+                totals, x => new object?[] { x.Name, x.Total },
+                UiText.T("إجمالي طرق الدفع", "Payment method totals")));
+            return report;
         }
 
         private sealed class InvoicePaymentMethodRow

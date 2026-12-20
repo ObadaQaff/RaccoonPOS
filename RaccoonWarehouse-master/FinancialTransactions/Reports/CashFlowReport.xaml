@@ -229,7 +229,7 @@
                           Style="{StaticResource MinimalDataGrid}"
                           MouseDoubleClick="CashFlowGrid_MouseDoubleClick">
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="التاريخ" Binding="{Binding Date, StringFormat=yyyy-MM-dd HH:mm}" Width="180"/>
+                        <DataGridTextColumn Header="التاريخ" Binding="{Binding Date, StringFormat=yyyy-MM-dd hh:mm tt, ConverterCulture=en-US}" Width="180"/>
                         <DataGridTextColumn Header="الاتجاه" Binding="{Binding Direction}" Width="110"/>
                         <DataGridTextColumn Header="طريقة الدفع" Binding="{Binding Method}" Width="140"/>
 
@@ -240,7 +240,7 @@
                         <DataGridTextColumn Header="المصدر" Binding="{Binding SourceType}" Width="180"/>
                         <DataGridTextColumn Header="رقم السند" Binding="{Binding DocumentNumber}" Width="140"/>
                         <DataGridTextColumn Header="المستخدم" Binding="{Binding UserName}" Width="180"/>
-                        <DataGridTextColumn Header="الكاشير" Binding="{Binding CashierName}" Width="160"/>
+                        <DataGridTextColumn Header="الصيدلي" Binding="{Binding CashierName}" Width="160"/>
                         <DataGridTextColumn Header="الحالة" Binding="{Binding StatusText}" Width="110"/>
                         <DataGridTextColumn Header="ملاحظات" Binding="{Binding Notes}" Width="*"/>
                     </DataGrid.Columns>

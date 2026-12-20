@@ -7,6 +7,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
+using RaccoonWarehouse.Helpers.Reports;
 
 namespace RaccoonWarehouse.Reports
 {
@@ -15,12 +16,14 @@ namespace RaccoonWarehouse.Reports
         private readonly IStockReportService _stockReportService;
         private List<PriceListRowDto> _rows = new();
 
-        public PriceListReport(IStockReportService stockReportService)
+        public PriceListReport(IStockReportService stockReportService, RaccoonWarehouse.Core.Permissions.IPermissionService permissions)
         {
             
             InitializeComponent();
             _stockReportService = stockReportService;
             UiText.ApplyWindow(this);
+            if (!permissions.Can("Inventory.Products.Cost", RaccoonWarehouse.Domain.Enums.PermissionOperation.View))
+                PurchasePriceColumn.Visibility = Visibility.Collapsed;
             Loaded += PriceListReport_Loaded;
         }
 
@@ -50,6 +53,17 @@ namespace RaccoonWarehouse.Reports
                 WindowManager.ShowDialog<UpdateProduct>(WindowSizeType.MediumRectangle, window => window.Initialize(row.ProductId));
         }
 
+        private void ExportBtn_Click(object sender, RoutedEventArgs e) => AccountingReportExporter.Run(sender, BuildReport, this);
+
+        private ReportData BuildReport()
+            => new ReportData { Title = UiText.T("قائمة الأسعار", "Price list"), FileName = "PriceList" }
+                .AddInfo(UiText.T("البحث", "Search"), SearchTextBox.Text)
+                .AddInfo(UiText.T("الباركود", "Barcode"), BarcodeTextBox.Text)
+                .AddInfo(UiText.T("الوحدة", "Unit"), UnitTextBox.Text)
+                .AddInfo(UiText.T("عدد الأسطر", "Rows"), TotalItemsText.Text)
+                .AddInfo(UiText.T("عدد الأصناف", "Products"), TotalProductsText.Text)
+                .AddSection(AccountingReportExporter.FromDataGrid(PriceListGrid));
+
         private void BackBtn_Click(object sender, RoutedEventArgs e)
         {
             Close();
@@ -57,18 +71,31 @@ namespace RaccoonWarehouse.Reports
 
         private void GenerateReportBtn_Click(object sender, RoutedEventArgs e)
         {
-            var search = SearchTextBox.Text?.Trim();
-            var rows = _rows.AsEnumerable();
+            ApplyLocalFilters();
+        }
 
-            if (!string.IsNullOrWhiteSpace(search))
-            {
-                rows = rows.Where(x =>
-                    x.ItemName.Contains(search, StringComparison.OrdinalIgnoreCase) ||
-                    x.ItemID.Contains(search, StringComparison.OrdinalIgnoreCase) ||
-                    x.UnitName.Contains(search, StringComparison.OrdinalIgnoreCase));
-            }
+        private void LocalFilter_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
+        {
+            if (IsLoaded)
+                ApplyLocalFilters();
+        }
 
-            ApplyRows(rows.ToList());
+        // Product name / barcode / unit filters run on the loaded rows (no extra DB call).
+        private void ApplyLocalFilters()
+        {
+            var nameParts = (SearchTextBox.Text ?? string.Empty).Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var barcode = (BarcodeTextBox.Text ?? string.Empty).Trim();
+            var unit = (UnitTextBox.Text ?? string.Empty).Trim();
+
+            var rows = _rows.Where(x =>
+                    (nameParts.Length == 0 || nameParts.All(part => (x.ItemName ?? string.Empty).Contains(part, StringComparison.CurrentCultureIgnoreCase)))
+                    && (barcode.Length == 0
+                        || (x.ItemID ?? string.Empty).Contains(barcode, StringComparison.OrdinalIgnoreCase)
+                        || (x.Barcode ?? string.Empty).Contains(barcode, StringComparison.OrdinalIgnoreCase))
+                    && (unit.Length == 0 || (x.UnitName ?? string.Empty).Contains(unit, StringComparison.CurrentCultureIgnoreCase)))
+                .ToList();
+
+            ApplyRows(rows);
         }
     }
 }

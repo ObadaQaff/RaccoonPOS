@@ -18,6 +18,7 @@ public interface IEmployeeService
     Task<IReadOnlyList<EmployeeListItemDto>> SearchAsync(string? search, EmployeeStatus? status = EmployeeStatus.Active, UserRole? userRole = null, EmploymentContractType? contractType = null, int? primaryBranchId = null, int? shiftTemplateId = null, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<UserRole>> GetEmployeeRolesAsync(CancellationToken cancellationToken = default);
     Task<EmployeeDetailsDto?> GetAsync(int id, CancellationToken cancellationToken = default);
+    Task<EmployeeDetailsDto?> GetByUserIdAsync(int userId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<EmployeeLookupDto>> GetBranchesAsync(CancellationToken cancellationToken = default);
     Task<Result<int>> CreateBranchAsync(string code, string name, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<EmployeeUserLookupDto>> GetUsersAsync(CancellationToken cancellationToken = default);
@@ -111,6 +112,17 @@ public sealed class EmployeeService : IEmployeeService
         return new EmployeeDetailsDto(ToEditDto(employee), branches, shifts);
     }
 
+    public async Task<EmployeeDetailsDto?> GetByUserIdAsync(int userId, CancellationToken cancellationToken = default)
+    {
+        RequireEnabled();
+        Require(PermissionLevel.View);
+        var employeeId = await _db.Employees.AsNoTracking()
+            .Where(x => x.UserId == userId)
+            .Select(x => (int?)x.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+        return employeeId is int id ? await GetAsync(id, cancellationToken) : null;
+    }
+
     public async Task<IReadOnlyList<EmployeeLookupDto>> GetBranchesAsync(CancellationToken cancellationToken = default)
     {
         RequireEnabled();
@@ -126,7 +138,12 @@ public sealed class EmployeeService : IEmployeeService
         RequireEnabled();
         Require(PermissionLevel.View);
 
-        var query = _db.Set<User>().AsNoTracking().AsQueryable();
+        // External parties share the User table but can never be employees.
+        var query = _db.Set<User>().AsNoTracking()
+            .Where(x => x.Role != UserRole.Customer
+                && x.Role != UserRole.Supplier
+                && x.Role != UserRole.Pharmacy
+                && x.Role != UserRole.PharmaceuticalWarehouse);
         if (!string.IsNullOrWhiteSpace(search))
         {
             var term = search.Trim();
@@ -208,13 +225,26 @@ public sealed class EmployeeService : IEmployeeService
             return Result<int>.Ok(ownEmployee.Id, "Profile updated.");
         }
 
-        Require(PermissionLevel.Manage);
         if (string.IsNullOrWhiteSpace(model.FullName) || string.IsNullOrWhiteSpace(model.PhoneNumber))
             return Result<int>.ValidationFail(new List<string> { "Full name and phone number are required." });
         if (model.ContractEndDate.HasValue && model.ContractEndDate.Value.Date < model.ContractStartDate.Date)
             return Result<int>.ValidationFail(new List<string> { "Contract end date cannot be before the start date." });
         if (model.PrimaryBranchId <= 0 || !await _db.Branches.AsNoTracking().AnyAsync(x => x.Id == model.PrimaryBranchId, cancellationToken))
             return Result<int>.ValidationFail(new List<string> { "A valid primary branch is required." });
+
+        if (model.UserId is int linkedUserId)
+        {
+            var linkedUser = await _db.Set<User>().AsNoTracking()
+                .Where(x => x.Id == linkedUserId)
+                .Select(x => new { x.Role })
+                .SingleOrDefaultAsync(cancellationToken);
+            if (linkedUser == null)
+                return Result<int>.ValidationFail(new List<string> { "حساب المستخدم غير موجود. / User account was not found." });
+            if (linkedUser.Role is UserRole.Customer or UserRole.Supplier or UserRole.Pharmacy or UserRole.PharmaceuticalWarehouse)
+                return Result<int>.ValidationFail(new List<string> { "لا يمكن ربط موظف بحساب عميل أو مورد أو جهة خارجية. / An employee cannot be linked to a customer, supplier or external party account." });
+            if (await _db.Employees.AsNoTracking().AnyAsync(x => x.UserId == linkedUserId && x.Id != model.Id, cancellationToken))
+                return Result<int>.ValidationFail(new List<string> { "هذا الحساب مرتبط بموظف آخر. / This account is already linked to another employee." });
+        }
 
         Employee entity;
         if (model.Id == 0)

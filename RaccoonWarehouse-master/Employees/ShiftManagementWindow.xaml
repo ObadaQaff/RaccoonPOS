@@ -1,8 +1,128 @@
-<Window x:Class="RaccoonWarehouse.Employees.ShiftManagementWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Shift Templates / قوالب الورديات" Width="1180" Height="760" WindowStartupLocation="CenterOwner" FlowDirection="RightToLeft" Background="{StaticResource AppPageBackgroundBrush}">
-    <Grid Margin="24">
-        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-        <Grid Margin="0,0,0,18"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel><TextBlock Text="Shift Templates / قوالب الورديات" FontSize="30" FontWeight="Bold" Foreground="{StaticResource AppTextBrush}"/><TextBlock Text="Define reusable working hours and overnight shifts / عرّف ساعات العمل والورديات الليلية" Margin="0,6,0,0" Foreground="{StaticResource AppMutedTextBrush}" FontSize="14"/></StackPanel><Border Grid.Column="1" Style="{StaticResource AppCardBorderStyle}" Padding="18,10"><StackPanel><TextBlock Text="Templates / القوالب" Foreground="{StaticResource AppMutedTextBrush}" HorizontalAlignment="Center"/><TextBlock Text="Manage" FontSize="20" FontWeight="Bold" Foreground="{StaticResource AppPrimaryDarkBrush}" HorizontalAlignment="Center"/></StackPanel></Border></Grid>
-        <Border Grid.Row="1" Style="{StaticResource AppCardBorderStyle}" Padding="16" Margin="0,0,0,14"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel Margin="6"><TextBlock Text="Name / اسم الوردية" Style="{StaticResource AppFieldLabelStyle}"/><TextBox x:Name="ShiftName" Style="{StaticResource AppTextInputStyle}"/></StackPanel><StackPanel Grid.Column="1" Margin="6"><TextBlock Text="Start / البداية" Style="{StaticResource AppFieldLabelStyle}"/><TextBox x:Name="StartTime" Style="{StaticResource AppTextInputStyle}" Text="08:00"/></StackPanel><StackPanel Grid.Column="2" Margin="6"><TextBlock Text="End / النهاية" Style="{StaticResource AppFieldLabelStyle}"/><TextBox x:Name="EndTime" Style="{StaticResource AppTextInputStyle}" Text="16:00"/></StackPanel><StackPanel Grid.Column="3" Margin="6"><TextBlock Text="Working days / أيام العمل" Style="{StaticResource AppFieldLabelStyle}"/><ListBox x:Name="WorkingDay" Height="86" SelectionMode="Multiple"/></StackPanel><StackPanel Grid.Column="4" Margin="10,24,6,0"><CheckBox x:Name="Overnight" Content="Overnight / ليلية" Margin="0,0,0,8"/><Button Content="Save / حفظ" Width="110" Style="{StaticResource AppHeroButtonStyle}" Click="Save_Click"/></StackPanel></Grid></Border>
-        <Border Grid.Row="2" Style="{StaticResource AppCardBorderStyle}" Padding="14"><Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions><DockPanel Margin="4,0,4,10"><TextBlock Text="Saved templates / القوالب المحفوظة" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource AppTextBrush}"/><TextBlock DockPanel.Dock="Left" Text="Use these templates later for employee assignments / تستخدم لاحقاً لتوزيع الموظفين" Foreground="{StaticResource AppMutedTextBrush}" VerticalAlignment="Center"/></DockPanel><DataGrid Grid.Row="1" x:Name="ShiftsGrid" AutoGenerateColumns="False" IsReadOnly="True" Style="{StaticResource AppModernDataGridStyle}"><DataGrid.Columns><DataGridTextColumn Header="Name / الاسم" Binding="{Binding Name}" Width="2*"/><DataGridTextColumn Header="Start / البداية" Binding="{Binding StartTime}" Width="*"/><DataGridTextColumn Header="End / النهاية" Binding="{Binding EndTime}" Width="*"/><DataGridCheckBoxColumn Header="Overnight / ليلية" Binding="{Binding IsOvernight}" Width="*"/><DataGridTextColumn Header="Days / الأيام" Binding="{Binding WorkingDays}" Width="2*"/></DataGrid.Columns></DataGrid></Grid></Border>
+<Window x:Class="RaccoonWarehouse.Employees.ShiftManagementWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Shift Templates / قوالب الورديات" Width="1280" Height="860" MinWidth="1100" MinHeight="700"
+        WindowStartupLocation="CenterOwner" FlowDirection="RightToLeft"
+        Background="{StaticResource Doc.PageBackground}"
+        FontFamily="Tajawal, Segoe UI" FontSize="14">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="64"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- HEADER -->
+        <Border Grid.Row="0" Style="{StaticResource Doc.HeaderBar}">
+            <Grid>
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <TextBlock x:Name="TitleText" Style="{StaticResource Doc.HeaderTitle}"/>
+                    <TextBlock x:Name="SubtitleText" Foreground="#D9ECF8" FontSize="12" HorizontalAlignment="Center"/>
+                </StackPanel>
+                <Button x:Name="RosterButton" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="16,0" Style="{StaticResource Doc.SecondaryButton}" Click="Roster_Click"/>
+            </Grid>
+        </Border>
+
+        <Grid Grid.Row="1" Margin="24,16,24,16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="340"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- ====== FORM ====== -->
+            <Border Grid.Column="0" Style="{StaticResource Doc.Card}" Margin="0,0,14,0" VerticalAlignment="Top">
+                <StackPanel>
+                    <TextBlock x:Name="FormTitle" Style="{StaticResource Doc.CardTitle}"/>
+                    <TextBlock x:Name="NameLabel" Style="{StaticResource Doc.FieldLabel}"/>
+                    <TextBox x:Name="ShiftName" Style="{StaticResource Doc.InputBox}" Margin="0,0,0,10"/>
+                    <UniformGrid Rows="1" Margin="0,0,0,4">
+                        <StackPanel Margin="0,0,6,0">
+                            <TextBlock x:Name="StartLabel" Style="{StaticResource Doc.FieldLabel}"/>
+                            <TextBox x:Name="StartTime" Style="{StaticResource Doc.InputBox}" FlowDirection="LeftToRight" LostFocus="Time_LostFocus"/>
+                        </StackPanel>
+                        <StackPanel>
+                            <TextBlock x:Name="EndLabel" Style="{StaticResource Doc.FieldLabel}"/>
+                            <TextBox x:Name="EndTime" Style="{StaticResource Doc.InputBox}" FlowDirection="LeftToRight" LostFocus="Time_LostFocus"/>
+                        </StackPanel>
+                    </UniformGrid>
+                    <TextBlock x:Name="TimeHint" FontSize="12" Foreground="#5B6B7A" Margin="0,0,0,8"/>
+                    <CheckBox x:Name="Overnight" Margin="0,0,0,10"/>
+                    <TextBlock x:Name="DaysLabel" Style="{StaticResource Doc.FieldLabel}"/>
+                    <ListBox x:Name="WorkingDay" Height="150" SelectionMode="Multiple" DisplayMemberPath="Name" Margin="0,0,0,14"/>
+                    <UniformGrid Rows="1">
+                        <Button x:Name="SaveButton" Style="{StaticResource Doc.PrimaryButton}" MinWidth="0" Margin="0,0,6,0" Click="Save_Click"/>
+                        <Button x:Name="NewButton" Style="{StaticResource Doc.SecondaryButton}" MinWidth="0" Margin="0,0,6,0" Click="New_Click"/>
+                        <Button x:Name="ToggleActiveButton" Style="{StaticResource Doc.DangerButton}" MinWidth="0" IsEnabled="False" Click="ToggleActive_Click"/>
+                    </UniformGrid>
+                    <TextBlock x:Name="MessageText" Margin="0,10,0,0" TextWrapping="Wrap" Foreground="#C62828"/>
+                </StackPanel>
+            </Border>
+
+            <Grid Grid.Column="1">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <!-- ====== LIST ====== -->
+                <Border Grid.Row="0" Style="{StaticResource Doc.Card}" Margin="0">
+                    <DockPanel>
+                        <TextBlock x:Name="ListTitle" DockPanel.Dock="Top" Style="{StaticResource Doc.CardTitle}"/>
+                        <DataGrid x:Name="ShiftsGrid" Style="{StaticResource Doc.DataGrid}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                                  SelectionMode="Single" SelectionChanged="ShiftsGrid_SelectionChanged">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn x:Name="NameColumn" Binding="{Binding Name}" Width="1.6*"/>
+                                <DataGridTextColumn x:Name="StartColumn" Binding="{Binding StartText}" Width="*"/>
+                                <DataGridTextColumn x:Name="EndColumn" Binding="{Binding EndText}" Width="*"/>
+                                <DataGridTextColumn x:Name="OvernightColumn" Binding="{Binding OvernightText}" Width="0.7*"/>
+                                <DataGridTextColumn x:Name="DaysColumn" Binding="{Binding DaysText}" Width="2*"/>
+                                <DataGridTextColumn x:Name="AssignmentsColumn" Binding="{Binding ActiveAssignments}" Width="0.8*"/>
+                                <DataGridTextColumn x:Name="StatusColumn" Binding="{Binding StatusText}" Width="0.8*"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </DockPanel>
+                </Border>
+
+                <!-- ====== EMPLOYEES OF THE SELECTED SHIFT ====== -->
+                <Border x:Name="EmployeesCard" Grid.Row="1" Style="{StaticResource Doc.Card}" Margin="0,14,0,0" Visibility="Collapsed">
+                    <DockPanel>
+                        <TextBlock x:Name="EmployeesTitle" DockPanel.Dock="Top" Style="{StaticResource Doc.CardTitle}"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="360"/>
+                            </Grid.ColumnDefinitions>
+
+                            <Grid Grid.Column="0" Height="250" Margin="0,0,14,0">
+                                <DataGrid x:Name="ShiftEmployeesGrid" Style="{StaticResource Doc.DataGrid}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                                          SelectionMode="Single" SelectionChanged="ShiftEmployeesGrid_SelectionChanged">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn x:Name="ShiftEmployeeColumn" Binding="{Binding EmployeeName}" Width="1.3*"/>
+                                        <DataGridTextColumn x:Name="ShiftEmployeeDaysColumn" Binding="{Binding DaysText}" Width="2*"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <TextBlock x:Name="EmployeesEmptyText" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="#5B6B7A" IsHitTestVisible="False"/>
+                            </Grid>
+
+                            <StackPanel Grid.Column="1">
+                                <TextBlock x:Name="EmployeePickLabel" Style="{StaticResource Doc.FieldLabel}"/>
+                                <ComboBox x:Name="EmployeePick" Style="{StaticResource Doc.ComboBox}" DisplayMemberPath="Name" SelectedValuePath="Id"
+                                          IsEditable="True" IsTextSearchEnabled="True" TextSearch.TextPath="Name" Margin="0,0,0,8"
+                                          SelectionChanged="EmployeePick_SelectionChanged"/>
+                                <TextBlock x:Name="EmployeeDaysLabel" Style="{StaticResource Doc.FieldLabel}"/>
+                                <WrapPanel x:Name="EmployeeDaysPanel" Margin="0,0,0,8"/>
+                                <TextBlock x:Name="EmployeeFromLabel" Style="{StaticResource Doc.FieldLabel}"/>
+                                <DatePicker x:Name="EmployeeFromDate" Style="{StaticResource Doc.DatePicker}" Margin="0,0,0,10"/>
+                                <UniformGrid Rows="1">
+                                    <Button x:Name="SaveEmployeeDaysButton" Style="{StaticResource Doc.PrimaryButton}" MinWidth="0" Margin="0,0,6,0" Click="SaveEmployeeDays_Click"/>
+                                    <Button x:Name="RemoveEmployeeButton" Style="{StaticResource Doc.DangerButton}" MinWidth="0" Margin="0,0,6,0" IsEnabled="False" Click="RemoveEmployee_Click"/>
+                                    <Button x:Name="NewEmployeeButton" Style="{StaticResource Doc.SecondaryButton}" MinWidth="0" Click="NewEmployee_Click"/>
+                                </UniformGrid>
+                                <TextBlock x:Name="EmployeeMessage" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Grid>
+                    </DockPanel>
+                </Border>
+            </Grid>
+        </Grid>
     </Grid>
 </Window>

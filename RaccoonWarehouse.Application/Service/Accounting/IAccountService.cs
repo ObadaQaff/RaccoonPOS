@@ -16,8 +16,10 @@ public interface IAccountService
             string? accountCode = null,
             string? accountTypeCode = null,
             bool? isPosting = null,
-            string? description = null);
-    Task UpdateAsync(int id, string name, bool isActive);
+            string? description = null,
+            bool allowManualEntry = true);
+    Task UpdateAsync(int id, string name, string? description, bool isPosting, bool allowManualEntry);
     Task DeactivateAsync(int id);
+    Task ReactivateAsync(int id);
     Task<AccountBalanceDto> GetBalanceAsync(int id);
 }

@@ -1,0 +1,123 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+ <!-- Fonts are WPF Resource items, relative to this dictionary. Keep Fonts beside it. -->
+ <FontFamily x:Key="Workspace.FontFamily">../../Assets/Fonts/Tajawal/#Tajawal</FontFamily>
+ <!-- Proposed palette. Replace these tokens with the application's actual brand resources. -->
+
+ <!-- The System: logo-inspired cyan and turquoise; deeper text tones for readability. -->
+ <SolidColorBrush x:Key="Workspace.BrandBlue" Color="#12AEE3"/>
+ <SolidColorBrush x:Key="Workspace.BrandTurquoise" Color="#16C5B2"/>
+ <SolidColorBrush x:Key="Workspace.BlueSoft" Color="#EAF8FE"/>
+ <SolidColorBrush x:Key="Workspace.TurquoiseSoft" Color="#E9FBF7"/>
+ <SolidColorBrush x:Key="Workspace.BlueText" Color="#007CA9"/>
+ <SolidColorBrush x:Key="Workspace.TurquoiseText" Color="#087E72"/>
+ <SolidColorBrush x:Key="Workspace.BrandButtonText" Color="#08394B"/>
+ <LinearGradientBrush x:Key="Workspace.BrandGradient" StartPoint="0,0" EndPoint="1,0">
+  <GradientStop Color="#12AEE3" Offset="0"/><GradientStop Color="#16C5B2" Offset="1"/>
+ </LinearGradientBrush>
+ <SolidColorBrush x:Key="Workspace.Background" Color="#FFFFFF"/>
+ <SolidColorBrush x:Key="Workspace.Surface" Color="#FFFFFF"/>
+ <SolidColorBrush x:Key="Workspace.Ink" Color="#172B36"/>
+ <SolidColorBrush x:Key="Workspace.Muted" Color="#617580"/>
+ <SolidColorBrush x:Key="Workspace.Accent" Color="#007CA9"/>
+ <SolidColorBrush x:Key="Workspace.AccentSoft" Color="#EAF8FE"/>
+ <SolidColorBrush x:Key="Workspace.OnAccent" Color="#FFFFFF"/>
+ <SolidColorBrush x:Key="Workspace.Line" Color="#E1E9EC"/>
+ <Style x:Key="Workspace.Body" TargetType="TextBlock">
+  <Setter Property="FontFamily" Value="{DynamicResource Workspace.FontFamily}"/>
+  <Setter Property="Foreground" Value="{DynamicResource Workspace.Ink}"/>
+  <Setter Property="FontSize" Value="14"/>
+  <Setter Property="TextWrapping" Value="Wrap"/>
+ </Style>
+ <Style x:Key="Workspace.MutedText" TargetType="TextBlock" BasedOn="{StaticResource Workspace.Body}">
+  <Setter Property="Foreground" Value="{DynamicResource Workspace.Muted}"/>
+  <Setter Property="FontSize" Value="12"/>
+ </Style>
+ <Style x:Key="Workspace.Heading" TargetType="TextBlock" BasedOn="{StaticResource Workspace.Body}">
+  <Setter Property="FontSize" Value="18"/><Setter Property="FontWeight" Value="Bold"/>
+ </Style>
+ <Style x:Key="Workspace.Card" TargetType="Border">
+  <Setter Property="Background" Value="{DynamicResource Workspace.Surface}"/>
+  <Setter Property="CornerRadius" Value="16"/><Setter Property="Padding" Value="22"/>
+  <Setter Property="Margin" Value="0,0,0,16"/>
+ </Style>
+ <Style x:Key="Workspace.Action" TargetType="Button">
+  <Setter Property="FontFamily" Value="{DynamicResource Workspace.FontFamily}"/>
+  <Setter Property="Background" Value="{DynamicResource Workspace.Surface}"/>
+  <Setter Property="Foreground" Value="{DynamicResource Workspace.Ink}"/>
+  <Setter Property="BorderBrush" Value="{DynamicResource Workspace.Line}"/>
+  <Setter Property="BorderThickness" Value="1"/>
+  <Setter Property="Padding" Value="16,12"/><Setter Property="Margin" Value="4"/>
+  <Setter Property="MinHeight" Value="44"/><Setter Property="FontSize" Value="14"/>
+  <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+  <Setter Property="Cursor" Value="Hand"/>
+  <Setter Property="Template"><Setter.Value>
+   <ControlTemplate TargetType="Button">
+    <Border x:Name="ButtonBorder" Background="{TemplateBinding Background}"
+      BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+      CornerRadius="10" Padding="{TemplateBinding Padding}">
+     <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+       VerticalAlignment="Center" RecognizesAccessKey="True"/>
+    </Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ButtonBorder" Property="Opacity" Value="0.82"/></Trigger>
+     <Trigger Property="IsPressed" Value="True"><Setter TargetName="ButtonBorder" Property="Opacity" Value="0.65"/></Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter TargetName="ButtonBorder" Property="Opacity" Value="0.45"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate>
+  </Setter.Value></Setter>
+ </Style>
+ <Style x:Key="Workspace.PrimaryAction" TargetType="Button" BasedOn="{StaticResource Workspace.Action}">
+  <Setter Property="Background" Value="{DynamicResource Workspace.Accent}"/>
+  <Setter Property="Foreground" Value="{DynamicResource Workspace.OnAccent}"/>
+  <Setter Property="BorderThickness" Value="0"/>
+ </Style>
+ <DataTemplate x:Key="Workspace.QuickActionTemplate">
+  <Button Style="{StaticResource Workspace.Action}" Command="{Binding Command}"
+    AutomationProperties.Name="{Binding Title}" ToolTip="{Binding Subtitle}">
+   <StackPanel><TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+    <TextBlock Text="{Binding Subtitle}" Style="{StaticResource Workspace.MutedText}" Margin="0,5,0,0"/>
+   </StackPanel>
+  </Button>
+ </DataTemplate>
+ <DataTemplate x:Key="Workspace.HighlightTemplate">
+  <Border Background="{DynamicResource Workspace.AccentSoft}" CornerRadius="12" Padding="16" Margin="4">
+   <StackPanel><TextBlock Text="{Binding Label}" Style="{StaticResource Workspace.MutedText}"/>
+    <TextBlock Text="{Binding Value}" Style="{StaticResource Workspace.Heading}" Margin="0,8,0,0"/>
+    <TextBlock Text="{Binding Context}" Style="{StaticResource Workspace.MutedText}" Margin="0,4,0,0"/>
+   </StackPanel>
+  </Border>
+ </DataTemplate>
+ <DataTemplate x:Key="Workspace.TaskTemplate">
+  <Button Style="{StaticResource Workspace.Action}" Command="{Binding Command}" AutomationProperties.Name="{Binding Title}">
+   <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+    <StackPanel Margin="0,0,0,0"><TextBlock Text="{Binding Title}" TextWrapping="Wrap"/>
+     <TextBlock Text="{Binding Subtitle}" Style="{StaticResource Workspace.MutedText}" Margin="0,5,0,0"/>
+    </StackPanel>
+    <TextBlock Grid.Column="1" Text="{Binding Status}" Style="{StaticResource Workspace.MutedText}" Margin="16,0,0,0" VerticalAlignment="Center"/>
+   </Grid>
+  </Button>
+ </DataTemplate>
+ <DataTemplate x:Key="Workspace.NoticeTemplate">
+  <StackPanel Margin="0,8,0,12"><TextBlock Text="{Binding Title}" Style="{StaticResource Workspace.Body}"/>
+   <TextBlock Text="{Binding Subtitle}" Style="{StaticResource Workspace.MutedText}" Margin="0,5,0,0"/>
+  </StackPanel>
+ </DataTemplate>
+ <Style x:Key="Workspace.RefinedButton" TargetType="Button" BasedOn="{StaticResource Workspace.Action}">
+  <Setter Property="Margin" Value="0"/><Setter Property="Padding" Value="24"/>
+  <Setter Property="VerticalContentAlignment" Value="Center"/>
+  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+   <Border x:Name="Surface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+           BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="20" Padding="{TemplateBinding Padding}">
+    <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+   </Border>
+   <ControlTemplate.Triggers>
+    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="#7DCFD9"/></Trigger>
+    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource Workspace.BlueText}"/><Setter TargetName="Surface" Property="BorderThickness" Value="2"/></Trigger>
+    <Trigger Property="IsPressed" Value="True"><Setter TargetName="Surface" Property="Opacity" Value="0.85"/></Trigger>
+    <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Surface" Property="Opacity" Value="0.4"/></Trigger>
+   </ControlTemplate.Triggers>
+  </ControlTemplate></Setter.Value></Setter>
+ </Style>
+</ResourceDictionary>

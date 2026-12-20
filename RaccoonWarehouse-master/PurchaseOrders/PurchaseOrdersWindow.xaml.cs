@@ -1,10 +1,13 @@
 using RaccoonWarehouse.Application.Service.PurchaseOrders;
 using RaccoonWarehouse.Common.Loading;
 using RaccoonWarehouse.Core.Common;
+using RaccoonWarehouse.Core.Permissions;
 using RaccoonWarehouse.Domain.Enums;
 using RaccoonWarehouse.Domain.PurchaseOrders.DTOs;
 using RaccoonWarehouse.Domain.Products;
+using RaccoonWarehouse.GoodsReceipts;
 using RaccoonWarehouse.Helpers.Localization;
+using RaccoonWarehouse.Navigation;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Windows;
@@ -13,6 +16,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
+using PurchasingText = RaccoonWarehouse.Localization.PurchasingText;
 
 namespace RaccoonWarehouse.PurchaseOrders;
 
@@ -20,6 +24,7 @@ public partial class PurchaseOrdersWindow : Window
 {
     private readonly IPurchaseOrderService _service;
     private readonly ILoadingService _loadingService;
+    private readonly IPermissionService _permissions;
     private readonly ObservableCollection<PurchaseOrderReadDto> _orders = new();
     private readonly ICollectionView _ordersView;
     private List<string> _supplierNames = new();
@@ -29,12 +34,21 @@ public partial class PurchaseOrdersWindow : Window
     private bool _orderOperationActive;
     private bool _canApprove;
     private bool _canReject;
-    private bool _canMarkPaid;
+    private bool _canReceive;
+    private bool _canCreate;
+    private bool _canCancel;
+    private bool _canPrint;
+    private bool _canEdit;
+    private int? _initialOrderId;
+
+    public void SelectOrder(int id) => _initialOrderId = id;
 
     public PurchaseOrdersWindow(
         IPurchaseOrderService service,
-        ILoadingService loadingService)
+        ILoadingService loadingService,
+        IPermissionService permissions)
     {
+        _permissions = permissions;
         _service = service;
         _loadingService = loadingService;
         
@@ -72,20 +86,38 @@ public partial class PurchaseOrdersWindow : Window
             var result = await _service.GetAllAsync();
             if (!result.Success)
             {
-                MessageBox.Show(result.Message, UiText.T("خطأ", "Error"), MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(PurchasingText.Message(result.Message), UiText.T("خطأ", "Error"), MessageBoxButton.OK, MessageBoxImage.Error);
                 return;
             }
 
             _orders.Clear();
             foreach (var order in result.Data ?? new List<PurchaseOrderReadDto>())
+            {
+                order.ReceiptProgressText = GetReceiptProgressText(order.ReceiptProgress);
                 _orders.Add(order);
+            }
 
-            _canApprove = true;
-            _canReject = true;
-            _canMarkPaid = true;
+            var canPost = _permissions.Can("Purchasing.PurchaseOrders", PermissionOperation.Post);
+            _canApprove = canPost;
+            _canReject = canPost;
+            _canReceive = _permissions.Can("Purchasing.PurchaseRequests", PermissionOperation.Create);
+            _canCreate = _permissions.Can("Purchasing.PurchaseOrders", PermissionOperation.Create);
+            _canCancel = _permissions.Can("Purchasing.PurchaseOrders", PermissionOperation.Delete);
+            _canPrint = _permissions.Can("Purchasing.PurchaseOrders", PermissionOperation.Print);
+            _canEdit = _permissions.Can("Purchasing.PurchaseOrders", PermissionOperation.Edit);
 
             ReloadSupplierSuggestions();
             _ordersView?.Refresh();
+            if (_initialOrderId is int orderId)
+            {
+                var selected = _orders.FirstOrDefault(x => x.Id == orderId);
+                if (selected != null)
+                {
+                    OrdersGrid.SelectedItem = selected;
+                    OrdersGrid.ScrollIntoView(selected);
+                }
+                _initialOrderId = null;
+            }
             UpdateStatusCounters();
             UpdateSelectedOrder();
             UpdateActionButtons();
@@ -211,17 +243,17 @@ public partial class PurchaseOrdersWindow : Window
         var submittedOrders = visibleOrders.Where(x => x.Status == PurchaseOrderStatus.Submitted).ToList();
         var approvedOrders = visibleOrders.Where(x => x.Status == PurchaseOrderStatus.Approved).ToList();
         var rejectedOrders = visibleOrders.Where(x => x.Status == PurchaseOrderStatus.Rejected).ToList();
-        var paidOrders = visibleOrders.Where(x => x.PaymentStatus == PurchaseOrderPaymentStatus.Paid).ToList();
+        var receivedOrders = visibleOrders.Where(x => x.ReceiptProgress == PurchaseOrderReceiptProgress.Full).ToList();
 
-        SubmittedHeadingText.Text = $"Submitted ({submittedOrders.Count})";
-        ApprovedHeadingText.Text = $"Approved ({approvedOrders.Count})";
-        RejectedHeadingText.Text = $"Rejected ({rejectedOrders.Count})";
-        PaidHeadingText.Text = $"Paid ({paidOrders.Count})";
+        SubmittedHeadingText.Text = UiText.T($"مقدم ({submittedOrders.Count})", $"Submitted ({submittedOrders.Count})");
+        ApprovedHeadingText.Text = UiText.T($"معتمد ({approvedOrders.Count})", $"Approved ({approvedOrders.Count})");
+        RejectedHeadingText.Text = UiText.T($"مرفوض ({rejectedOrders.Count})", $"Rejected ({rejectedOrders.Count})");
+        PaidHeadingText.Text = UiText.T($"مستلم بالكامل ({receivedOrders.Count})", $"Fully received ({receivedOrders.Count})");
 
-        SubmittedAmountText.Text = $"Amount: {submittedOrders.Sum(x => x.TotalAmount):N3}";
-        ApprovedAmountText.Text = $"Amount: {approvedOrders.Sum(x => x.TotalAmount):N3}";
-        RejectedAmountText.Text = $"Amount: {rejectedOrders.Sum(x => x.TotalAmount):N3}";
-        PaidAmountText.Text = $"Amount: {paidOrders.Sum(x => x.TotalAmount):N3}";
+        SubmittedAmountText.Text = FormatAmount(submittedOrders.Sum(x => x.TotalAmount));
+        ApprovedAmountText.Text = FormatAmount(approvedOrders.Sum(x => x.TotalAmount));
+        RejectedAmountText.Text = FormatAmount(rejectedOrders.Sum(x => x.TotalAmount));
+        PaidAmountText.Text = FormatAmount(receivedOrders.Sum(x => x.TotalAmount));
     }
 
     private bool IsOrderVisible(object item)
@@ -261,19 +293,26 @@ public partial class PurchaseOrdersWindow : Window
         }
 
         SelectedStatusText.Text = UiText.T(
-            $"{selected.OrderNumber} | {GetStatusText(selected.Status)} | الدفع: {GetPaymentStatusText(selected.PaymentStatus)}",
-            $"{selected.OrderNumber} | {GetStatusText(selected.Status)} | Payment: {GetPaymentStatusText(selected.PaymentStatus)}");
+            $"{selected.OrderNumber} | {GetStatusText(selected.Status)} | الاستلام: {selected.ReceiptProgressText}",
+            $"{selected.OrderNumber} | {GetStatusText(selected.Status)} | Receipt: {selected.ReceiptProgressText}");
     }
+
+    private static string FormatAmount(decimal amount) =>
+        UiText.T($"المبلغ: {amount:N3}", $"Amount: {amount:N3}");
+
+    private static Visibility VisibleIf(bool visible) => visible ? Visibility.Visible : Visibility.Collapsed;
 
     private void UpdateActionButtons()
     {
         var selected = OrdersGrid.SelectedItem as PurchaseOrderReadDto;
-        var canPay = selected != null &&
-                     selected.Status != PurchaseOrderStatus.Rejected &&
-                     selected.Status != PurchaseOrderStatus.Cancelled &&
-                     selected.PaymentStatus != PurchaseOrderPaymentStatus.Paid;
-
-        PaidButton.Visibility = canPay && _canMarkPaid ? Visibility.Visible : Visibility.Collapsed;
+        NewOrderButton.Visibility = VisibleIf(_canCreate);
+        DetailsButton.Visibility = VisibleIf(selected != null);
+        EditOrderButton.Visibility = VisibleIf(CanEdit(selected) && _canEdit);
+        ApproveButton.Visibility = VisibleIf(selected?.Status == PurchaseOrderStatus.Submitted && _canApprove);
+        RejectButton.Visibility = VisibleIf(selected?.Status == PurchaseOrderStatus.Submitted && _canReject);
+        ReceiveButton.Visibility = VisibleIf(CanReceive(selected) && _canReceive);
+        PrintButton.Visibility = VisibleIf(selected != null && _canPrint);
+        CancelOrderButton.Visibility = VisibleIf(CanCancel(selected) && _canCancel);
     }
 
     private void OrdersGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
@@ -297,15 +336,23 @@ public partial class PurchaseOrdersWindow : Window
         var menu = new ContextMenu();
         AddMenuItem(menu, UiText.T("التفاصيل", "Details"), (_, _) => _ = ShowDetailsAsync());
 
+        if (CanEdit(selected) && _canEdit)
+            AddMenuItem(menu, UiText.T("تعديل", "Edit"), async (_, _) => await EditSelectedAsync());
+
         if (selected.Status == PurchaseOrderStatus.Submitted && _canApprove)
             AddMenuItem(menu, UiText.T("اعتماد", "Approve"), async (_, _) => await ApproveSelectedAsync());
 
-        if ((selected.Status == PurchaseOrderStatus.Submitted || selected.Status == PurchaseOrderStatus.Draft) && _canReject)
+        if (selected.Status == PurchaseOrderStatus.Submitted && _canReject)
             AddMenuItem(menu, UiText.T("رفض", "Reject"), async (_, _) => await RejectSelectedAsync());
 
-        if (selected.Status != PurchaseOrderStatus.Rejected && selected.Status != PurchaseOrderStatus.Cancelled &&
-            selected.PaymentStatus != PurchaseOrderPaymentStatus.Paid && _canMarkPaid)
-            AddMenuItem(menu, UiText.T("تسجيل كمدفوع", "Mark as paid"), async (_, _) => await MarkSelectedPaidAsync());
+        if (CanReceive(selected) && _canReceive)
+            AddMenuItem(menu, UiText.T("استلام البضاعة", "Receive goods"), (_, _) => OpenGoodsReceipt(selected.Id));
+
+        if (_canPrint)
+            AddMenuItem(menu, UiText.T("طباعة", "Print"), async (_, _) => await PrintSelectedAsync());
+
+        if (CanCancel(selected) && _canCancel)
+            AddMenuItem(menu, UiText.T("إلغاء الأمر", "Cancel PO"), async (_, _) => await CancelSelectedAsync());
 
         row.ContextMenu = menu;
     }
@@ -387,7 +434,7 @@ public partial class PurchaseOrdersWindow : Window
         {
             var result = await _service.ApproveAsync(selected.Id);
             _loadingService.Hide();
-            MessageBox.Show(result.Message);
+            MessageBox.Show(PurchasingText.Message(result.Message));
             if (result.Success)
                 await LoadAsync();
         }
@@ -408,50 +455,27 @@ public partial class PurchaseOrdersWindow : Window
             return;
         }
 
-        _orderOperationActive = true;
-        _loadingService.Show();
-        try
+        if (selected.Status != PurchaseOrderStatus.Submitted)
         {
-            var result = await _service.RejectAsync(selected.Id, "Rejected by approver.");
-            _loadingService.Hide();
-            MessageBox.Show(result.Message);
-            if (result.Success)
-                await LoadAsync();
-        }
-        finally
-        {
-            _loadingService.Hide();
-            _orderOperationActive = false;
-        }
-    }
-
-    private async void Paid_Click(object sender, RoutedEventArgs e) => await MarkSelectedPaidAsync();
-
-    private async Task MarkSelectedPaidAsync()
-    {
-        if (OrdersGrid.SelectedItem is not PurchaseOrderReadDto selected)
-        {
-            ShowNotice("Select a purchase order first.");
+            ShowNotice("Only submitted purchase orders can be rejected.");
             return;
         }
 
-        if (selected.PaymentStatus == PurchaseOrderPaymentStatus.Paid)
-        {
-            ShowNotice("This purchase order is already marked as paid.");
-            return;
-        }
-
-        var note = PromptForPaymentNote(selected.OrderNumber);
-        if (note == null)
+        var reason = RaccoonWarehouse.Helpers.ReasonPromptDialog.Show(
+            this,
+            UiText.T("رفض أمر الشراء", "Reject purchase order"),
+            $"{UiText.T("اكتب سبب رفض الأمر", "Enter the rejection reason for")} {selected.OrderNumber}:",
+            UiText.T("رفض", "Reject"));
+        if (reason == null)
             return;
 
         _orderOperationActive = true;
         _loadingService.Show();
         try
         {
-            var result = await _service.MarkPaidAsync(selected.Id, note);
+            var result = await _service.RejectAsync(selected.Id, reason);
             _loadingService.Hide();
-            MessageBox.Show(result.Message);
+            MessageBox.Show(PurchasingText.Message(result.Message));
             if (result.Success)
                 await LoadAsync();
         }
@@ -467,93 +491,165 @@ public partial class PurchaseOrdersWindow : Window
         {
             "Select a purchase order first." => "اختر أمر شراء أولاً.",
             "Only submitted purchase orders can be approved." => "يمكن اعتماد أوامر الشراء المرسلة فقط.",
+            "Only submitted purchase orders can be rejected." => "يمكن رفض أوامر الشراء المرسلة فقط.",
+            "This purchase order cannot be cancelled." => "لا يمكن إلغاء هذا الأمر: يجب أن يكون مقدماً أو معتمداً وبدون استلام.",
             "This purchase order is already marked as paid." => "أمر الشراء مسجل كمدفوع مسبقاً.",
             _ => message
         }, message),
         UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
 
-    private string? PromptForPaymentNote(string orderNumber)
+    private void Receive_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new Window
-        {
-            Owner = this,
-            Title = UiText.T("تسجيل دفع أمر الشراء", "Mark purchase order as paid"),
-            Width = 560,
-            Height = 300,
-            ResizeMode = ResizeMode.NoResize,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Background = new SolidColorBrush(Color.FromRgb(238, 244, 248))
-        };
-
-        var grid = new Grid { Margin = new Thickness(18) };
-        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-
-        var prompt = new TextBlock
-        {
-            Text = $"{UiText.T("اكتب ملاحظة الدفع لأمر الشراء", "Enter the payment note for")} {orderNumber}:",
-            Foreground = new SolidColorBrush(Color.FromRgb(23, 56, 95)),
-            FontWeight = FontWeights.SemiBold,
-            TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(0, 0, 0, 10)
-        };
-        Grid.SetRow(prompt, 0);
-        grid.Children.Add(prompt);
-
-        var noteTextBox = new TextBox
-        {
-            AcceptsReturn = true,
-            TextWrapping = TextWrapping.Wrap,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            Padding = new Thickness(8),
-            MinHeight = 90
-        };
-        Grid.SetRow(noteTextBox, 1);
-        grid.Children.Add(noteTextBox);
-
-        var buttons = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            HorizontalAlignment = HorizontalAlignment.Right,
-            Margin = new Thickness(0, 12, 0, 0)
-        };
-        var cancelButton = new Button
-        {
-            Content = UiText.T("إلغاء", "Cancel"),
-            Padding = new Thickness(18, 8, 18, 8),
-            Margin = new Thickness(0, 0, 8, 0)
-        };
-        cancelButton.Click += (_, _) => dialog.DialogResult = false;
-        var paidButton = new Button
-        {
-            Content = UiText.T("تسجيل كمدفوع", "Mark as paid"),
-            Padding = new Thickness(18, 8, 18, 8),
-            Background = new SolidColorBrush(Color.FromRgb(183, 130, 27)),
-            Foreground = Brushes.White
-        };
-        paidButton.Click += (_, _) =>
-        {
-            if (string.IsNullOrWhiteSpace(noteTextBox.Text))
-            {
-                MessageBox.Show(dialog, UiText.T("اكتب ملاحظة الدفع أولاً.", "Enter a payment note first."), UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
-                noteTextBox.Focus();
-                return;
-            }
-
-            dialog.DialogResult = true;
-        };
-        buttons.Children.Add(cancelButton);
-        buttons.Children.Add(paidButton);
-        Grid.SetRow(buttons, 2);
-        grid.Children.Add(buttons);
-
-        dialog.Content = grid;
-        dialog.Loaded += (_, _) => noteTextBox.Focus();
-        return dialog.ShowDialog() == true ? noteTextBox.Text.Trim() : null;
+        if (OrdersGrid.SelectedItem is PurchaseOrderReadDto selected && CanReceive(selected))
+            OpenGoodsReceipt(selected.Id);
     }
 
-    private static string GetStatusText(PurchaseOrderStatus status) => status.ToString();
+    private void NewOrder_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_canCreate)
+        {
+            MessageBox.Show(UiText.T("ليس لديك صلاحية لإنشاء أمر شراء.", "You do not have permission to create a purchase order."),
+                UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        // Same path as the dashboard "Create PO" tile; PayInvoice logic is unchanged.
+        WindowManager.Show<RaccoonWarehouse.Invoices.PayInvoice>(WindowSizeType.FullScreen, window => window.ConfigureAsPurchaseOrder());
+    }
+
+    private async void Print_Click(object sender, RoutedEventArgs e) => await PrintSelectedAsync();
+
+    private async Task PrintSelectedAsync()
+    {
+        if (OrdersGrid.SelectedItem is not PurchaseOrderReadDto selected)
+        {
+            ShowNotice("Select a purchase order first.");
+            return;
+        }
+
+        try
+        {
+            var saved = await RaccoonWarehouse.Helpers.Pdf.DocumentPrintRuntime.SavedOrderAsync(selected.Id);
+            RaccoonWarehouse.Helpers.Pdf.DocumentPrintRuntime.Preview(
+                RaccoonWarehouse.Helpers.Pdf.PurchasingDocument.Order(saved, RaccoonWarehouse.Helpers.Pdf.DocumentPrintRuntime.Branding(warehouseId: saved.WarehouseId)),
+                this);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                $"{UiText.T("تعذرت طباعة أمر الشراء", "Could not print the purchase order")}: {ex.Message}",
+                UiText.T("خطأ", "Error"), MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private async void CancelOrder_Click(object sender, RoutedEventArgs e) => await CancelSelectedAsync();
+
+    private async Task CancelSelectedAsync()
+    {
+        if (OrdersGrid.SelectedItem is not PurchaseOrderReadDto selected)
+        {
+            ShowNotice("Select a purchase order first.");
+            return;
+        }
+
+        if (!CanCancel(selected))
+        {
+            ShowNotice("This purchase order cannot be cancelled.");
+            return;
+        }
+
+        var reason = RaccoonWarehouse.Helpers.ReasonPromptDialog.Show(
+            this,
+            UiText.T("إلغاء أمر الشراء", "Cancel purchase order"),
+            $"{UiText.T("اكتب سبب إلغاء الأمر", "Enter the cancellation reason for")} {selected.OrderNumber}:",
+            UiText.T("إلغاء الأمر", "Cancel PO"));
+        if (reason == null)
+            return;
+
+        _orderOperationActive = true;
+        _loadingService.Show();
+        try
+        {
+            var result = await _service.CancelAsync(selected.Id, reason);
+            _loadingService.Hide();
+            MessageBox.Show(PurchasingText.Message(result.Message));
+            if (result.Success)
+                await LoadAsync();
+        }
+        finally
+        {
+            _loadingService.Hide();
+            _orderOperationActive = false;
+        }
+    }
+
+    private async void EditOrder_Click(object sender, RoutedEventArgs e) => await EditSelectedAsync();
+
+    private async Task EditSelectedAsync()
+    {
+        if (OrdersGrid.SelectedItem is not PurchaseOrderReadDto selected)
+        {
+            ShowNotice("Select a purchase order first.");
+            return;
+        }
+
+        if (!CanEdit(selected))
+            return;
+
+        _orderOperationActive = true;
+        try
+        {
+            var provider = ((App)System.Windows.Application.Current).ServiceProvider;
+            var window = (PurchaseOrderEditWindow)provider.GetService(typeof(PurchaseOrderEditWindow))!;
+            window.Owner = this;
+            if (!await window.LoadAsync(selected.Id))
+                return;
+            if (window.ShowDialog() == true)
+            {
+                _initialOrderId = selected.Id;
+                _orderOperationActive = false;
+                await LoadAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, UiText.T("تعذر فتح شاشة التعديل.", "Could not open the edit window.") + Environment.NewLine + ex.Message,
+                UiText.T("خطأ", "Error"), MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally
+        {
+            _orderOperationActive = false;
+        }
+    }
+
+    // Editing is allowed while the order waits for approval or after it was rejected (it is resubmitted).
+    private static bool CanEdit(PurchaseOrderReadDto? order) =>
+        order != null &&
+        (order.Status == PurchaseOrderStatus.Submitted || order.Status == PurchaseOrderStatus.Rejected);
+
+    // Cancel is allowed before any receipt; the service re-checks against saved receipts.
+    private static bool CanCancel(PurchaseOrderReadDto? order) =>
+        order != null &&
+        (order.Status == PurchaseOrderStatus.Submitted || order.Status == PurchaseOrderStatus.Approved) &&
+        order.ReceiptProgress == PurchaseOrderReceiptProgress.NotReceived;
+
+    // Receiving is documentation only; stock is entered by the purchase invoice.
+    private static bool CanReceive(PurchaseOrderReadDto? order) =>
+        order != null &&
+        (order.Status == PurchaseOrderStatus.Approved || order.Status == PurchaseOrderStatus.Converted) &&
+        order.ReceiptProgress != PurchaseOrderReceiptProgress.Full;
+
+    private static void OpenGoodsReceipt(int purchaseOrderId) =>
+        WindowManager.Show<GoodsReceiptsWindow>(WindowSizeType.LargeRectangle, window => window.SelectOrder(purchaseOrderId));
+
+    private static string GetReceiptProgressText(PurchaseOrderReceiptProgress progress) => progress switch
+    {
+        PurchaseOrderReceiptProgress.Partial => UiText.T("مستلم جزئياً", "Partially received"),
+        PurchaseOrderReceiptProgress.Full => UiText.T("مستلم بالكامل", "Fully received"),
+        _ => UiText.T("غير مستلم", "Not received")
+    };
+
+    private static string GetStatusText(PurchaseOrderStatus status) => PurchasingText.Label(status);
 
     private static string GetPaymentStatusText(PurchaseOrderPaymentStatus status) => status.ToString();
 }

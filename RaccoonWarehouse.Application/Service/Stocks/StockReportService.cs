@@ -12,6 +12,7 @@ using RaccoonWarehouse.Domain.Reports.Stocks.Filters;
 using RaccoonWarehouse.Domain.Stock;
 using RaccoonWarehouse.Domain.Stock.DTOs;
 using RaccoonWarehouse.Domain.StockAdjustments;
+using RaccoonWarehouse.Domain.StockDocuments;
 using RaccoonWarehouse.Domain.Stock.Filters;
 using RaccoonWarehouse.Domain.StockItems;
 using RaccoonWarehouse.Domain.StockLots;
@@ -19,6 +20,7 @@ using RaccoonWarehouse.Domain.StockTransactions;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 
 namespace RaccoonWarehouse.Application.Service.Stocks
@@ -63,6 +65,9 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                         SalePrice = currentPricesByProduct.TryGetValue(x.ProductId, out currentPrice)
                             ? currentPrice.SalePrice
                             : 0m,
+                        TaxRate = currentPricesByProduct.TryGetValue(x.ProductId, out currentPrice)
+                            ? currentPrice.TaxRate
+                            : null,
                         NearestExpiryDate = x.NearestExpiryDate,
                         Lots = currentPricesByProduct.TryGetValue(x.ProductId, out currentPrice)
                             ? currentPrice.Lots
@@ -147,6 +152,7 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                         SalePrice = saleUnitStock.SalePrice > 0m
                             ? saleUnitStock.SalePrice
                             : saleUnit?.SalePrice ?? saleUnitStock.ProductUnit?.SalePrice ?? 0m,
+                        TaxRate = sample.Product?.TaxRate,
                         NearestExpiryDate = nearestLot?.ExpiryDate,
                         Lots = currentLots
                     };
@@ -215,6 +221,9 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                 {
                     StockItemId = x.Id,
                     StockDocumentId = x.InvoiceId ?? x.VoucherId ?? x.StockId ?? 0,
+                    LinkedStockDocumentId = x.StockDocumentId,
+                    x.Notes,
+                    x.InvoiceId,
                     Date = x.TransactionDate,
                     InvoiceNumber = x.Invoice != null ? x.Invoice.InvoiceNumber : null,
                     InvoiceType = x.Invoice != null ? (InvoiceType?)x.Invoice.InvoiceType : null,
@@ -289,14 +298,75 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                 }
             }
 
+            // Stock in / stock out documents: new movements carry StockDocumentId, older ones only
+            // name the document in their notes ("Stock in document #NUM", "Reverse stock out document #NUM").
+            var linkedDocumentIds = rows
+                .Where(x => x.LinkedStockDocumentId > 0)
+                .Select(x => x.LinkedStockDocumentId!.Value)
+                .Distinct()
+                .ToList();
+            var noteDocumentNumbers = rows
+                .Where(x => !(x.LinkedStockDocumentId > 0) && !(x.InvoiceId > 0) && !x.HasVoucher)
+                .Select(x => StockDocumentNoteRegex.Match(x.Notes ?? string.Empty))
+                .Where(match => match.Success)
+                .Select(match => match.Groups["number"].Value)
+                .Distinct()
+                .ToList();
+
+            var stockDocumentsById = new Dictionary<int, (StockVoucherType Type, string DocumentNumber)>();
+            var stockDocumentsByKey = new Dictionary<string, (int Id, string DocumentNumber)>(StringComparer.OrdinalIgnoreCase);
+            if (linkedDocumentIds.Count > 0 || noteDocumentNumbers.Count > 0)
+            {
+                var stockDocuments = await _uow.GetRepository<StockDocument>().AsQueryable()
+                    .AsNoTracking()
+                    .Where(d => linkedDocumentIds.Contains(d.Id) || noteDocumentNumbers.Contains(d.DocumentNumber))
+                    .Select(d => new { d.Id, d.Type, d.DocumentNumber })
+                    .ToListAsync();
+
+                foreach (var document in stockDocuments)
+                {
+                    stockDocumentsById[document.Id] = (document.Type, document.DocumentNumber);
+                    stockDocumentsByKey.TryAdd(BuildStockDocumentKey(document.Type, document.DocumentNumber), (document.Id, document.DocumentNumber));
+                }
+            }
+
+            (int Id, StockVoucherType Type, string DocumentNumber)? ResolveStockDocument(int? linkedId, int? invoiceId, bool hasVoucher, string? notes)
+            {
+                if (linkedId > 0)
+                    return stockDocumentsById.TryGetValue(linkedId!.Value, out var byId)
+                        ? (linkedId.Value, byId.Type, byId.DocumentNumber)
+                        : null;
+
+                if (invoiceId > 0 || hasVoucher)
+                    return null;
+
+                var match = StockDocumentNoteRegex.Match(notes ?? string.Empty);
+                if (!match.Success)
+                    return null;
+
+                var type = string.Equals(match.Groups["type"].Value, "in", StringComparison.OrdinalIgnoreCase)
+                    ? StockVoucherType.In
+                    : StockVoucherType.Out;
+                return stockDocumentsByKey.TryGetValue(BuildStockDocumentKey(type, match.Groups["number"].Value), out var byKey)
+                    ? (byKey.Id, type, byKey.DocumentNumber)
+                    : null;
+            }
+
+            var resolvedStockDocuments = rows.ToDictionary(
+                x => x.StockItemId,
+                x => ResolveStockDocument(x.LinkedStockDocumentId, x.InvoiceId, x.HasVoucher, x.Notes));
+
             return rows
                 .Select(x => new StockMovementDto
                 {
                     StockItemId = x.StockItemId,
-                    StockDocumentId = x.StockDocumentId,
+                    StockDocumentId = resolvedStockDocuments[x.StockItemId]?.Id ?? x.StockDocumentId,
                     Date = x.Date,
-                    DocumentNumber = x.InvoiceNumber ?? x.VoucherNumber ?? (x.StockId.HasValue ? $"STK-{x.StockId}" : string.Empty),
-                    DocumentType = ResolveDocumentType(x.InvoiceType, x.TransactionType, x.HasVoucher, x.StockId.HasValue),
+                    DocumentNumber = x.InvoiceNumber ?? x.VoucherNumber ?? resolvedStockDocuments[x.StockItemId]?.DocumentNumber
+                        ?? (x.StockId.HasValue ? $"STK-{x.StockId}" : string.Empty),
+                    DocumentType = resolvedStockDocuments[x.StockItemId].HasValue
+                        ? ResolveStockDocumentType(resolvedStockDocuments[x.StockItemId]!.Value.Type, x.Notes)
+                        : ResolveDocumentType(x.InvoiceType, x.TransactionType, x.HasVoucher, x.StockId.HasValue),
                     ProductId = x.ProductId,
                     ProductName = x.ProductName,
                     SupplierId = x.SupplierId,
@@ -1105,14 +1175,38 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                 StockMovementSource.Return => query.Where(x => x.Invoice != null && x.Invoice.InvoiceType == InvoiceType.Return),
                 StockMovementSource.Purchase => query.Where(x => x.Invoice != null && x.Invoice.InvoiceType == InvoiceType.Purchase),
                 StockMovementSource.PurchaseReturn => query.Where(x => x.Invoice != null && x.Invoice.InvoiceType == InvoiceType.PurchaseReturn),
-                StockMovementSource.StockIn => query.Where(x => x.InvoiceId == null && x.VoucherId == null && x.StockId.HasValue && x.TransactionType == TransactionType.Purchase),
-                StockMovementSource.StockOut => query.Where(x => x.InvoiceId == null && x.VoucherId == null && x.StockId.HasValue && x.TransactionType != TransactionType.Purchase),
+                // Stock documents are recognised by StockDocumentId (new movements) or by the
+                // document name in their notes (movements saved before StockDocumentId was filled).
+                StockMovementSource.StockIn => query.Where(x => x.InvoiceId == null && x.VoucherId == null &&
+                    (x.StockId.HasValue || x.StockDocumentId != null || (x.Notes != null && x.Notes.Contains("Stock in document #"))) &&
+                    x.TransactionType == TransactionType.Purchase),
+                StockMovementSource.StockOut => query.Where(x => x.InvoiceId == null && x.VoucherId == null &&
+                    (x.StockId.HasValue || x.StockDocumentId != null || (x.Notes != null && x.Notes.Contains("stock out document #"))) &&
+                    x.TransactionType != TransactionType.Purchase),
                 StockMovementSource.Adjustment => query.Where(x => x.StockAdjustmentId.HasValue ||
-                    (x.InvoiceId == null && x.VoucherId == null && !x.StockId.HasValue && x.TransactionType == TransactionType.Adjustment)),
+                    (x.InvoiceId == null && x.VoucherId == null && !x.StockId.HasValue && x.TransactionType == TransactionType.Adjustment &&
+                     x.StockDocumentId == null && (x.Notes == null || !x.Notes.Contains("stock out document #")))),
                 StockMovementSource.Damage => query.Where(x => x.TransactionType == TransactionType.Damage),
                 StockMovementSource.Voucher => query.Where(x => x.VoucherId.HasValue),
                 _ => query
             };
+        }
+
+        private static readonly Regex StockDocumentNoteRegex = new(
+            @"stock (?<type>in|out) document #(?<number>[^\s|]+)",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        private static string BuildStockDocumentKey(StockVoucherType type, string documentNumber)
+            => $"{(int)type}|{documentNumber.Trim()}";
+
+        private static string ResolveStockDocumentType(StockVoucherType type, string? notes)
+        {
+            if (type == StockVoucherType.In)
+                return "Stock In";
+
+            return notes?.StartsWith("Reverse", StringComparison.OrdinalIgnoreCase) == true
+                ? "Stock Out Reversal"
+                : "Stock Out";
         }
 
         private static string ResolveDocumentType(InvoiceType? invoiceType, TransactionType transactionType, bool hasVoucher, bool hasStockDocument)

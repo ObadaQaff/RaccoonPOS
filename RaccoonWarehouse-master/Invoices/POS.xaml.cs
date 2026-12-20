@@ -20,6 +20,7 @@ using RaccoonWarehouse.Auth;
 using RaccoonWarehouse.Common;
 using RaccoonWarehouse.Common.Loading;
 using RaccoonWarehouse.Core.Common;
+using RaccoonWarehouse.Core.Permissions;
 using RaccoonWarehouse;
 using RaccoonWarehouse.Domain.Cashiers;
 using RaccoonWarehouse.Domain.Cashiers.DTOs;
@@ -179,6 +180,7 @@ namespace RaccoonWarehouse.Invoices
         private readonly IStockTransactionService _stockTransactionService;
         private readonly ICashierSessionService _cashierSessionService;
         private readonly IUserSession _userSession;
+        private readonly IPermissionService _permissionService;
         private readonly IFinancialTransactionService _financialService;
         private readonly IAccountingService _accountingService;
         private readonly ISaleCheckoutService _saleCheckoutService;
@@ -418,6 +420,7 @@ namespace RaccoonWarehouse.Invoices
                    IStockTransactionService stockTransactionService,
                    ICashierSessionService cashierSessionService,
                    IUserSession userSession,
+                   IPermissionService permissionService,
                    IFinancialTransactionService financialService,
                    IAccountingService accountingService,
                    ISaleCheckoutService saleCheckoutService,
@@ -440,6 +443,7 @@ namespace RaccoonWarehouse.Invoices
             _loading = loading;
             _cashierSessionService = cashierSessionService;
             _userSession = userSession;
+            _permissionService = permissionService;
             _financialService = financialService;
             _accountingService = accountingService;
             _saleCheckoutService = saleCheckoutService;
@@ -453,6 +457,10 @@ namespace RaccoonWarehouse.Invoices
             InitializeComponent();
             this.DataContext = this;
             UiText.ApplyWindow(this);
+            var canOpenPurchaseInvoice = _permissionService.HasPermission("Purchasing.PurchaseInvoices", PermissionLevel.Manage);
+            PurchaseInvoiceBtn.Visibility = canOpenPurchaseInvoice ? Visibility.Visible : Visibility.Collapsed;
+            PurchaseInvoiceShortcutChip.Visibility = canOpenPurchaseInvoice ? Visibility.Visible : Visibility.Collapsed;
+            ApplyPosFeaturePermissions();
             _productSearchResetTimer.Tick += ProductSearchResetTimer_Tick;
             _browseSearchDebounceTimer.Tick += BrowseSearchDebounceTimer_Tick;
             _customerSearchDebounceTimer.Tick += CustomerSearchDebounceTimer_Tick;
@@ -461,6 +469,39 @@ namespace RaccoonWarehouse.Invoices
             Closed += POS_Closed;
             ProductUnitService.UnitsChanged += PartialSaleUnitsChanged;
         }
+
+        private bool HasPosPermission(string areaKey)
+            => _permissionService.HasPermission(areaKey, PermissionLevel.Manage);
+
+        private bool EnsurePosPermission(string areaKey)
+        {
+            if (HasPosPermission(areaKey))
+                return true;
+
+            MessageBox.Show(
+                UiText.T("لا تملك صلاحية تنفيذ هذه العملية.", "You do not have permission to perform this operation."),
+                UiText.T("الصلاحية مرفوضة", "Permission denied"),
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+            return false;
+        }
+
+        private void ApplyPosFeaturePermissions()
+        {
+            SetPosFeatureVisibility(InsuranceInvoiceBtn, "Sales.PointOfSale.InsuranceSales");
+            SetPosFeatureVisibility(HoldSaleBtn, "Sales.PointOfSale.HoldResume");
+            SetPosFeatureVisibility(ResumeHoldBtn, "Sales.PointOfSale.HoldResume");
+            SetPosFeatureVisibility(ExchangeItemBtn, "Sales.PointOfSale.Exchanges");
+            SetPosFeatureVisibility(ReturnItemBtn, "Sales.PointOfSale.Returns");
+            SetPosFeatureVisibility(DiscountBtn, "Sales.PointOfSale.Discounts");
+            SetPosFeatureVisibility(OpenReceiptBtn, "Sales.PointOfSale.CashOperations");
+            SetPosFeatureVisibility(OpenPaymentBtn, "Sales.PointOfSale.CashOperations");
+            SetPosFeatureVisibility(ChangePaymentMethodBtn, "Sales.PointOfSale.PaymentMethods");
+            SetPosFeatureVisibility(FinishSaleBtn, "Sales.PointOfSale.RetailSales");
+        }
+
+        private void SetPosFeatureVisibility(Control control, string areaKey)
+            => control.Visibility = HasPosPermission(areaKey) ? Visibility.Visible : Visibility.Collapsed;
 
         #endregion
 
@@ -649,6 +690,7 @@ namespace RaccoonWarehouse.Invoices
 
         private async void OpenInsuranceInvoiceBtn_Click(object sender, RoutedEventArgs e)
         {
+            if (!EnsurePosPermission("Sales.PointOfSale.InsuranceSales")) return;
             try { await OpenPosInsuranceDetailsAsync(); }
             catch (Exception ex) { MessageBox.Show(ex.Message, UiText.T("خطأ", "Error")); }
         }
@@ -985,6 +1027,10 @@ namespace RaccoonWarehouse.Invoices
                         OpenPayment_Click(this, new RoutedEventArgs());
                         e.Handled = true;
                         return;
+                    case Key.F8:
+                        OpenPurchaseInvoiceBtn_Click(this, new RoutedEventArgs());
+                        e.Handled = true;
+                        return;
                 }
             }
 
@@ -1055,6 +1101,14 @@ namespace RaccoonWarehouse.Invoices
                     e.Handled = true;
                     break;
             }
+        }
+
+        private void OpenPurchaseInvoiceBtn_Click(object sender, RoutedEventArgs e)
+        {
+            if (!_permissionService.HasPermission("Purchasing.PurchaseInvoices", PermissionLevel.Manage))
+                return;
+
+            WindowManager.Show<PayInvoice>(WindowSizeType.FullScreen);
         }
 
         private void InvoiceGrid_PreviewKeyDown(object sender, KeyEventArgs e)
@@ -1887,14 +1941,34 @@ namespace RaccoonWarehouse.Invoices
         }
         #endregion
 
+        private static bool TryCommitZeroQuantity(InvoiceLineWriteDto line, TextBox textBox)
+        {
+            if (!string.IsNullOrWhiteSpace(textBox.Text) &&
+                (!TryParseDecimalInput(textBox.Text, out var quantity) || quantity != 0m))
+                return false;
+
+            line.Quantity = 0m;
+            line.BaseQuantity = 0m;
+            line.LineSubTotal = 0m;
+            line.TaxAmount = 0m;
+            line.ProfitBeforeTax = 0m;
+            line.Profit = 0m;
+            line.PartialSaleResolved = false;
+            textBox.Text = 0m.ToString("0.000", CultureInfo.InvariantCulture);
+            return true;
+        }
+
         private async Task<bool> ProcessQuantityEditAsync(InvoiceLineWriteDto line, TextBox textBox)
         {
+            if (TryCommitZeroQuantity(line, textBox))
+                return true;
+
             if (!TryParseDecimalInput(textBox.Text, out var quantity) ||
-                quantity <= 0m || HasMoreThanThreeDecimalPlaces(quantity))
+                quantity < 0m || HasMoreThanThreeDecimalPlaces(quantity))
             {
                 MessageBox.Show(
-                    UiText.T("يرجى إدخال كمية صحيحة أكبر من صفر وبحد أقصى ثلاث منازل عشرية.", "Please enter a valid quantity greater than zero with at most three decimal places."),
-                    UiText.T("ØªÙ†Ø¨ÙŠÙ‡", "Notice"));
+                    UiText.T("كمية غير صالحة", "Invalid quantity"),
+                    UiText.T("تنبيه", "Notice"));
                 return false;
             }
 
@@ -2137,6 +2211,12 @@ namespace RaccoonWarehouse.Invoices
                 if (_quantityEditsProcessedByEnter.Remove(line))
                     return;
 
+                if (TryCommitZeroQuantity(line, textBox))
+                {
+                    RecalculateTotals();
+                    return;
+                }
+
                 if (_currentInvoice.InvoiceType == InvoiceType.Sale)
                 {
                     await ProcessQuantityEditAsync(line, textBox);
@@ -2147,9 +2227,9 @@ namespace RaccoonWarehouse.Invoices
                 // A new edit must pass through partial-sale validation again.
                 line.PartialSaleResolved = false;
                 if (!TryParseDecimalInput(textBox.Text, out var quantity) ||
-                    quantity <= 0 || HasMoreThanThreeDecimalPlaces(quantity))
+                    quantity < 0 || HasMoreThanThreeDecimalPlaces(quantity))
                 {
-                    MessageBox.Show(UiText.T("يرجى إدخال كمية صحيحة أكبر من صفر وبحد أقصى ثلاث منازل عشرية.", "Please enter a valid quantity greater than zero with at most three decimal places."), UiText.T("تنبيه", "Notice"));
+                    MessageBox.Show(UiText.T("كمية غير صالحة", "Invalid quantity"), UiText.T("تنبيه", "Notice"));
                     line.Quantity = _currentInvoice.InvoiceType is InvoiceType.Return or InvoiceType.Exchange
                         ? -Math.Max(Math.Abs(line.Quantity), 1m)
                         : 1m;
@@ -2276,7 +2356,7 @@ namespace RaccoonWarehouse.Invoices
                 return true;
 
             ShowPaymentValidationMessage(
-                UiText.T("لا توجد جلسة كاشير مفتوحة. الرجاء فتح جلسة أولاً.", "There is no open cashier session. Please open a session first."),
+                UiText.T("لا توجد جلسة الصيدلي مفتوحة. الرجاء فتح جلسة أولاً.", "There is no open pharmacist session. Please open a session first."),
                 UiText.T("خطأ", "Error"),
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
@@ -2778,8 +2858,11 @@ namespace RaccoonWarehouse.Invoices
             }
 
             // 2. Merge with an existing unit line or prepare a new invoice line.
-            var existingLine = _invoiceLines
-                .FirstOrDefault(l => l.ProductId == product.Id && l.ProductUnitId == selectedUnit.Id);
+            var isMixedQuantity = quantity != decimal.Truncate(quantity);
+            var existingLine = isMixedQuantity ? null : _invoiceLines
+                .FirstOrDefault(l => l.ProductId == product.Id &&
+                                     l.ProductUnitId == selectedUnit.Id &&
+                                     !l.PartialSaleResolved);
 
             if (existingLine != null)
             {
@@ -2817,13 +2900,13 @@ namespace RaccoonWarehouse.Invoices
                 }
                 if (unitPriceOverride.HasValue)
                     line.UnitPrice = unitPriceOverride.Value;
-                if (quantity != decimal.Truncate(quantity))
+                if (isMixedQuantity)
                 {
                     // Preserve the partial-sale resolution through FEFO line
                     // splitting so a selected lot's regular sale price cannot
                     // overwrite the configured per-piece price.
                     line.PartialSaleResolved = true;
-                    line.BaseQuantity = ProductUnitService.TryConvertPartialQuantityToBaseQuantity(
+                    line.BaseQuantity = ProductUnitService.TryConvertNormalizedRetailQuantityToBaseQuantity(
                         quantity,
                         selectedUnit.FractionalPartsPerUnit,
                         selectedUnit.QuantityPerUnit,
@@ -2883,7 +2966,7 @@ namespace RaccoonWarehouse.Invoices
         private async Task<decimal?> SplitDraftLinesByFefoAsync(int productId, int productUnitId)
         {
             var matchingLines = _invoiceLines
-                .Where(l => l.ProductId == productId && l.ProductUnitId == productUnitId && l.Quantity > 0)
+                .Where(l => l.ProductId == productId && l.ProductUnitId == productUnitId && l.Quantity > 0 && !l.PartialSaleResolved)
                 .ToList();
 
             if (!matchingLines.Any())
@@ -2960,7 +3043,8 @@ namespace RaccoonWarehouse.Invoices
             }
 
             var matchingLines = _invoiceLines
-                .Where(l => l.ProductId == sourceLine.ProductId && l.ProductUnitId == sourceLine.ProductUnitId && l.Quantity > 0)
+                .Where(l => l.ProductId == sourceLine.ProductId && l.ProductUnitId == sourceLine.ProductUnitId &&
+                    l.Quantity > 0 && !l.PartialSaleResolved)
                 .ToList();
 
             if (!matchingLines.Any())
@@ -3239,6 +3323,7 @@ namespace RaccoonWarehouse.Invoices
 
         private async void FinishSaleBtn_Click(object sender, RoutedEventArgs e)
         {
+            if (!EnsurePosPermission("Sales.PointOfSale.RetailSales")) return;
             await OpenSalePaymentWindowAsync();
         }
         private static TransactionType MapStockTransactionType(InvoiceType invoiceType)
@@ -3282,6 +3367,8 @@ namespace RaccoonWarehouse.Invoices
                     var fractionalPartsPerUnit = fractionalWriteUnit?.FractionalPartsPerUnit
                         ?? fractionalReadUnit?.FractionalPartsPerUnit
                         ?? 0m;
+                    var usesNormalizedRetailQuantity = _currentInvoice.InvoiceType == InvoiceType.Sale &&
+                        line.Quantity > 0m && line.PartialSaleResolved;
 
                     // The final stock movement must not depend on the temporary
                     // PartialSaleResolved UI flag. If the saved unit allows
@@ -3291,22 +3378,27 @@ namespace RaccoonWarehouse.Invoices
                         fractionalPartsPerUnit >= 2m &&
                         fractionalPartsPerUnit == decimal.Truncate(fractionalPartsPerUnit) &&
                         line.Quantity != decimal.Truncate(line.Quantity) &&
-                        ProductUnitService.TryConvertPartialQuantityToBaseQuantity(
-                            Math.Abs(line.Quantity),
-                            fractionalPartsPerUnit,
-                            quantityPerUnit,
-                            out var convertedBaseQuantity))
+                        (usesNormalizedRetailQuantity
+                            ? ProductUnitService.TryConvertNormalizedRetailQuantityToBaseQuantity(
+                                line.Quantity, fractionalPartsPerUnit, quantityPerUnit, out var convertedBaseQuantity)
+                            : ProductUnitService.TryConvertPartialQuantityToBaseQuantity(
+                                Math.Abs(line.Quantity), fractionalPartsPerUnit, quantityPerUnit, out convertedBaseQuantity)))
                     {
                         baseQuantity = line.Quantity < 0m
                             ? -convertedBaseQuantity
                             : convertedBaseQuantity;
                     }
 
+                    PosPerformanceLogger.WriteQuantityTrace("pos.build_movement", line.ProductId, line.ProductUnitId,
+                        line.Quantity, baseQuantity, quantityPerUnit,
+                        $"invoice_number={_currentInvoice.InvoiceNumber}\tinvoice_id={invoiceId}\tline_base_quantity={line.BaseQuantity}\tpartial_resolved={line.PartialSaleResolved}\tallows_fractional_sale={allowsFractionalSale}\tparts_per_unit={fractionalPartsPerUnit}");
+
                     return new StockMovementPostDto
                     {
                         ProductId = line.ProductId,
                         StockLotId = line.PreferredStockLotId,
                         ProductUnitId = line.ProductUnitId,
+                        UsesNormalizedRetailQuantity = usesNormalizedRetailQuantity,
                         Quantity = _currentInvoice.InvoiceType == InvoiceType.PurchaseReturn
                             ? line.Quantity
                             : -line.Quantity,
@@ -3360,7 +3452,8 @@ namespace RaccoonWarehouse.Invoices
                     return false;
                 }
 
-                if (availableQuantity >= line.Quantity)
+                // FEFO validates mixed quantities in base units before checkout.
+                if (line.PartialSaleResolved || availableQuantity >= line.Quantity)
                 {
                     RecalculateLineFromCurrentValues(line);
                     continue;
@@ -3404,6 +3497,7 @@ namespace RaccoonWarehouse.Invoices
                     PreferredStockLotId = line.PreferredStockLotId,
                     ProductId = line.ProductId,
                     ProductUnitId = line.ProductUnitId,
+                    UsesNormalizedRetailQuantity = _currentInvoice.InvoiceType == InvoiceType.Sale && line.PartialSaleResolved,
                     Quantity = line.Quantity
                 }));
 
@@ -3431,6 +3525,17 @@ namespace RaccoonWarehouse.Invoices
             for (var index = 0; index < positiveLines.Count; index++)
             {
                 var sourceLine = positiveLines[index];
+
+                // A fractional-sale line is already normalized (for example,
+                // 0.005 becomes 2.001) and carries the equivalent price that
+                // preserves its real mixed total. Keep it as one invoice line;
+                // StockService performs the authoritative lot allocation and
+                // can split stock consumption without changing invoice totals.
+                if (sourceLine.PartialSaleResolved)
+                {
+                    expandedLines.Add(sourceLine);
+                    continue;
+                }
 
                 if (!allocationsByRequest.TryGetValue(index, out var lineAllocations) || lineAllocations.Count == 0)
                 {
@@ -4480,6 +4585,7 @@ namespace RaccoonWarehouse.Invoices
 
         private async void ChangePaymentMethodBtn_Click(object sender, RoutedEventArgs e)
         {
+            if (!EnsurePosPermission("Sales.PointOfSale.PaymentMethods")) return;
             var loadingShown = false;
             void HideLoadingForDialog()
             {
@@ -4803,6 +4909,7 @@ namespace RaccoonWarehouse.Invoices
         #region Held invoices
         private async void HoldSaleBtn_Click(object sender, RoutedEventArgs e)
         {
+            if (!EnsurePosPermission("Sales.PointOfSale.HoldResume")) return;
             if (_posInsuranceDetails != null)
             { MessageBox.Show(this, UiText.T("أكمل فاتورة التأمين أو أزل التأمين قبل التعليق.", "Complete the insurance invoice or remove insurance before holding it.")); return; }
             if (_isHoldingInvoice || _isProcessingPayment || _isLoadingHeldInvoice)
@@ -4892,6 +4999,7 @@ namespace RaccoonWarehouse.Invoices
         //resume held invoice
         private async void ResumeHoldBtn_Click(object sender, RoutedEventArgs e)
         {
+            if (!EnsurePosPermission("Sales.PointOfSale.HoldResume")) return;
             try
             {
                 var win = new ResumeHeldInvoiceWindow(_invoiceService)
@@ -4987,6 +5095,10 @@ namespace RaccoonWarehouse.Invoices
                     ProductUnit = restoredUnit == null ? null : MapProductUnit(restoredUnit),
                     QuantityPerUnitSnapshot = line.QuantityPerUnitSnapshot,
                     BaseQuantity = line.BaseQuantity,
+                    PartialSaleResolved = invoice.InvoiceType == InvoiceType.Sale && line.Quantity > 0m &&
+                        line.Quantity != decimal.Truncate(line.Quantity) && restoredUnit?.AllowFractionalSale == true &&
+                        ProductUnitService.TrySplitNormalizedRetailQuantity(
+                            line.Quantity, restoredUnit.FractionalPartsPerUnit, out _, out _),
                     LineDiscountAmount = line.LineDiscountAmount,
                     UnitCost = line.UnitCost,
                     TaxExempt = line.TaxExempt,
@@ -5113,6 +5225,7 @@ namespace RaccoonWarehouse.Invoices
         //replace Item 
         private async void ExchangeItemBtn_Click(object sender, RoutedEventArgs e)
         {
+            if (!EnsurePosPermission("Sales.PointOfSale.Exchanges")) return;
             var loadingShown = false;
             try
             {
@@ -5255,6 +5368,7 @@ namespace RaccoonWarehouse.Invoices
         //returns 
         private async void ReturnItemBtn_Click(object sender, RoutedEventArgs e)
         {
+            if (!EnsurePosPermission("Sales.PointOfSale.Returns")) return;
             if (_isLoadingReturnInvoice)
                 return;
 
@@ -5472,6 +5586,7 @@ namespace RaccoonWarehouse.Invoices
 
         private async void CreditPaymentBtn_Click(object sender, RoutedEventArgs e)
         {
+            if (!EnsurePosPermission("Sales.PointOfSale.CreditSales")) return;
             await ProcessPaymentAsync(PaymentType.Credit);
         }
 
@@ -5713,6 +5828,7 @@ namespace RaccoonWarehouse.Invoices
 
         private void DiscountBtn_Click(object sender, RoutedEventArgs e)
         {
+            if (!EnsurePosPermission("Sales.PointOfSale.Discounts")) return;
             DiscountTextBox.Focus();
             DiscountTextBox.SelectAll();
         }
@@ -5834,6 +5950,7 @@ namespace RaccoonWarehouse.Invoices
 
         private void OpenReceipt_Click(object sender, RoutedEventArgs e)
         {
+            if (!EnsurePosPermission("Sales.PointOfSale.CashOperations")) return;
             var loadingShown = false;
             try
             {
@@ -5878,6 +5995,7 @@ namespace RaccoonWarehouse.Invoices
 
         private void OpenPayment_Click(object sender, RoutedEventArgs e)
         {
+            if (!EnsurePosPermission("Sales.PointOfSale.CashOperations")) return;
             var loadingShown = false;
             try
             {
@@ -7387,6 +7505,14 @@ namespace RaccoonWarehouse.Invoices
                 // The expanded lines are used for stock/accounting details, but must
                 // not replace the authoritative checkout total.
                 var preparedInvoiceTotal = _currentInvoice.TotalAmount;
+#if DEBUG
+                foreach (var line in _invoiceLines.Where(line => line.ProductId > 0))
+                {
+                    PosPerformanceLogger.WriteQuantityTrace("pos.before_fefo", line.ProductId, line.ProductUnitId,
+                        line.Quantity, line.BaseQuantity, line.QuantityPerUnitSnapshot,
+                        $"invoice_number={_currentInvoice.InvoiceNumber}\tpartial_resolved={line.PartialSaleResolved}\tparts_per_unit={line.ProductUnit?.FractionalPartsPerUnit}\tlot_id={line.PreferredStockLotId}");
+                }
+#endif
                 var expandedLines = await ExpandInvoiceLinesByFefoAsync(_invoiceLines);
                 if (expandedLines == null)
                 {
@@ -7744,7 +7870,7 @@ namespace RaccoonWarehouse.Invoices
         {
             try
             {
-                var win = _serviceProvider.GetRequiredService<StartCashierSessionWindow>();
+                var win = ScopedWindowFactory.Create<StartCashierSessionWindow>();
                 if (win.ShowDialog() == true)
                 {
                     RefreshSessionButtons();
@@ -7752,7 +7878,7 @@ namespace RaccoonWarehouse.Invoices
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"{UiText.T("تعذر فتح جلسة الكاشير", "Could not open the cashier session")}: {ex.Message}", UiText.T("خطأ", "Error"));
+                MessageBox.Show($"{UiText.T("تعذر فتح جلسة الصيدلي", "Could not open the pharmacist session")}: {ex.Message}", UiText.T("خطأ", "Error"));
             }
         }
 
@@ -7782,7 +7908,7 @@ namespace RaccoonWarehouse.Invoices
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"{UiText.T("تعذر إغلاق جلسة الكاشير", "Could not close the cashier session")}: {ex.Message}", UiText.T("خطأ", "Error"));
+                MessageBox.Show($"{UiText.T("تعذر إغلاق جلسة الصيدلي", "Could not close the pharmacist session")}: {ex.Message}", UiText.T("خطأ", "Error"));
             }
         }
 

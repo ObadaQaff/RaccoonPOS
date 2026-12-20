@@ -81,8 +81,8 @@
                         <DataGridTextColumn Header="النوع" Binding="{Binding OperationTypeLabel}" Width="230"/>
                         <DataGridTextColumn Header="رقم المرجع" Binding="{Binding ReferenceLabel}" Width="150"/>
                         <DataGridTextColumn Header="المحاولات" Binding="{Binding RetryCount}" Width="80"/>
-                        <DataGridTextColumn Header="آخر محاولة" Binding="{Binding LastAttemptDate, StringFormat=yyyy-MM-dd HH:mm:ss}" Width="170"/>
-                        <DataGridTextColumn Header="التحديث" Binding="{Binding UpdatedDate, StringFormat=yyyy-MM-dd HH:mm:ss}" Width="170"/>
+                        <DataGridTextColumn Header="آخر محاولة" Binding="{Binding LastAttemptDate, StringFormat=yyyy-MM-dd hh:mm:ss tt, ConverterCulture=en-US}" Width="170"/>
+                        <DataGridTextColumn Header="التحديث" Binding="{Binding UpdatedDate, StringFormat=yyyy-MM-dd hh:mm:ss tt, ConverterCulture=en-US}" Width="170"/>
                         <DataGridTextColumn Header="الخطأ" Binding="{Binding LastError}" Width="*"/>
                     </DataGrid.Columns>
                 </DataGrid>

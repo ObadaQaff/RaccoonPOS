@@ -1,0 +1,172 @@
+<Window x:Class="RaccoonWarehouse.Employees.LeaveBalancesWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Leave balances / أرصدة الإجازات" Width="1300" Height="800" MinWidth="1050" MinHeight="640"
+        WindowStartupLocation="CenterOwner" FlowDirection="RightToLeft"
+        Background="{StaticResource Doc.PageBackground}"
+        FontFamily="Tajawal, Segoe UI" FontSize="14">
+    <Window.Resources>
+        <!-- Flat tabs with an accent line under the selected one (same look as HR attendance). -->
+        <Style x:Key="BalTab" TargetType="TabItem">
+            <Setter Property="FontSize" Value="15"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="#5B6B7A"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabItem">
+                        <Border x:Name="TabBorder" Padding="18,10" Margin="0,0,4,0" Background="Transparent" BorderBrush="Transparent" BorderThickness="0,0,0,3" Cursor="Hand">
+                            <ContentPresenter ContentSource="Header" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="TabBorder" Property="BorderBrush" Value="#1698C7"/>
+                                <Setter Property="Foreground" Value="#145477"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="TabBorder" Property="Background" Value="#F0F6FB"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <!-- Remaining below zero is shown in red. -->
+        <Style x:Key="RemainingCell" TargetType="TextBlock">
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsNegative}" Value="True">
+                    <Setter Property="Foreground" Value="#C62828"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="64"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- HEADER -->
+        <Border Grid.Row="0" Style="{StaticResource Doc.HeaderBar}">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                <TextBlock x:Name="TitleText" Style="{StaticResource Doc.HeaderTitle}"/>
+                <TextBlock x:Name="SubtitleText" Foreground="#D9ECF8" FontSize="12" HorizontalAlignment="Center"/>
+            </StackPanel>
+        </Border>
+
+        <Border Grid.Row="1" Style="{StaticResource Doc.Card}" Margin="24,16,24,16">
+            <DockPanel>
+                <!-- Year is shared by both tabs -->
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+                    <TextBlock x:Name="YearLabel" Style="{StaticResource Doc.FieldLabel}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <ComboBox x:Name="YearCombo" Style="{StaticResource Doc.ComboBox}" Width="120" SelectionChanged="Year_Changed"/>
+                    <Button x:Name="ExportButton" Style="{StaticResource Doc.SecondaryButton}" Margin="12,0,0,0" Tag="print" Click="ExportBtn_Click"/>
+                    <TextBlock x:Name="MessageText" VerticalAlignment="Center" Margin="16,0,0,0" Foreground="#C62828" TextWrapping="Wrap"/>
+                </StackPanel>
+
+                <TabControl x:Name="ViewTabs" Background="Transparent" BorderThickness="0,1,0,0" BorderBrush="#E1E8EF" Padding="0,10,0,0"
+                            ItemContainerStyle="{StaticResource BalTab}" SelectionChanged="ViewTabs_SelectionChanged">
+
+                    <!-- ====== ONE EMPLOYEE ====== -->
+                    <TabItem x:Name="EmployeeTab">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="320"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="1.1*"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+
+                            <StackPanel Grid.Row="0" Grid.ColumnSpan="2" Margin="0,0,0,10" HorizontalAlignment="Left" Width="380">
+                                <TextBlock x:Name="EmployeeLabel" Style="{StaticResource Doc.FieldLabel}"/>
+                                <ComboBox x:Name="EmployeeBox"
+                                          Style="{StaticResource Doc.ComboBox}"
+                                          IsEditable="True"
+                                          IsTextSearchEnabled="False"
+                                          StaysOpenOnEdit="True"
+                                          DisplayMemberPath="Name"
+                                          MaxDropDownHeight="300"
+                                          PreviewTextInput="EmployeeBox_PreviewTextInput"
+                                          KeyUp="EmployeeBox_KeyUp"
+                                          SelectionChanged="EmployeeBox_SelectionChanged"/>
+                            </StackPanel>
+
+                            <Grid Grid.Row="1" Grid.Column="0" Margin="0,0,14,0">
+                                <DataGrid x:Name="BalancesGrid" Style="{StaticResource Doc.DataGrid}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                                          SelectionMode="Single" SelectionChanged="BalancesGrid_SelectionChanged">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn x:Name="BalTypeColumn" Binding="{Binding TypeName}" Width="1.6*"/>
+                                        <DataGridTextColumn x:Name="BalEntitledColumn" Binding="{Binding Entitled}" Width="1.1*"/>
+                                        <DataGridTextColumn x:Name="BalCarriedColumn" Binding="{Binding Carried}" Width="*"/>
+                                        <DataGridTextColumn x:Name="BalUsedColumn" Binding="{Binding Used}" Width="*"/>
+                                        <DataGridTextColumn x:Name="BalPendingColumn" Binding="{Binding Pending}" Width="*"/>
+                                        <DataGridTextColumn x:Name="BalRemainingColumn" Binding="{Binding Remaining}" ElementStyle="{StaticResource RemainingCell}" Width="*"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <TextBlock x:Name="PickEmployeeText" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="16" Foreground="#5B6B7A" IsHitTestVisible="False"/>
+                            </Grid>
+
+                            <!-- Manual entitlement -->
+                            <Border Grid.Row="1" Grid.Column="1" Grid.RowSpan="3" Style="{StaticResource Doc.TotalsCard}" Margin="0" VerticalAlignment="Top">
+                                <StackPanel>
+                                    <TextBlock x:Name="EditTitle" Style="{StaticResource Doc.CardTitle}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                                    <TextBlock x:Name="EditHint" FontSize="12" Foreground="#5B6B7A" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                                    <TextBlock x:Name="EntitledLabel" Style="{StaticResource Doc.FieldLabel}"/>
+                                    <TextBox x:Name="EntitledBox" Style="{StaticResource Doc.InputBox}" Margin="0,0,0,12"/>
+                                    <Button x:Name="SaveEntitlementButton" Style="{StaticResource Doc.PrimaryButton}" MinWidth="0" Margin="0,0,0,8" IsEnabled="False" Click="SaveEntitlement_Click"/>
+                                    <Button x:Name="AutoEntitlementButton" Style="{StaticResource Doc.SecondaryButton}" MinWidth="0" IsEnabled="False" Click="AutoEntitlement_Click"/>
+                                </StackPanel>
+                            </Border>
+
+                            <TextBlock x:Name="RequestsTitle" Grid.Row="2" Grid.Column="0" Style="{StaticResource Doc.CardTitle}" Margin="0,12,0,6"/>
+                            <DataGrid x:Name="RequestsGrid" Grid.Row="3" Grid.Column="0" Margin="0,0,14,0" Style="{StaticResource Doc.DataGrid}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn x:Name="ReqTypeColumn" Binding="{Binding TypeName}" Width="1.4*"/>
+                                    <DataGridTextColumn x:Name="ReqFromColumn" Binding="{Binding StartDate, StringFormat='dd/MM/yyyy', ConverterCulture=en-US}" Width="*"/>
+                                    <DataGridTextColumn x:Name="ReqToColumn" Binding="{Binding EndDate, StringFormat='dd/MM/yyyy', ConverterCulture=en-US}" Width="*"/>
+                                    <DataGridTextColumn x:Name="ReqDaysColumn" Binding="{Binding DaysText}" Width="0.7*"/>
+                                    <DataGridTemplateColumn x:Name="ReqStatusColumn" SortMemberPath="StatusText" Width="1.1*">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <Border Style="{StaticResource Doc.StatusBadge}">
+                                                    <TextBlock Text="{Binding StatusText}"/>
+                                                </Border>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </Grid>
+                    </TabItem>
+
+                    <!-- ====== ALL EMPLOYEES ====== -->
+                    <TabItem x:Name="AllTab">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10" HorizontalAlignment="Left" Width="320">
+                                <TextBlock x:Name="TypeLabel" Style="{StaticResource Doc.FieldLabel}"/>
+                                <ComboBox x:Name="TypeCombo" Style="{StaticResource Doc.ComboBox}" DisplayMemberPath="Name" SelectionChanged="TypeCombo_SelectionChanged"/>
+                            </StackPanel>
+                            <DataGrid x:Name="AllGrid" Style="{StaticResource Doc.DataGrid}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                                      SelectionMode="Single" MouseDoubleClick="AllGrid_DoubleClick">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn x:Name="AllEmployeeColumn" Binding="{Binding EmployeeName}" Width="1.8*"/>
+                                    <DataGridTextColumn x:Name="AllServiceColumn" Binding="{Binding ServiceYears}" Width="*"/>
+                                    <DataGridTextColumn x:Name="AllEntitledColumn" Binding="{Binding Entitled}" Width="1.1*"/>
+                                    <DataGridTextColumn x:Name="AllCarriedColumn" Binding="{Binding Carried}" Width="*"/>
+                                    <DataGridTextColumn x:Name="AllUsedColumn" Binding="{Binding Used}" Width="*"/>
+                                    <DataGridTextColumn x:Name="AllPendingColumn" Binding="{Binding Pending}" Width="*"/>
+                                    <DataGridTextColumn x:Name="AllRemainingColumn" Binding="{Binding Remaining}" ElementStyle="{StaticResource RemainingCell}" Width="*"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </DockPanel>
+                    </TabItem>
+                </TabControl>
+            </DockPanel>
+        </Border>
+    </Grid>
+</Window>

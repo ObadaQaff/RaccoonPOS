@@ -31,20 +31,33 @@
             <Setter Property="Background" Value="{StaticResource PrimaryBrush}"/>
             <Setter Property="Foreground" Value="White"/>
             <Setter Property="FontWeight" Value="Bold"/>
-            <Setter Property="FontSize" Value="15"/>
+            <Setter Property="FontSize" Value="13"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="BorderBrush" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Padding" Value="18,10"/>
+            <Setter Property="Padding" Value="11,7"/>
+            <Setter Property="MinHeight" Value="36"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}"
-                                CornerRadius="12"
+                        <Border x:Name="ButtonSurface"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="10"
                                 Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center"
                                               VerticalAlignment="Center"/>
                         </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ButtonSurface" Property="Opacity" Value="0.88"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="ButtonSurface" Property="Opacity" Value="0.76"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="ButtonSurface" Property="Opacity" Value="0.5"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
@@ -58,9 +71,9 @@
         </Style>
 
         <Style x:Key="FilterTextBoxStyle" TargetType="TextBox">
-            <Setter Property="Height" Value="42"/>
-            <Setter Property="FontSize" Value="15"/>
-            <Setter Property="Padding" Value="14,0"/>
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Padding" Value="10,0"/>
             <Setter Property="Background" Value="White"/>
             <Setter Property="BorderBrush" Value="#C7D4E0"/>
             <Setter Property="BorderThickness" Value="1"/>
@@ -68,22 +81,29 @@
             <Setter Property="VerticalContentAlignment" Value="Center"/>
         </Style>
 
+        <Style x:Key="FilterLabelStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="#60788D"/>
+            <Setter Property="Margin" Value="2,0,2,2"/>
+        </Style>
+
         <Style x:Key="ReportDataGridStyle" TargetType="DataGrid">
-            <Setter Property="MinRowHeight" Value="42"/>
-            <Setter Property="ColumnHeaderHeight" Value="46"/>
+            <Setter Property="MinRowHeight" Value="34"/>
+            <Setter Property="ColumnHeaderHeight" Value="38"/>
             <Setter Property="GridLinesVisibility" Value="Horizontal"/>
             <Setter Property="HorizontalGridLinesBrush" Value="#E9EEF3"/>
             <Setter Property="HeadersVisibility" Value="Column"/>
             <Setter Property="BorderBrush" Value="#D6DEE6"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Background" Value="White"/>
-            <Setter Property="FontSize" Value="15"/>
+            <Setter Property="FontSize" Value="13"/>
             <Setter Property="AlternatingRowBackground" Value="#F8FBFD"/>
             <Setter Property="IsReadOnly" Value="True"/>
             <Setter Property="CanUserAddRows" Value="False"/>
             <Setter Property="CanUserDeleteRows" Value="False"/>
             <Setter Property="CanUserResizeRows" Value="False"/>
-            <Setter Property="VerticalContentAlignment" Value="Top"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
             <Setter Property="CanUserSortColumns" Value="True"/>
             <Setter Property="ColumnHeaderStyle">
                 <Setter.Value>
@@ -91,7 +111,7 @@
                         <Setter Property="Background" Value="#F1F6FA"/>
                         <Setter Property="Foreground" Value="#27445D"/>
                         <Setter Property="FontWeight" Value="Bold"/>
-                        <Setter Property="FontSize" Value="14"/>
+                        <Setter Property="FontSize" Value="12"/>
                         <Setter Property="BorderBrush" Value="#DDE5EC"/>
                         <Setter Property="BorderThickness" Value="0,0,0,1"/>
                         <Setter Property="HorizontalContentAlignment" Value="Center"/>
@@ -102,7 +122,7 @@
                 <Setter.Value>
                     <Style TargetType="DataGridCell">
                         <Setter Property="BorderThickness" Value="0"/>
-                        <Setter Property="Padding" Value="8,4"/>
+                        <Setter Property="Padding" Value="6,2"/>
                         <Setter Property="TextBlock.TextAlignment" Value="Center"/>
                     </Style>
                 </Setter.Value>
@@ -118,53 +138,30 @@
         </Grid.RowDefinitions>
 
         <Border Grid.Row="0"
-                Margin="22,20,22,14"
-                CornerRadius="28"
-                Padding="24"
+                Margin="16,12,16,10"
+                CornerRadius="20"
+                Padding="14,10"
                 Background="{StaticResource HeroBrush}">
             <Grid>
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="250"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
 
-                <Border Grid.Column="0"
-                        Background="#214F77"
-                        CornerRadius="20"
-                        Padding="16,12"
-                        HorizontalAlignment="Left">
-                    <StackPanel>
-                        <TextBlock Text="المساحة النشطة"
-                                   Foreground="#CFE3F3"
-                                   FontSize="13"
-                                   FontWeight="SemiBold"
-                                   HorizontalAlignment="Center"/>
-                        <TextBlock Text="جاهزة"
-                                   Foreground="White"
-                                   FontSize="24"
-                                   FontWeight="Bold"
-                                   HorizontalAlignment="Center"/>
-                                            <TextBlock Text="إجمالي الكميات المعروضة" Foreground="#CFE3F3" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,10,0,0"/>
-                        <TextBlock x:Name="DisplayedQuantityTotalTextBlock" Text="0.000" Foreground="White" FontSize="22" FontWeight="Bold" HorizontalAlignment="Center"/>
-</StackPanel>
-                </Border>
-
-                <StackPanel Grid.Column="1"
-                            Margin="18,0,0,0"
+                <StackPanel Grid.Column="0"
                             VerticalAlignment="Center"
                             HorizontalAlignment="Right">
-                    <TextBlock Text="تقرير الجرد" Foreground="White" FontSize="31"
+                    <TextBlock Text="تقرير الجرد" Foreground="White" FontSize="24"
                                FontWeight="Bold"
                                HorizontalAlignment="Right"/>
                     <TextBlock Text="عرض فوري للأرصدة الحالية مع تنبيه الأصناف القريبة من الحد الأدنى"
                                Foreground="#D3E6F3"
-                               FontSize="15"
-                               Margin="0,6,0,0"
+                               FontSize="13"
+                               Margin="0,3,0,0"
                                HorizontalAlignment="Right"/>
                     <TextBlock Text="ملاحظة: سعر البيع المعروض هو السعر المستخدم في نقطة البيع حسب وحدة البيع الحالية."
                                Foreground="#E2F2FA"
-                               FontSize="11"
-                               Margin="0,6,0,0"
+                               FontSize="10"
+                               Margin="0,2,0,0"
                                TextWrapping="Wrap"
                                HorizontalAlignment="Right"/>
                 </StackPanel>
@@ -174,6 +171,7 @@
         <Grid Grid.Row="1" Margin="22,0,22,18">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
@@ -182,117 +180,208 @@
                     BorderBrush="{StaticResource PanelBorderBrush}"
                     BorderThickness="1"
                     CornerRadius="22"
-                    Padding="18"
+                    Padding="12,10"
                     Margin="0,0,0,14">
                 <ScrollViewer HorizontalScrollBarVisibility="Auto"
                               VerticalScrollBarVisibility="Disabled">
-                <Grid MinWidth="1260">
+                <Grid MinWidth="1050">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="320"/>
-                        <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="250"/>
-                    <ColumnDefinition Width="118"/>
-                    <ColumnDefinition Width="118"/>
-                    <ColumnDefinition Width="140"/>
-                    <ColumnDefinition Width="150"/>
-                    <ColumnDefinition Width="110"/>
+                        <ColumnDefinition Width="2.1*"/>
+                        <ColumnDefinition Width="1.35*"/>
+                        <ColumnDefinition Width="1.05*"/>
+                        <ColumnDefinition Width="1.35*"/>
+                        <ColumnDefinition Width="1.2*"/>
                     </Grid.ColumnDefinitions>
 
-                    <ComboBox x:Name="QuantityFilterComboBox" Grid.Row="1" Grid.Column="0" Height="42" FontSize="15" Margin="0,12,0,0" SelectedIndex="0" SelectionChanged="QuantityFilterComboBox_SelectionChanged">
-                        <ComboBoxItem Content="الكمية: الكل / Quantity: All" Tag="all"/>
-                        <ComboBoxItem Content="الكمية أكبر من صفر / Quantity > 0" Tag="greater"/>
-                        <ComboBoxItem Content="الكمية تساوي صفر / Quantity = 0" Tag="equal"/>
-                        <ComboBoxItem Content="الكمية أقل من صفر / Quantity &lt; 0" Tag="less"/>
-                    </ComboBox>
+                    <StackPanel Grid.Column="0" Grid.Row="0" Margin="6,0">
+                        <TextBlock Text="اسم الصنف أو الباركود" Style="{StaticResource FilterLabelStyle}"/>
+                        <TextBox x:Name="SearchText"
+                                 Style="{StaticResource FilterTextBoxStyle}"
+                                 TextChanged="SearchText_TextChanged"/>
+                    </StackPanel>
 
-                    <TextBox x:Name="SearchText"
-                             Grid.Column="0"
-                             Style="{StaticResource FilterTextBoxStyle}"
-                             TextChanged="SearchText_TextChanged"/>
+                    <StackPanel Grid.Column="1" Grid.Row="0" Margin="6,0">
+                        <TextBlock Text="المورد" Style="{StaticResource FilterLabelStyle}"/>
+                        <ComboBox x:Name="SupplierComboBox" Height="34"
+                                  DisplayMemberPath="Name" SelectedValuePath="Id" IsEditable="True" IsTextSearchEnabled="False"
+                                  StaysOpenOnEdit="True" SelectionChanged="SupplierComboBox_SelectionChanged"/>
+                    </StackPanel>
 
-                    <ComboBox x:Name="SupplierComboBox" Grid.Column="2" Grid.Row="1" Height="42" Width="230" Margin="12,12,0,0"
-                              DisplayMemberPath="Name" SelectedValuePath="Id" IsEditable="True" IsTextSearchEnabled="False"
-                              StaysOpenOnEdit="True" SelectionChanged="SupplierComboBox_SelectionChanged"/>
+                    <StackPanel Grid.Column="2" Grid.Row="0" Margin="6,0">
+                        <TextBlock Text="نسبة الضريبة %" Style="{StaticResource FilterLabelStyle}"/>
+                        <TextBox x:Name="TaxRateFilterTextBox"
+                                 Style="{StaticResource FilterTextBoxStyle}"
+                                 ToolTip="نسبة الضريبة بالمئة"
+                                 TextChanged="TaxRateFilterTextBox_TextChanged"/>
+                    </StackPanel>
 
-                    <DatePicker x:Name="AsOfDatePicker" Grid.Column="1" Grid.Row="1" Height="42" Width="190" HorizontalAlignment="Right" Margin="0,12,0,0" ToolTip="As of date / التاريخ حتى" SelectedDateChanged="AsOfDatePicker_SelectedDateChanged"/>
+                    <StackPanel Grid.Column="3" Grid.Row="0" Margin="6,0">
+                        <TextBlock Text="الكمية" Style="{StaticResource FilterLabelStyle}"/>
+                        <ComboBox x:Name="QuantityFilterComboBox" Height="34" FontSize="13" SelectedIndex="0" SelectionChanged="QuantityFilterComboBox_SelectionChanged">
+                            <ComboBoxItem Content="الكل" Tag="all"/>
+                            <ComboBoxItem Content="منخفض المخزون" Tag="lowStock"/>
+                            <ComboBoxItem Content="أكبر من صفر" Tag="greater"/>
+                            <ComboBoxItem Content="يساوي صفر" Tag="equal"/>
+                            <ComboBoxItem Content="أقل من صفر" Tag="less"/>
+                        </ComboBox>
+                    </StackPanel>
 
-                    <TextBlock Grid.Column="1"
-                               Margin="18,0,0,0"
-                               VerticalAlignment="Center"
-                               Foreground="#6A7C8E"
-                               FontSize="14"
-                               TextWrapping="Wrap"
-                               TextTrimming="CharacterEllipsis"
-                               Text="ابحث بالباركود أو اسم الصنف ثم حدّث الشبكة أو صدّر النتائج مباشرة."/>
+                    <StackPanel Grid.Column="4" Grid.Row="0" Margin="6,0">
+                        <TextBlock Text="الرصيد حتى تاريخ" Style="{StaticResource FilterLabelStyle}"/>
+                        <DatePicker x:Name="AsOfDatePicker" Height="34" FontSize="13" VerticalContentAlignment="Center" FlowDirection="LeftToRight" ToolTip="الرصيد حتى تاريخ" SelectedDateChanged="AsOfDatePicker_SelectedDateChanged"/>
+                    </StackPanel>
 
-                    <Button Grid.Column="3"
-                            Width="118"
-                            Margin="12,0,0,0"
-                            Style="{StaticResource PrimaryButtonStyle}"
-                            Click="SearchBtn_Click">
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                            <fa:ImageAwesome Icon="Search" Width="15" Height="15"/>
-                            <TextBlock Text=" بحث" Margin="8,0,0,0"/>
-                        </StackPanel>
-                    </Button>
-
-                    <Button Grid.Column="4"
-                            Width="118"
-                            Margin="12,0,0,0"
-                            Style="{StaticResource SecondaryButtonStyle}"
-                            Click="RefreshBtn_Click">
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                            <fa:ImageAwesome Icon="Refresh" Width="15" Height="15"/>
-                            <TextBlock Text=" تحديث" Margin="8,0,0,0"/>
-                        </StackPanel>
-                    </Button>
-
-                    <Button Grid.Column="5"
-                            Width="140"
-                            Margin="12,0,0,0"
-                            Style="{StaticResource SecondaryButtonStyle}"
-                            Click="ExportBtn_Click">
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                            <fa:ImageAwesome Icon="Download" Width="15" Height="15"/>
-                            <TextBlock Text=" تصدير Excel" Margin="8,0,0,0"/>
-                        </StackPanel>
-                    </Button>
-
-                    <Button Grid.Column="6"
-                            Width="150"
-                            Margin="12,0,0,0"
-                            Style="{StaticResource SecondaryButtonStyle}"
-                            Click="AdjustBtn_Click">
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                            <fa:ImageAwesome Icon="Sliders" Width="15" Height="15"/>
-                            <TextBlock Text=" تسوية دفعة" Margin="8,0,0,0"/>
-                        </StackPanel>
-                    </Button>
-
-                    <Button Grid.Column="7"
-                            Width="110"
-                            Style="{StaticResource SecondaryButtonStyle}"
-                            Click="BackBtn_Click">
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                            <fa:ImageAwesome Icon="ArrowLeft" Width="15" Height="15"/>
-                            <TextBlock Text=" رجوع" Margin="8,0,0,0"/>
-                        </StackPanel>
-                    </Button>
+                    <StackPanel Grid.Column="0" Grid.ColumnSpan="5" Grid.Row="1"
+                                Orientation="Horizontal"
+                                HorizontalAlignment="Left"
+                                VerticalAlignment="Bottom"
+                                Margin="6,10,6,0"
+                                FlowDirection="RightToLeft">
+                        <Button Width="78" Height="36" Margin="3,0" Style="{StaticResource PrimaryButtonStyle}" Click="SearchBtn_Click">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                <fa:ImageAwesome Icon="Search" Width="14" Height="14" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                                <TextBlock Text=" بحث" Margin="6,0,0,0"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Width="82" Height="36" Margin="3,0" Style="{StaticResource SecondaryButtonStyle}" Click="RefreshBtn_Click">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                <fa:ImageAwesome Icon="Refresh" Width="14" Height="14" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                                <TextBlock Text=" تحديث" Margin="6,0,0,0"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Width="108" Height="36" Margin="3,0" Style="{StaticResource SecondaryButtonStyle}" Click="ExportBtn_Click">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                <fa:ImageAwesome Icon="Download" Width="14" Height="14" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                                <TextBlock Text=" تصدير Excel" Margin="6,0,0,0"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Width="116" Height="36" Margin="3,0" Style="{StaticResource SecondaryButtonStyle}" Click="AdjustBtn_Click">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                <fa:ImageAwesome Icon="Sliders" Width="14" Height="14" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                                <TextBlock Text=" تسوية دفعة" Margin="6,0,0,0"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Width="72" Height="36" Margin="3,0" Style="{StaticResource SecondaryButtonStyle}" Click="BackBtn_Click">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                <fa:ImageAwesome Icon="ArrowLeft" Width="14" Height="14" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                                <TextBlock Text=" رجوع" Margin="6,0,0,0"/>
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
 
                 </Grid>
                 </ScrollViewer>
             </Border>
 
             <Border Grid.Row="1"
+                    Background="{StaticResource PanelBackgroundBrush}"
+                    BorderBrush="{StaticResource PanelBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="16"
+                    Padding="9,7"
+                    Margin="0,0,0,7">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <Grid Grid.Row="0" Margin="2,0,2,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0"
+                                   Text="ملخص المخزون"
+                                   FontSize="13"
+                                   FontWeight="Bold"
+                                   Foreground="{StaticResource PrimaryDarkBrush}"
+                                   VerticalAlignment="Center"/>
+                        <Border Grid.Column="1" Padding="7,3" Background="White" BorderBrush="{StaticResource PanelBorderBrush}" BorderThickness="1" CornerRadius="8">
+                            <TextBlock x:Name="DisplayedRowsCountTextBlock"
+                                       Text="الصفوف المعروضة: 0"
+                                       FontSize="10"
+                                       FontWeight="SemiBold"
+                                       Foreground="#60788D"/>
+                        </Border>
+                    </Grid>
+                    <Grid Grid.Row="1">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" Margin="3,0" Padding="7,4" Background="White" BorderBrush="{StaticResource PanelBorderBrush}" BorderThickness="1" CornerRadius="10">
+                            <StackPanel>
+                                <TextBlock Text="عدد الأصناف" FontSize="10" Foreground="#60788D"/>
+                                <TextBlock x:Name="SummaryProductCountTextBlock" Text="0" Margin="0,0,0,0" FontSize="15" FontWeight="Bold" Foreground="{StaticResource PrimaryDarkBrush}"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Grid.Column="1" Margin="3,0" Padding="7,4" Background="White" BorderBrush="{StaticResource PanelBorderBrush}" BorderThickness="1" CornerRadius="10">
+                            <StackPanel>
+                                <TextBlock Text="متوفر بالمخزون" FontSize="10" Foreground="#60788D"/>
+                                <TextBlock x:Name="SummaryInStockCountTextBlock" Text="0" Margin="0,0,0,0" FontSize="15" FontWeight="Bold" Foreground="{StaticResource PrimaryDarkBrush}"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Grid.Column="2" Margin="3,0" Padding="7,4" Background="White" BorderBrush="{StaticResource PanelBorderBrush}" BorderThickness="1" CornerRadius="10">
+                            <StackPanel>
+                                <TextBlock Text="منخفض المخزون" FontSize="10" Foreground="#60788D"/>
+                                <TextBlock x:Name="SummaryLowStockCountTextBlock" Text="0" Margin="0,0,0,0" FontSize="15" FontWeight="Bold" Foreground="{StaticResource AccentBrush}"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Grid.Column="3" Margin="3,0" Padding="7,4" Background="White" BorderBrush="{StaticResource PanelBorderBrush}" BorderThickness="1" CornerRadius="10">
+                            <StackPanel>
+                                <TextBlock Text="قيمة المخزون التقديرية" FontSize="10" Foreground="#60788D"/>
+                                <TextBlock x:Name="SummaryInventoryValueTextBlock" Text="0.00" Margin="0,0,0,0" FontSize="15" FontWeight="Bold" Foreground="{StaticResource PrimaryDarkBrush}"/>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                    <Grid Grid.Row="2" Margin="2,5,2,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0"
+                                   Text="إجمالي الكمية حسب الوحدة"
+                                   VerticalAlignment="Center"
+                                   FontSize="10"
+                                   FontWeight="SemiBold"
+                                   Foreground="#60788D"
+                                   Margin="0,0,10,0"/>
+                        <ScrollViewer Grid.Column="1"
+                                      HorizontalScrollBarVisibility="Auto"
+                                      VerticalScrollBarVisibility="Disabled">
+                            <ItemsControl x:Name="UnitQuantitySummaryItemsControl">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal"/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Margin="0,0,5,0" Padding="6,2" Background="{StaticResource SoftBrush}" CornerRadius="8">
+                                            <TextBlock Text="{Binding DisplayText}" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource PrimaryDarkBrush}"/>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Grid>
+                </Grid>
+            </Border>
+
+            <Border Grid.Row="2"
                     Background="White"
                     BorderBrush="{StaticResource PanelBorderBrush}"
                     BorderThickness="1"
                     CornerRadius="24"
                     Padding="14">
+                <Grid>
                 <DataGrid x:Name="StockGrid"
                           AutoGenerateColumns="False"
                           ScrollViewer.HorizontalScrollBarVisibility="Auto"
@@ -300,7 +389,8 @@
                           Style="{StaticResource ReportDataGridStyle}"
                           ItemsSource="{Binding FilteredStockItems}" MouseDoubleClick="StockGrid_MouseDoubleClick">
                     <DataGrid.Columns>
-                        <DataGridTemplateColumn Header="الباركود" Width="210">
+                        <DataGridTextColumn Header="#" Binding="{Binding DisplayRowNumber}" ElementStyle="{StaticResource Doc.CodeCell}" Width="48"/>
+                        <DataGridTemplateColumn Header="الباركود" Width="150">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <Grid>
@@ -314,66 +404,67 @@
                                                    VerticalAlignment="Center"
                                                    TextAlignment="Center"/>
                                         <Button Grid.Column="1"
-                                                Margin="8,0,0,0"
-                                                Padding="6"
+                                                Margin="4,0,0,0"
+                                                Padding="4"
                                                 ToolTip="نسخ الباركود"
                                                 Background="Transparent"
                                                 BorderBrush="Transparent"
                                                 Cursor="Hand"
                                                 Click="CopyBarcode_Click">
-                                            <fa:ImageAwesome Icon="Copy" Width="14" Height="14" Foreground="{StaticResource PrimaryDarkBrush}"/>
+                                            <fa:ImageAwesome Icon="Copy" Width="12" Height="12" Foreground="{StaticResource PrimaryDarkBrush}"/>
                                         </Button>
                                     </Grid>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTextColumn Header="المنتج" Binding="{Binding ProductName}" ElementStyle="{StaticResource ProductValueTextStyle}" Width="260"/>
-                        <DataGridTextColumn Header="المورد / Supplier" Binding="{Binding SupplierName}" Width="220"/>
-                        <DataGridTextColumn Header="الوحدة" Binding="{Binding UnitName}" Width="120"/>
-                        <DataGridTextColumn Header="الكمية" Binding="{Binding Quantity}" Width="120"/>
-                        <DataGridTextColumn Header="تكلفة المخزون" Binding="{Binding PurchasePrice}" Width="130"/>
-                        <DataGridTextColumn Header="سعر البيع الحالي" Binding="{Binding SalePrice}" Width="130"/>
-                        <DataGridTextColumn Header="أقرب انتهاء" Binding="{Binding NearestExpiryDate, StringFormat=yyyy-MM-dd, TargetNullValue=-}" Width="150"/>
-                        <DataGridTemplateColumn Header="Lots / الدفعات" Width="470">
+                        <DataGridTextColumn Header="اسم الصنف" Binding="{Binding ProductName}" ElementStyle="{StaticResource Doc.ProductNameCell}" Width="2*" MinWidth="200"/>
+                        <DataGridTextColumn Header="المورد" Binding="{Binding SupplierName}" ElementStyle="{StaticResource Doc.TextCell}" Width="*" MinWidth="120"/>
+                        <DataGridTextColumn Header="الوحدة" Binding="{Binding UnitName}" ElementStyle="{StaticResource Doc.TextCell}" Width="80"/>
+                        <DataGridTextColumn Header="الكمية" Binding="{Binding Quantity, StringFormat={}{0:0.000}, ConverterCulture=en-US}" ElementStyle="{StaticResource Doc.NumberCell}" Width="90"/>
+                        <DataGridTextColumn x:Name="CostColumn" Header="التكلفة" Binding="{Binding PurchasePrice, StringFormat={}{0:0.000}, ConverterCulture=en-US}" ElementStyle="{StaticResource Doc.NumberCell}" Width="90"/>
+                        <DataGridTextColumn Header="سعر البيع" Binding="{Binding SalePrice, StringFormat={}{0:0.000}, ConverterCulture=en-US}" ElementStyle="{StaticResource Doc.NumberCell}" Width="90"/>
+                        <DataGridTextColumn Header="الضريبة %" Binding="{Binding TaxRate, StringFormat={}{0:0.##}, TargetNullValue=-, ConverterCulture=en-US}" ElementStyle="{StaticResource Doc.NumberCell}" Width="75"/>
+                        <DataGridTextColumn Header="أقرب انتهاء" Binding="{Binding NearestExpiryDate, StringFormat=yyyy-MM-dd, TargetNullValue=-}" ElementStyle="{StaticResource Doc.CodeCell}" Width="105"/>
+                        <DataGridTemplateColumn Header="الدفعات" Width="330">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
-                                    <ScrollViewer MaxHeight="180"
-                                                  Margin="0,2"
+                                    <ScrollViewer MaxHeight="68"
+                                                  Margin="0,1"
                                                   VerticalScrollBarVisibility="Auto"
                                                   HorizontalScrollBarVisibility="Disabled">
                                         <StackPanel>
                                             <Grid Margin="0,0,0,4">
                                                 <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="145"/>
-                                                    <ColumnDefinition Width="110"/>
-                                                    <ColumnDefinition Width="110"/>
+                                                    <ColumnDefinition Width="120"/>
+                                                    <ColumnDefinition Width="85"/>
+                                                    <ColumnDefinition Width="85"/>
                                                 </Grid.ColumnDefinitions>
-                                                <TextBlock Grid.Column="0" Text="Expiry / انتهاء" FontWeight="SemiBold"/>
-                                                <TextBlock Grid.Column="1" Text="Qty / كمية" FontWeight="SemiBold" TextAlignment="Right"/>
-                                                <TextBlock Grid.Column="2" Text="Sale / بيع" FontWeight="SemiBold" TextAlignment="Right"/>
+                                                <TextBlock Grid.Column="0" Text="انتهاء" FontWeight="SemiBold" FontSize="11"/>
+                                                <TextBlock Grid.Column="1" Text="كمية" FontWeight="SemiBold" FontSize="11" TextAlignment="Right"/>
+                                                <TextBlock Grid.Column="2" Text="بيع" FontWeight="SemiBold" FontSize="11" TextAlignment="Right"/>
                                             </Grid>
                                             <ItemsControl ItemsSource="{Binding Lots}">
                                                 <ItemsControl.ItemTemplate>
                                                     <DataTemplate>
-                                                        <Border Margin="0,2"
-                                                                Padding="6,4"
+                                                        <Border Margin="0,1"
+                                                                Padding="4,2"
                                                                 Background="#F3F7FA"
                                                                 BorderBrush="#D7E3EB"
                                                                 BorderThickness="1"
                                                                 CornerRadius="5">
                                                             <Grid>
                                                                 <Grid.ColumnDefinitions>
-                                                                    <ColumnDefinition Width="145"/>
-                                                                    <ColumnDefinition Width="110"/>
-                                                                    <ColumnDefinition Width="110"/>
+                                                                    <ColumnDefinition Width="120"/>
+                                                                    <ColumnDefinition Width="85"/>
+                                                                    <ColumnDefinition Width="85"/>
                                                                 </Grid.ColumnDefinitions>
                                                                 <TextBlock Grid.Column="0"
                                                                            Text="{Binding ExpiryDate, StringFormat=yyyy-MM-dd, TargetNullValue=-}"/>
                                                                 <TextBlock Grid.Column="1"
-                                                                           Text="{Binding CurrentQuantity, StringFormat={}{0:N2}}"
+                                                                           Text="{Binding CurrentQuantity, StringFormat={}{0:0.000}, ConverterCulture=en-US}"
                                                                            TextAlignment="Right"/>
                                                                 <TextBlock Grid.Column="2"
-                                                                           Text="{Binding SalePrice, StringFormat={}{0:N2}}"
+                                                                           Text="{Binding SalePrice, StringFormat={}{0:0.000}, ConverterCulture=en-US}"
                                                                            TextAlignment="Right"/>
                                                             </Grid>
                                                         </Border>
@@ -385,8 +476,8 @@
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTextColumn Header="الحد الأدنى" Binding="{Binding MinimumQuantity}" Width="130"/>
-                        <DataGridTemplateColumn Header="تنبيه" Width="120">
+                        <DataGridTextColumn Header="الحد الأدنى" Binding="{Binding MinimumQuantity, StringFormat={}{0:0.000}, ConverterCulture=en-US}" ElementStyle="{StaticResource Doc.NumberCell}" Width="90"/>
+                        <DataGridTemplateColumn Header="تنبيه" Width="70">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <TextBlock Text="قليل"
@@ -398,6 +489,10 @@
                         </DataGridTemplateColumn>
                     </DataGrid.Columns>
                 </DataGrid>
+                <TextBlock Style="{StaticResource Doc.EmptyState}"
+                           Tag="{Binding ElementName=StockGrid}"
+                           Text="لا توجد أصناف ضمن الفلاتر المحددة."/>
+                </Grid>
             </Border>
         </Grid>
 
@@ -406,7 +501,7 @@
                 Background="#E8EEF3"
                 CornerRadius="18"
                 Padding="12">
-            <TextBlock Text="© 2026 The System"
+            <TextBlock Text="The System 2026 ©"
                        HorizontalAlignment="Center"
                        Foreground="#416784"
                        FontWeight="SemiBold"/>

@@ -53,7 +53,7 @@ public partial class POS
         {
             var wholeUnits = decimal.Truncate(line.Quantity);
             var partsSold = wholeUnits * fractionalUnit.FractionalPartsPerUnit +
-                            (line.Quantity - wholeUnits) * 10m;
+                            (line.Quantity - wholeUnits) * 1000m;
             line.BaseQuantity = Math.Round(
                 partsSold / fractionalUnit.FractionalPartsPerUnit * quantityPerUnit,
                 6, MidpointRounding.AwayFromZero);

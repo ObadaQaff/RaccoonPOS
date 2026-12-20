@@ -1,5 +1,8 @@
 using Microsoft.EntityFrameworkCore;
+using RaccoonWarehouse.Application.Service.Permissions;
 using RaccoonWarehouse.Core.Common;
+using RaccoonWarehouse.Core.Permissions;
+using RaccoonWarehouse.Domain.Enums;
 using RaccoonWarehouse.Data;
 using RaccoonWarehouse.Domain.PurchaseControl;
 using RaccoonWarehouse.Domain.PurchaseControl.DTOs;
@@ -15,7 +18,12 @@ public interface IPurchaseControlService
 public sealed class PurchaseControlService : IPurchaseControlService
 {
     private readonly ApplicationDbContext _db;
-    public PurchaseControlService(ApplicationDbContext db) => _db = db;
+    private readonly IPermissionService? _permissions;
+    public PurchaseControlService(ApplicationDbContext db, IPermissionService? permissions = null)
+    {
+        _db = db;
+        _permissions = permissions;
+    }
 
     public async Task<Result<List<PurchaseControlEntryDto>>> GetAllAsync()
     {
@@ -25,6 +33,7 @@ public sealed class PurchaseControlService : IPurchaseControlService
 
     public async Task<Result<PurchaseControlEntryDto>> CreateAsync(PurchaseControlEntryDto dto)
     {
+        if (!PermissionGuard.Allows(_permissions, "Purchasing.PurchaseRequests", PermissionOperation.Create)) return Result<PurchaseControlEntryDto>.Fail(PermissionGuard.DeniedMessage);
         var entity = new PurchaseControlEntry
         {
             PaymentMethod = dto.PaymentMethod, PurchaseOrderNumber = dto.PurchaseOrderNumber, PurchaseOrderDate = dto.PurchaseOrderDate,

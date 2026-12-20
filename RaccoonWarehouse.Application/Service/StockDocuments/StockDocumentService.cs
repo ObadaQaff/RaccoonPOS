@@ -36,6 +36,10 @@ namespace RaccoonWarehouse.Application.Service.StockDocuments
             {
                 if (dto.Items == null || dto.Items.Count == 0)
                     return Result<StockDocumentWriteDto>.Fail("Stock document must contain at least one item.");
+                if (dto.Type == StockVoucherType.Out && dto.PaymentType == PaymentType.Check)
+                    return Result<StockDocumentWriteDto>.Fail("Check payment is not supported on stock-out; use credit and a voucher. / الدفع بشيك غير متاح في سند الإخراج؛ استخدم الآجل مع سند قبض أو دفع.");
+                if (dto.Type == StockVoucherType.Out && dto.OperationType == StockOutOperationType.CustomerSaleReturn)
+                    return Result<StockDocumentWriteDto>.Fail("Customer returns are recorded from the sales return screen. / مرتجع العميل يُسجَّل من شاشة مرتجع المبيعات، مش من سند الإخراج.");
                 if (dto.Type == StockVoucherType.Out && dto.PaymentType == PaymentType.Credit && !dto.SupplierId.HasValue)
                     return Result<StockDocumentWriteDto>.Fail("A supplier is required for credit stock-out.");
                 if (dto.Type == StockVoucherType.Out && dto.OperationType == StockOutOperationType.CustomerSaleReturn && !dto.CustomerId.HasValue)
@@ -127,6 +131,10 @@ namespace RaccoonWarehouse.Application.Service.StockDocuments
 
                 if (dto.Items == null || dto.Items.Count == 0)
                     return Result<StockDocumentWriteDto>.Fail("Stock document must contain at least one item.");
+                if (dto.Type == StockVoucherType.Out && dto.PaymentType == PaymentType.Check)
+                    return Result<StockDocumentWriteDto>.Fail("Check payment is not supported on stock-out; use credit and a voucher. / الدفع بشيك غير متاح في سند الإخراج؛ استخدم الآجل مع سند قبض أو دفع.");
+                if (dto.Type == StockVoucherType.Out && dto.OperationType == StockOutOperationType.CustomerSaleReturn)
+                    return Result<StockDocumentWriteDto>.Fail("Customer returns are recorded from the sales return screen. / مرتجع العميل يُسجَّل من شاشة مرتجع المبيعات، مش من سند الإخراج.");
                 if (dto.Type == StockVoucherType.In && dto.Items.Any(item => !item.ExpiryDate.HasValue))
                     return Result<StockDocumentWriteDto>.Fail("Expiry date is required for every stock-in item.");
                 if (dto.Type == StockVoucherType.Out && dto.PaymentType == PaymentType.Credit && !dto.SupplierId.HasValue)
@@ -143,6 +151,14 @@ namespace RaccoonWarehouse.Application.Service.StockDocuments
 
                 var now = GetJordanNow();
                 var hadPostedAccounting = document.PostingStatus == AccountingPostingStatus.Posted;
+
+                // Check before saving that the document's entry can be reversed and reposted.
+                if (_accountingService != null && hadPostedAccounting)
+                {
+                    var editable = await _accountingService.EnsureDocumentEditableAsync("StockDocument", document.Id, document.CreatedDate);
+                    if (!editable.Success)
+                        return Result<StockDocumentWriteDto>.Fail(editable.Message);
+                }
 
                 dto.CreatedDate = document.CreatedDate;
                 dto.UpdatedDate = now;
@@ -225,7 +241,9 @@ namespace RaccoonWarehouse.Application.Service.StockDocuments
             string? supplierName,
             DateTime? dateFrom,
             DateTime? dateTo,
-            bool stockIn)
+            bool stockIn,
+            string? productBarcode = null,
+            int? maxResults = 200)
         {
             var query = _uow.StockDocuments.GetAllAsQueryable()
                 .Include(d => d.Items)
@@ -247,11 +265,33 @@ namespace RaccoonWarehouse.Application.Service.StockDocuments
             if (!string.IsNullOrWhiteSpace(supplierName))
                 query = query.Where(d => d.Supplier != null && d.Supplier.Name.Contains(supplierName));
 
+            if (!string.IsNullOrWhiteSpace(productBarcode))
+            {
+                var barcode = RaccoonWarehouse.Domain.Products.BarcodeLookup.Normalize(productBarcode);
+                var hasNumericItemCode = long.TryParse(barcode, out var numericItemCode);
+                query = query.Where(d => d.Items.Any(item =>
+                    item.Product != null &&
+                    ((hasNumericItemCode && item.Product.ITEMCODE == numericItemCode) ||
+                     item.Product.ProductUnits!.Any(unit => unit.AlternateBarcode == barcode))));
+            }
+
             if (dateFrom.HasValue)
-                query = query.Where(d => d.CreatedDate >= dateFrom.Value);
+            {
+                var start = dateFrom.Value.Date;
+                query = query.Where(d => d.CreatedDate >= start);
+            }
 
             if (dateTo.HasValue)
-                query = query.Where(d => d.CreatedDate <= dateTo.Value);
+            {
+                // DatePicker gives midnight; include the whole selected day.
+                var exclusiveDateTo = dateTo.Value.Date.AddDays(1);
+                query = query.Where(d => d.CreatedDate < exclusiveDateTo);
+            }
+
+            query = query.OrderByDescending(d => d.CreatedDate).ThenByDescending(d => d.Id);
+
+            if (maxResults is > 0)
+                query = query.Take(maxResults.Value);
 
             var result = await query.AsNoTracking().ToListAsync();
             return _mapper.Map<List<StockDocumentReadDto>>(result);
@@ -300,7 +340,9 @@ namespace RaccoonWarehouse.Application.Service.StockDocuments
             string? supplierName,
             DateTime? dateFrom,
             DateTime? dateTo,
-            bool stockIn);
+            bool stockIn,
+            string? productBarcode = null,
+            int? maxResults = 200);
 
         Task<StockDocumentReadDto?> GetFullDocumentByIdAsync(int id);
     }

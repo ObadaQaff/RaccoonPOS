@@ -1,0 +1,3 @@
+PS C:\Users\obadaqafisheh\source\repos\ROCCOPOS\RaccoonWarehouse-master\DatabaseScripts> powershell -ExecutionPolicy Bypass -File .\Update-RoccoposDatabase.ps1 -ExportSsms. 
+
+

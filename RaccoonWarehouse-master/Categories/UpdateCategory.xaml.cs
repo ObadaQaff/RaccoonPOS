@@ -2,6 +2,8 @@ using AutoMapper;
 using RaccoonWarehouse.Application.Service.Categories;
 using RaccoonWarehouse.Common.Loading;
 using RaccoonWarehouse.Domain.Categories.DTOs;
+using RaccoonWarehouse.Core.Permissions;
+using PermissionOperation = RaccoonWarehouse.Domain.Enums.PermissionOperation;
 using RaccoonWarehouse.Helpers.Localization;
 using System;
 using System.Threading.Tasks;
@@ -17,8 +19,12 @@ namespace RaccoonWarehouse.Categories
         private readonly ILoadingService _loadingService;
         private int _categoryId;
 
-        public UpdateCategory(ICategoryService categoryService, IMapper mapper, ILoadingService loadingService)
+        private const string PermissionArea = "Inventory.Categories";
+        private readonly IPermissionService _permissions;
+
+        public UpdateCategory(ICategoryService categoryService, IMapper mapper, ILoadingService loadingService, IPermissionService permissions)
         {
+            _permissions = permissions;
             _mapper = mapper;
             _categoryService = categoryService;
             _loadingService = loadingService;
@@ -26,6 +32,7 @@ namespace RaccoonWarehouse.Categories
             InitializeComponent();
             _category = new CategoryWriteDto();
             UiText.ApplyWindow(this);
+            if (!_permissions.Can(PermissionArea, PermissionOperation.Edit)) UpdateCategoryBtn.Visibility = Visibility.Collapsed;
         }
 
         private void Window_Loaded(object sender, RoutedEventArgs e)
@@ -65,8 +72,18 @@ namespace RaccoonWarehouse.Categories
             }
         }
 
+        private bool EnsureAllowed(PermissionOperation operation)
+        {
+            if (_permissions.Can(PermissionArea, operation)) return true;
+            MessageBox.Show(
+                UiText.T("ليس لديك صلاحية لتنفيذ هذه العملية.", "You do not have permission to perform this operation."),
+                UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+
         private async void Update_CategoryBtn_Click(object sender, RoutedEventArgs e)
         {
+            if (!EnsureAllowed(PermissionOperation.Edit)) return;
             if (_category == null || _category.Id <= 0)
             {
                 MessageBox.Show(UiText.T("تعذر تحميل بيانات الفئة قبل التحديث.", "Could not load the category data before updating."));

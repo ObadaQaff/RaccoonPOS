@@ -998,6 +998,9 @@ namespace RaccoonWarehouse.Data.Migrations
                         .HasPrecision(18, 6)
                         .HasColumnType("decimal(18,6)");
 
+                    b.Property<int?>("EmployeeId")
+                        .HasColumnType("int");
+
                     b.Property<decimal>("EndingBalance")
                         .HasPrecision(18, 6)
                         .HasColumnType("decimal(18,6)");
@@ -1066,6 +1069,14 @@ namespace RaccoonWarehouse.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CashierId");
+
+                    b.HasIndex(new[] { "CashierId" }, "UX_CashierSession_CashierId_Active")
+                        .IsUnique()
+                        .HasFilter("[Status] IN (0, 3)");
+
+                    b.HasIndex(new[] { "EmployeeId" }, "UX_CashierSession_EmployeeId_Active")
+                        .IsUnique()
+                        .HasFilter("[EmployeeId] IS NOT NULL AND [Status] IN (0, 3)");
 
                     b.ToTable("CashierSession");
                 });
@@ -2200,8 +2211,7 @@ namespace RaccoonWarehouse.Data.Migrations
 
                     b.HasIndex("ShiftAssignmentId");
 
-                    b.HasIndex("EmployeeId", "WorkDate")
-                        .IsUnique();
+                    b.HasIndex("EmployeeId", "WorkDate");
 
                     b.ToTable("AttendanceRecords", (string)null);
                 });

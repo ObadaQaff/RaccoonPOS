@@ -53,7 +53,7 @@
                         <TextBlock Text="التاريخ"
                                    FontSize="10"
                                    Foreground="#607D8B"/>
-                        <TextBlock Text="{Binding Date}"
+                        <TextBlock Text="{Binding Date, StringFormat='dd/MM/yyyy hh:mm tt', ConverterCulture=en-US}"
                                    FontSize="11"
                                    Foreground="#263238"/>
                     </StackPanel>

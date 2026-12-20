@@ -122,6 +122,13 @@
                             </StackPanel>
                         </Button>
 
+                        <Button Style="{StaticResource SecondaryButtonStyle}" Width="170" Margin="10,0,0,0" Tag="print" Click="ExportBtn_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <fa:ImageAwesome Icon="Print" Width="16" Height="16"/>
+                                <TextBlock Text=" طباعة / تصدير" Margin="8,0,0,0"/>
+                            </StackPanel>
+                        </Button>
+
                         <Button Style="{StaticResource SecondaryButtonStyle}" Width="120" Margin="10,0,0,0" Click="BackBtn_Click">
                             <StackPanel Orientation="Horizontal">
                                 <fa:ImageAwesome Icon="ArrowLeft" Width="16" Height="16"/>

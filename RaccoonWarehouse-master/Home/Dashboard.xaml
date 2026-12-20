@@ -4,8 +4,9 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:fa="http://schemas.fontawesome.io/icons/"
+        xmlns:chat="clr-namespace:RaccoonWarehouse.ChatAssistant"
         mc:Ignorable="d"
-        Title="نظام المستودع"
+        Title="The System"
         Height="800"
         Width="1400"
         FlowDirection="RightToLeft"
@@ -13,105 +14,357 @@
         WindowState="Maximized"
         Background="{StaticResource AppPageBackgroundBrush}">
 
-    <Grid Background="{StaticResource AppPageBackgroundBrush}">
+    <Window.Resources>
+        <Style x:Key="DashboardTileButton" TargetType="Button">
+            <Setter Property="Margin" Value="5"/>
+            <Setter Property="MinHeight" Value="54"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+                <Border x:Name="Tile" Background="White" BorderBrush="#E3ECEF" BorderThickness="1" CornerRadius="10" Padding="10,8">
+                    <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Stretch"/>
+                </Border>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True">
+                        <Setter TargetName="Tile" Property="Background" Value="#F2FCFA"/>
+                        <Setter TargetName="Tile" Property="BorderBrush" Value="#18C9B3"/>
+                    </Trigger>
+                    <Trigger Property="IsPressed" Value="True"><Setter TargetName="Tile" Property="Background" Value="#E3F7F3"/></Trigger>
+                    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Tile" Property="BorderBrush" Value="#087BA8"/></Trigger>
+                    <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Tile" Property="Opacity" Value="0.55"/></Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate></Setter.Value></Setter>
+        </Style>
+        <Style x:Key="ReportFilterChip" TargetType="RadioButton">
+            <Setter Property="Margin" Value="5,8,0,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Foreground" Value="#13303A"/>
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
+                <Border x:Name="Chip" Background="White" BorderBrush="#E3ECEF" BorderThickness="1" CornerRadius="18" Padding="16,7">
+                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chip" Property="BorderBrush" Value="#18C9B3"/></Trigger>
+                    <Trigger Property="IsChecked" Value="True">
+                        <Setter TargetName="Chip" Property="Background" Value="#0E8C95"/>
+                        <Setter TargetName="Chip" Property="BorderBrush" Value="#0E8C95"/>
+                        <Setter Property="Foreground" Value="White"/>
+                        <Setter Property="FontWeight" Value="SemiBold"/>
+                    </Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate></Setter.Value></Setter>
+        </Style>
+        <Style x:Key="ReportStarButton" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Padding" Value="6,2"/>
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+                <Border x:Name="Star" Background="Transparent" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                    <ContentPresenter VerticalAlignment="Center"/>
+                </Border>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Star" Property="Background" Value="#FFF4DC"/></Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate></Setter.Value></Setter>
+        </Style>
+    </Window.Resources>
+
+    <Grid x:Name="DashboardLayout" Background="{StaticResource AppPageBackgroundBrush}">
         <Grid.RowDefinitions>
             <RowDefinition Height="0*"/>
             <RowDefinition/>
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="320"/>
+            <ColumnDefinition x:Name="SidebarColumn" Width="268"/>
             <ColumnDefinition Width="*"/>
+            <ColumnDefinition x:Name="ChatSplitterColumn" Width="0"/>
+            <ColumnDefinition x:Name="ChatPanelColumn" Width="0" MinWidth="0" MaxWidth="640"/>
         </Grid.ColumnDefinitions>
 
-        <Border Grid.Column="0"
-                Margin="18,18,18,18"
-                Background="{DynamicResource AppSidebarBrush}"
-                CornerRadius="28"
-                Padding="18" Grid.RowSpan="2">
-            <DockPanel LastChildFill="True" FlowDirection="{DynamicResource CurrentFlowDirection}">
-                <Border DockPanel.Dock="Top"
-                        Padding="18"
-                        Margin="0,0,0,18"
-                        Background="#16FFFFFF"
-                        CornerRadius="22">
-                    <StackPanel>
-                        <Image x:Name="SidebarLogo" Height="58" Margin="0,0,0,8" Stretch="Uniform" Visibility="Collapsed"/>
-                        <TextBlock Text="مدير المستودع"
-                                   Foreground="White"
-                                   x:Name="SidebarTitleText"
-                                   FontSize="28"
-                                   FontWeight="Bold"
-                                   TextAlignment="Center"/>
-                    </StackPanel>
-                </Border>
-
-                <ScrollViewer VerticalScrollBarVisibility="Auto"
-                              HorizontalScrollBarVisibility="Disabled">
-                    <StackPanel>
-                        <Button Style="{StaticResource DashboardNavButtonStyle}" Margin="0,0,0,8" Click="POSBtn_Click">
+        <Border x:Name="SidebarContainer" Grid.Column="0" Grid.RowSpan="2" UseLayoutRounding="True" SnapsToDevicePixels="True"
+            BorderThickness="0" Padding="16,16,0,14"
+            TextElement.FontFamily="../Assets/Fonts/Tajawal/#Tajawal" TextElement.Foreground="White">
+ <Border.Background>
+  <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+   <GradientStop Color="#0B6C91" Offset="0"/>
+   <GradientStop Color="#0E8C95" Offset="0.6"/>
+   <GradientStop Color="#109A92" Offset="1"/>
+  </LinearGradientBrush>
+ </Border.Background>
+ <Border.Resources>
+  <SolidColorBrush x:Key="NavHover" Color="#24FFFFFF"/>
+  <SolidColorBrush x:Key="NavSelected" Color="#FFFFFF"/>
+  <Style TargetType="Border" x:Key="SidebarIconChip">
+   <Setter Property="Width" Value="28"/>
+   <Setter Property="Height" Value="28"/>
+   <Setter Property="CornerRadius" Value="7"/>
+   <Setter Property="Margin" Value="0,0,10,0"/>
+   <Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
+  <Style TargetType="TextBlock" x:Key="SidebarChipGlyphStyle">
+   <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
+   <Setter Property="FontSize" Value="15"/>
+   <Setter Property="HorizontalAlignment" Value="Center"/>
+   <Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
+  <Style TargetType="Button" x:Key="PosNav">
+   <Setter Property="Foreground" Value="White"/>
+   <Setter Property="MinHeight" Value="42"/>
+   <Setter Property="Padding" Value="9,5"/>
+   <Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Border x:Name="Tile" Background="#0A2F45" Padding="{TemplateBinding Padding}" CornerRadius="9">
+     <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Stretch"/>
+    </Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Tile" Property="Background" Value="#0D3A55"/></Trigger>
+     <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Tile" Property="Background" Value="#082638"/></Trigger>
+     <Trigger Property="IsPressed" Value="True"><Setter TargetName="Tile" Property="Background" Value="#082638"/></Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Tile" Property="Opacity" Value="0.55"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style TargetType="Button" x:Key="SystemNav">
+   <Setter Property="Background" Value="Transparent"/>
+   <Setter Property="Foreground" Value="White"/>
+   <Setter Property="MinHeight" Value="48"/>
+   <Setter Property="Padding" Value="9,5"/>
+   <Setter Property="Margin" Value="0,0,0,8"/>
+   <Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Grid FlowDirection="RightToLeft">
+    <Border x:Name="Tile" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"
+            Margin="0,0,12,0" CornerRadius="10" BorderThickness="1" BorderBrush="Transparent">
+     <ContentPresenter FlowDirection="{DynamicResource CurrentFlowDirection}" VerticalAlignment="Center" HorizontalAlignment="Stretch"/>
+    </Border>
+    <Path x:Name="TabCornerTop" FlowDirection="LeftToRight" HorizontalAlignment="Right" VerticalAlignment="Top"
+          Width="16" Height="16" Margin="0,-16,0,0" Fill="White" Visibility="Collapsed" IsHitTestVisible="False"
+          Data="M0,0 L0,16 L16,16 A16,16 0 0 1 0,0 Z"/>
+    <Path x:Name="TabCornerBottom" FlowDirection="LeftToRight" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+          Width="16" Height="16" Margin="0,0,0,-16" Fill="White" Visibility="Collapsed" IsHitTestVisible="False"
+          Data="M0,16 L0,0 L16,0 A16,16 0 0 0 0,16 Z"/>
+    </Grid>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True">
+      <Setter TargetName="Tile" Property="Background" Value="{DynamicResource NavHover}"/>
+     </Trigger>
+     <Trigger Property="Selector.IsSelected" Value="True">
+      <Setter TargetName="Tile" Property="Background" Value="{DynamicResource NavSelected}"/>
+      <Setter TargetName="Tile" Property="Margin" Value="0"/>
+      <Setter TargetName="Tile" Property="CornerRadius" Value="16,0,0,16"/>
+      <Setter TargetName="Tile" Property="BorderThickness" Value="0"/>
+      <Setter TargetName="TabCornerTop" Property="Visibility" Value="Visible"/>
+      <Setter TargetName="TabCornerBottom" Property="Visibility" Value="Visible"/>
+     </Trigger>
+     <Trigger Property="IsPressed" Value="True"><Setter TargetName="Tile" Property="Background" Value="{DynamicResource NavHover}"/></Trigger>
+     <Trigger Property="IsKeyboardFocused" Value="True">
+      <Setter TargetName="Tile" Property="BorderBrush" Value="White"/>
+     </Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Tile" Property="Opacity" Value="0.55"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+   <Style.Triggers><Trigger Property="Selector.IsSelected" Value="True">
+    <Setter Property="Foreground" Value="#087BA8"/>
+    <Setter Property="FontWeight" Value="Bold"/>
+   </Trigger></Style.Triggers>
+  </Style>
+  <Style TargetType="Button" x:Key="SystemSubNav" BasedOn="{StaticResource SystemNav}">
+   <Setter Property="MinHeight" Value="36"/>
+   <Setter Property="Margin" Value="0,0,0,4"/>
+   <Setter Property="Foreground" Value="#CDEFF0"/>
+   <Setter Property="FontWeight" Value="Normal"/>
+  </Style>
+  <Style TargetType="TextBox" x:Key="SidebarSearchStyle" BasedOn="{StaticResource AppSearchTextBoxStyle}">
+   <Setter Property="Height" Value="42"/>
+   <Setter Property="CaretBrush" Value="White"/>
+   <Setter Property="BorderBrush" Value="#59FFFFFF"/>
+   <Setter Property="Padding" Value="36,0,10,0"/>
+   <Setter Property="Background" Value="#24FFFFFF"/>
+   <Setter Property="Foreground" Value="White"/>
+   <Setter Property="FontSize" Value="13"/>
+   <Style.Triggers>
+    <Trigger Property="IsKeyboardFocused" Value="True">
+     <Setter Property="BorderBrush" Value="White"/>
+    </Trigger>
+   </Style.Triggers>
+  </Style>
+  <Style TargetType="TextBlock" x:Key="SidebarNavLabelStyle">
+   <Setter Property="FontSize" Value="15"/>
+   <Setter Property="FontWeight" Value="SemiBold"/>
+   <Setter Property="VerticalAlignment" Value="Center"/>
+   <Setter Property="TextWrapping" Value="Wrap"/>
+  </Style>
+  <Style TargetType="TextBlock" x:Key="SidebarGlyphStyle">
+   <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
+   <Setter Property="FontSize" Value="18"/>
+   <Setter Property="Foreground" Value="#CDEFF0"/>
+   <Setter Property="VerticalAlignment" Value="Center"/>
+   <Setter Property="Margin" Value="0,0,10,0"/>
+  </Style>
+  <Style TargetType="Expander">
+   <Setter Property="Margin" Value="0,0,0,8"/>
+   <Setter Property="Foreground" Value="White"/>
+   <Setter Property="FontWeight" Value="SemiBold"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Expander">
+    <StackPanel>
+     <ToggleButton IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}" Content="{TemplateBinding Header}" Cursor="Hand">
+      <ToggleButton.Style><Style TargetType="ToggleButton"><Setter Property="Foreground" Value="White"/></Style></ToggleButton.Style>
+      <ToggleButton.Template><ControlTemplate TargetType="ToggleButton">
+       <Border x:Name="GroupTile" MinHeight="48" Background="Transparent" Padding="9,5" Margin="0,0,12,0"
+               CornerRadius="10" BorderThickness="1" BorderBrush="Transparent">
+        <DockPanel>
+         <TextBlock x:Name="GroupChevron" DockPanel.Dock="Right" Text="&#xE70D;" FontFamily="Segoe MDL2 Assets"
+                    FontSize="11" Foreground="#CDEFF0" Margin="8,0,0,0" VerticalAlignment="Center"/>
+         <ContentPresenter VerticalAlignment="Center"/>
+        </DockPanel>
+       </Border>
+       <ControlTemplate.Triggers>
+        <Trigger Property="IsMouseOver" Value="True">
+         <Setter TargetName="GroupTile" Property="Background" Value="{DynamicResource NavHover}"/>
+        </Trigger>
+        <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=Expander}}" Value="folded"><Setter TargetName="GroupChevron" Property="Visibility" Value="Collapsed"/></DataTrigger>
+     <Trigger Property="IsChecked" Value="True">
+         <Setter Property="Foreground" Value="White"/>
+         <Setter Property="FontWeight" Value="Bold"/>
+         <Setter TargetName="GroupChevron" Property="Text" Value="&#xE70E;"/>
+        </Trigger>
+        <Trigger Property="IsKeyboardFocused" Value="True">
+         <Setter TargetName="GroupTile" Property="BorderBrush" Value="White"/>
+        </Trigger>
+        <Trigger Property="IsEnabled" Value="False"><Setter TargetName="GroupTile" Property="Opacity" Value="0.55"/></Trigger>
+       </ControlTemplate.Triggers>
+      </ControlTemplate></ToggleButton.Template>
+     </ToggleButton>
+     <Border x:Name="Links" FlowDirection="RightToLeft" Margin="22,4,0,4" Padding="0"
+             BorderBrush="#59FFFFFF" BorderThickness="1,0,0,0" Visibility="Collapsed">
+      <ContentPresenter FlowDirection="{DynamicResource CurrentFlowDirection}"/>
+     </Border>
+    </StackPanel>
+    <ControlTemplate.Triggers><Trigger Property="IsExpanded" Value="True"><Setter TargetName="Links" Property="Visibility" Value="Visible"/></Trigger></ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+   <Style.Triggers><Trigger Property="IsExpanded" Value="True"><Setter Property="FontWeight" Value="Bold"/></Trigger></Style.Triggers>
+  </Style>
+ </Border.Resources>
+ <DockPanel FlowDirection="{DynamicResource CurrentFlowDirection}">
+  <StackPanel DockPanel.Dock="Top">
+   <DockPanel Margin="0,0,12,8">
+    <Button x:Name="FoldSidebar" DockPanel.Dock="Right" Click="ToggleSidebar_Click" Style="{StaticResource SystemNav}" Width="46" MinHeight="34" VerticalAlignment="Center" Padding="0" Margin="0">
+     <TextBlock Text="&#xE700;" FontFamily="Segoe MDL2 Assets" FontSize="17" HorizontalAlignment="Center" Foreground="#CDEFF0"/>
+    </Button>
+   <Border x:Name="BrandCard" Background="Transparent" Padding="3">
+    <StackPanel>
+     <StackPanel Orientation="Horizontal" FlowDirection="LeftToRight" HorizontalAlignment="Left">
+      <Image Width="30" Height="30" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality">
+       <Image.Source><CroppedBitmap Source="/Assets/logo/TheSystemLogo.png" SourceRect="120,170,415,400"/></Image.Source>
+      </Image>
+      <TextBlock Text="the system" Foreground="White" FontSize="19" FontWeight="Bold" Margin="8,0,0,2" VerticalAlignment="Center"/>
+     </StackPanel>
+     <Border x:Name="LogoFrame" Visibility="Collapsed">
+      <Grid>
+       <TextBlock x:Name="LogoFallback" Text="✚" FontFamily="Segoe UI Symbol" FontSize="19" Foreground="#18545B" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+       <Image x:Name="SidebarLogo" Stretch="Uniform" Visibility="Collapsed"/>
+      </Grid>
+     </Border>
+     <TextBlock x:Name="SidebarTitleText" FontSize="12" Foreground="#CDEFF0" Margin="4,0,0,0" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="36"/>
+    </StackPanel>
+   </Border>
+   </DockPanel>
+   <TextBlock x:Name="NavLabel" FontSize="12" FontWeight="SemiBold"
+              Foreground="#CDEFF0" Margin="10,0,10,6"/>
+   <Grid x:Name="SidebarSearchPanel" Margin="0,0,12,0">
+    <TextBox x:Name="SidebarSearchBox" Style="{StaticResource SidebarSearchStyle}"
+             ToolTip="ابحث في القائمة" AutomationProperties.Name="{Binding Text, ElementName=SidebarSearchHint}"
+             TextChanged="SidebarSearchBox_TextChanged"/>
+    <TextBlock Text="&#xE721;" Style="{StaticResource SidebarGlyphStyle}" HorizontalAlignment="Left"
+               Margin="12,0,0,0" IsHitTestVisible="False"/>
+    <TextBlock x:Name="SidebarSearchHint" Text="ابحث في القائمة" FontSize="13" VerticalAlignment="Center"
+               Foreground="#CDEFF0" Margin="36,0,10,0" IsHitTestVisible="False">
+     <TextBlock.Style>
+      <Style TargetType="TextBlock">
+       <Setter Property="Visibility" Value="Collapsed"/>
+       <Style.Triggers>
+        <MultiDataTrigger>
+         <MultiDataTrigger.Conditions>
+          <Condition Binding="{Binding Text, ElementName=SidebarSearchBox}" Value=""/>
+          <Condition Binding="{Binding IsKeyboardFocused, ElementName=SidebarSearchBox}" Value="False"/>
+         </MultiDataTrigger.Conditions>
+         <Setter Property="Visibility" Value="Visible"/>
+        </MultiDataTrigger>
+       </Style.Triggers>
+      </Style>
+     </TextBlock.Style>
+    </TextBlock>
+   </Grid>
+  </StackPanel>
+  <Button x:Name="PosShortcut" Visibility="Collapsed" DockPanel.Dock="Top" Style="{StaticResource PosNav}" Click="POSBtn_Click" FontWeight="SemiBold" Margin="0,4,12,4">
+   <DockPanel>
+    <fa:ImageAwesome Icon="ShoppingCart" Width="18" Height="18" Foreground="White" Margin="0,0,10,0" VerticalAlignment="Center"/>
+    <TextBlock Text="نقطة البيع" Style="{StaticResource SidebarNavLabelStyle}" Foreground="White"/>
+   </DockPanel>
+  </Button>
+  <Button x:Name="AccountCard" DockPanel.Dock="Bottom" Style="{StaticResource SystemNav}" Background="#24FFFFFF" Padding="6" Margin="0,8,0,0" Click="AccountCard_Click">
+   <Button.ContextMenu><ContextMenu>
+    <MenuItem x:Name="ProfileItem" Click="MyProfile_Click"/>
+    <MenuItem x:Name="LogoutItem" Click="LogoutBtn_Click"/>
+   </ContextMenu></Button.ContextMenu>
+   <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+    <Border Width="36" Height="36" CornerRadius="9" Background="White">
+     <TextBlock x:Name="Initial" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="#0B6C91" FontWeight="Bold"/>
+    </Border>
+    <DockPanel Grid.Column="1" x:Name="AccountDetails" Margin="9,0,0,0" VerticalAlignment="Center">
+     <TextBlock DockPanel.Dock="Right" Text="⋮" FontSize="20" Foreground="#CDEFF0" VerticalAlignment="Center"/>
+     <StackPanel>
+      <TextBlock x:Name="AccountName" TextTrimming="CharacterEllipsis" FontSize="14" FontWeight="SemiBold" Foreground="White"/>
+      <TextBlock x:Name="RoleLabel" FontSize="12" Foreground="#CDEFF0"/>
+     </StackPanel>
+    </DockPanel>
+   </Grid>
+  </Button>
+  <Button x:Name="FooterLogout" DockPanel.Dock="Bottom" Style="{StaticResource PosNav}" Click="LogoutBtn_Click"
+          AutomationProperties.Name="{Binding Text, ElementName=FooterLogoutLabel}" Margin="0,8,12,0">
+   <DockPanel x:Name="FooterLogoutContent">
+    <fa:ImageAwesome x:Name="FooterLogoutIcon" Icon="SignOut" Width="18" Height="18" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Margin="0,0,10,0" VerticalAlignment="Center"/>
+    <fa:ImageAwesome x:Name="FooterLogoutWarning" DockPanel.Dock="Right" Icon="ExclamationCircle" Width="15" Height="15" Foreground="#E08A00" Margin="8,0,0,0" VerticalAlignment="Center" ToolTipService.ShowDuration="30000"/>
+    <TextBlock x:Name="FooterLogoutLabel" Text="تسجيل خروج" Style="{StaticResource SidebarNavLabelStyle}"/>
+   </DockPanel>
+  </Button>
+  <ScrollViewer VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
+   <StackPanel x:Name="SidebarNavStack" Margin="0,16,0,0" ButtonBase.Click="Navigation_Click" Expander.Expanded="Navigation_Expanded">
+<Border x:Name="QuickNavGroup" Margin="0,0,0,10">
+<StackPanel x:Name="QuickNavItems">
+<Button x:Name="MyWorkNavButton" Selector.IsSelected="True" Style="{StaticResource SystemNav}" Click="MyWork_Click">
+                            <DockPanel>
+                                <fa:ImageAwesome Icon="Dashboard" Width="18" Height="18" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="MyWorkNavText" Text="مساحة عملي" Style="{StaticResource SidebarNavLabelStyle}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                            </DockPanel>
+                        </Button>
+</StackPanel>
+</Border>
+<Border x:Name="MainNavGroup" Margin="0,0,0,6">
+<StackPanel x:Name="MainNavItems">
+<Expander x:Name="TradeExpander"><Expander.Header><DockPanel>
+ <Border Style="{StaticResource SidebarIconChip}" Background="Transparent"><fa:ImageAwesome Icon="Exchange" Width="15" Height="15" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Control}}"/></Border>
+ <TextBlock x:Name="TradeLabel" Style="{StaticResource SidebarNavLabelStyle}"/></DockPanel></Expander.Header>
+ <StackPanel Margin="6,0,0,0"><Button Style="{StaticResource SystemSubNav}" Click="Receipt_Click">
                             <StackPanel Orientation="Horizontal" FlowDirection="{DynamicResource CurrentFlowDirection}">
-                                <fa:ImageAwesome Icon="ShoppingCart" Width="22" Height="22" Foreground="{StaticResource AppAccentBrush}" Margin="0,0,12,0"/>
-                                <TextBlock Text="نقطة البيع" Foreground="{StaticResource AppSidebarTextBrush}" FontSize="18" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                <fa:ImageAwesome Icon="File" Width="18" Height="18" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Margin="0,0,10,0"/>
+                                <TextBlock Text="الفواتير والسندات" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" FontSize="12" TextWrapping="Wrap"/>
                             </StackPanel>
                         </Button>
-
-                        <Button Style="{StaticResource DashboardNavButtonStyle}" Margin="0,0,0,8" Click="Button_Click_3" Visibility="Collapsed">
-                            <StackPanel Orientation="Horizontal" FlowDirection="{DynamicResource CurrentFlowDirection}">
-                                <fa:ImageAwesome Icon="FolderOpen" Width="22" Height="22" Foreground="#F0A34A" Margin="0,0,12,0"/>
-                                <TextBlock Text="التصنيف والفئات" Foreground="{StaticResource AppSidebarTextBrush}" FontSize="18" TextWrapping="Wrap"/>
-                            </StackPanel>
-                        </Button>
-
-                        <Button Style="{StaticResource DashboardNavButtonStyle}" Margin="0,0,0,8" Click="StocksBtn_Click">
-                            <StackPanel Orientation="Horizontal" FlowDirection="{DynamicResource CurrentFlowDirection}">
-                                <fa:ImageAwesome Icon="Dropbox" Width="22" Height="22" Foreground="#E7D7A5" Margin="0,0,12,0"/>
-                                <TextBlock Text="الأصنافة والفئات" Foreground="{StaticResource AppSidebarTextBrush}" FontSize="18" TextWrapping="Wrap"/>
-                            </StackPanel>
-                        </Button>
-
-                        <Button Style="{StaticResource DashboardNavButtonStyle}" Margin="0,0,0,8" Click="Button_Click_6">
-                            <StackPanel Orientation="Horizontal" FlowDirection="{DynamicResource CurrentFlowDirection}">
-                                <fa:ImageAwesome Icon="Building" Width="22" Height="22" Foreground="#D2B7FF" Margin="0,0,12,0"/>
-                                <TextBlock Text="المستودعات" Foreground="{StaticResource AppSidebarTextBrush}" FontSize="18" TextWrapping="Wrap"/>
-                            </StackPanel>
-                        </Button>
-
-                        <Button Style="{StaticResource DashboardNavButtonStyle}" Margin="0,0,0,8" Click="Receipt_Click">
-                            <StackPanel Orientation="Horizontal" FlowDirection="{DynamicResource CurrentFlowDirection}">
-                                <fa:ImageAwesome Icon="File" Width="22" Height="22" Foreground="#CED8DC" Margin="0,0,12,0"/>
-                                <TextBlock Text="الفواتير والسندات" Foreground="{StaticResource AppSidebarTextBrush}" FontSize="18" TextWrapping="Wrap"/>
-                            </StackPanel>
-                        </Button>
-
-                        <Button Style="{StaticResource DashboardNavButtonStyle}" Margin="0,0,0,8" Click="PurchaseOrders_Click">
-                            <StackPanel Orientation="Horizontal" FlowDirection="{DynamicResource CurrentFlowDirection}">
-                                <fa:ImageAwesome Icon="Clipboard" Width="22" Height="22" Foreground="#F0A34A" Margin="0,0,12,0"/>
-                                <TextBlock x:Name="PurchaseManagementText" Text="إدارة المشتريات" Foreground="{StaticResource AppSidebarTextBrush}" FontSize="18" TextWrapping="Wrap"/>
-                            </StackPanel>
-                        </Button>
-
-                        <Button Style="{StaticResource DashboardNavButtonStyle}" Margin="0,0,0,8" Click="Insurance_Click">
-                            <StackPanel Orientation="Horizontal" FlowDirection="{DynamicResource CurrentFlowDirection}">
-                                <fa:ImageAwesome Icon="Shield" Width="22" Height="22" Foreground="#A9E5BB" Margin="0,0,12,0"/>
-                                <TextBlock Text="Insurance / التأمين" Foreground="{StaticResource AppSidebarTextBrush}" FontSize="18" TextWrapping="Wrap"/>
-                            </StackPanel>
-                        </Button>
-
-                        <Button Style="{StaticResource DashboardNavButtonStyle}" Margin="0,0,0,8" Click="Orders_Click">
+<Button Style="{StaticResource SystemSubNav}" Click="Orders_Click">
                             <Grid>
                                 <StackPanel Orientation="Horizontal"
                                             FlowDirection="{DynamicResource CurrentFlowDirection}"
                                             HorizontalAlignment="Stretch"
                                             Margin="0,0,18,0">
-                                    <fa:ImageAwesome Icon="ListAlt" Width="22" Height="22" Foreground="#A9E5BB" Margin="0,0,12,0"/>
-                                    <TextBlock Text="&#x627;&#x644;&#x637;&#x644;&#x628;&#x64A;&#x627;&#x62A;" Foreground="{StaticResource AppSidebarTextBrush}" FontSize="18" TextWrapping="Wrap"/>
+                                    <fa:ImageAwesome Icon="ListAlt" Width="18" Height="18" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Margin="0,0,10,0"/>
+                                    <TextBlock Text="&#x627;&#x644;&#x637;&#x644;&#x628;&#x64A;&#x627;&#x62A;" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" FontSize="12" TextWrapping="Wrap"/>
                                 </StackPanel>
 
                                 <Border x:Name="OrdersBadgeBorder"
                                         Width="20"
                                         Height="20"
-                                        Background="#E53935"
-                                        CornerRadius="10"
+                                        Background="#E24B4A"
+                                        CornerRadius="9"
                                         HorizontalAlignment="Left"
                                         VerticalAlignment="Top"
                                         Margin="4,4,0,0"
@@ -127,99 +380,166 @@
                                 </Border>
                             </Grid>
                         </Button>
+<Button Style="{StaticResource SystemSubNav}" Click="PurchaseOrders_Click">
+                            <StackPanel Orientation="Horizontal" FlowDirection="{DynamicResource CurrentFlowDirection}">
+                                <fa:ImageAwesome Icon="Clipboard" Width="18" Height="18" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Margin="0,0,10,0"/>
+                                <TextBlock x:Name="PurchaseManagementText" Text="إدارة المشتريات" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" FontSize="12" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Button>
+<Button Style="{StaticResource SystemSubNav}" Click="Insurance_Click">
+                            <StackPanel Orientation="Horizontal" FlowDirection="{DynamicResource CurrentFlowDirection}">
+                                <fa:ImageAwesome Icon="Shield" Width="18" Height="18" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Margin="0,0,10,0"/>
+                                <TextBlock Text="Insurance / التأمين" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" FontSize="12" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Button>
+<Button Tag="trade" Style="{StaticResource SystemSubNav}" Click="ReportsCategory_Click"><StackPanel Orientation="Horizontal"><fa:ImageAwesome Icon="BarChart" Width="18" Height="18" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Margin="0,0,10,0"/><TextBlock Text="تقارير المبيعات / Sales reports" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" FontSize="12"/></StackPanel></Button>
+</StackPanel></Expander>
+<Expander x:Name="StockExpander"><Expander.Header><DockPanel>
+ <Border Style="{StaticResource SidebarIconChip}" Background="Transparent"><TextBlock Text="&#xE7B8;" Style="{StaticResource SidebarChipGlyphStyle}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Control}}"/></Border>
+ <TextBlock x:Name="StockLabel" Style="{StaticResource SidebarNavLabelStyle}"/></DockPanel></Expander.Header>
+ <StackPanel Margin="6,0,0,0"><Button Style="{StaticResource SystemSubNav}" Click="Button_Click_3" Visibility="Collapsed">
+                            <StackPanel Orientation="Horizontal" FlowDirection="{DynamicResource CurrentFlowDirection}">
+                                <fa:ImageAwesome Icon="FolderOpen" Width="18" Height="18" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Margin="0,0,10,0"/>
+                                <TextBlock Text="التصنيف والفئات" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" FontSize="12" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Button>
+<Button Style="{StaticResource SystemSubNav}" Click="StocksBtn_Click">
+                            <StackPanel Orientation="Horizontal" FlowDirection="{DynamicResource CurrentFlowDirection}">
+                                <fa:ImageAwesome Icon="Dropbox" Width="18" Height="18" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Margin="0,0,10,0"/>
+                                <TextBlock Text="الأصنافة والفئات" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" FontSize="12" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Button>
+<Button Style="{StaticResource SystemSubNav}" Click="Button_Click_6">
+                            <StackPanel Orientation="Horizontal" FlowDirection="{DynamicResource CurrentFlowDirection}">
+                                <fa:ImageAwesome Icon="Building" Width="18" Height="18" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Margin="0,0,10,0"/>
+                                <TextBlock Text="المستودعات" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" FontSize="12" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Button>
+<Button Style="{StaticResource SystemSubNav}" Click="Button_Click_2" Visibility="Collapsed">
+                            <StackPanel Orientation="Horizontal" FlowDirection="{DynamicResource CurrentFlowDirection}">
+                                <fa:ImageAwesome Icon="Tags" Width="18" Height="18" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Margin="0,0,10,0"/>
+                                <TextBlock Text="العلامات التجارية" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" FontSize="12" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Button>
+<Button Tag="Stocks.In" Style="{StaticResource SystemSubNav}" Click="DashboardActionButton_Click"><StackPanel Orientation="Horizontal"><fa:ImageAwesome Icon="SignIn" Width="18" Height="18" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Margin="0,0,10,0"/><TextBlock Text="إدخال بضاعة / Stock In" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" FontSize="12"/></StackPanel></Button>
+<Button Tag="Stocks.Out" Style="{StaticResource SystemSubNav}" Click="DashboardActionButton_Click"><StackPanel Orientation="Horizontal"><fa:ImageAwesome Icon="SignOut" Width="18" Height="18" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Margin="0,0,10,0"/><TextBlock Text="إخراج بضاعة / Stock Out" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" FontSize="12"/></StackPanel></Button>
+<Button Tag="Stocks.Adjustment" Style="{StaticResource SystemSubNav}" Click="DashboardActionButton_Click"><StackPanel Orientation="Horizontal"><fa:ImageAwesome Icon="Exchange" Width="18" Height="18" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Margin="0,0,10,0"/><TextBlock Text="تسوية المخزون / Adjustment" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" FontSize="12"/></StackPanel></Button>
+<Button Tag="stock" Style="{StaticResource SystemSubNav}" Click="ReportsCategory_Click"><StackPanel Orientation="Horizontal"><fa:ImageAwesome Icon="BarChart" Width="18" Height="18" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Margin="0,0,10,0"/><TextBlock Text="تقارير المخزون / Stock reports" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" FontSize="12"/></StackPanel></Button>
+</StackPanel></Expander>
+<Button x:Name="ReportsNavButton" Style="{StaticResource SystemNav}" Click="Reports_Click">
+                            <DockPanel>
+                                <Border Style="{StaticResource SidebarIconChip}" Background="Transparent"><fa:ImageAwesome Icon="BarChart" Width="15" Height="15" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Control}}"/></Border>
+                                <TextBlock Text="التقارير" Style="{StaticResource SidebarNavLabelStyle}"/>
+                            </DockPanel>
+                        </Button>
+</StackPanel>
+</Border>
+<TextBlock x:Name="AdminNavLabel" Text="الإدارة" FontSize="12" FontWeight="SemiBold" Foreground="#CDEFF0" Margin="10,8,10,8"/>
+<Border x:Name="AdminNavGroup">
+<StackPanel x:Name="AdminNavItems">
+<Expander x:Name="AccountingExpander"><Expander.Header><DockPanel>
+ <Border Style="{StaticResource SidebarIconChip}" Background="Transparent"><TextBlock Text="&#xE8C8;" Style="{StaticResource SidebarChipGlyphStyle}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Control}}"/></Border>
+ <TextBlock Text="المحاسبة" Style="{StaticResource SidebarNavLabelStyle}"/></DockPanel></Expander.Header>
+ <StackPanel Margin="6,0,0,0"><Button x:Name="AccountingNavButton" Style="{StaticResource SystemSubNav}" Click="Accounting_Click">
+                            <StackPanel Orientation="Horizontal" FlowDirection="{DynamicResource CurrentFlowDirection}">
+                                <fa:ImageAwesome Icon="Calculator" Width="18" Height="18" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Margin="0,0,10,0"/>
+                                <TextBlock Text="المحاسبة" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" FontSize="12" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Button>
+<Button Tag="Vouchers.Receipt" Style="{StaticResource SystemSubNav}" Click="DashboardActionButton_Click"><StackPanel Orientation="Horizontal"><fa:ImageAwesome Icon="FileText" Width="18" Height="18" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Margin="0,0,10,0"/><TextBlock Text="سند قبض / Receipt Voucher" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" FontSize="12"/></StackPanel></Button>
+<Button Tag="Vouchers.Payment" Style="{StaticResource SystemSubNav}" Click="DashboardActionButton_Click"><StackPanel Orientation="Horizontal"><fa:ImageAwesome Icon="FileText" Width="18" Height="18" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Margin="0,0,10,0"/><TextBlock Text="سند دفع / Payment Voucher" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" FontSize="12"/></StackPanel></Button>
+<Button Tag="Accounting.Checks" Style="{StaticResource SystemSubNav}" Click="DashboardActionButton_Click"><StackPanel Orientation="Horizontal"><fa:ImageAwesome Icon="Money" Width="18" Height="18" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Margin="0,0,10,0"/><TextBlock Text="الشيكات / Checks" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" FontSize="12"/></StackPanel></Button>
+<Button Tag="Accounting.Settings" Style="{StaticResource SystemSubNav}" Click="DashboardActionButton_Click"><StackPanel Orientation="Horizontal"><fa:ImageAwesome Icon="Cog" Width="18" Height="18" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Margin="0,0,10,0"/><TextBlock Text="إعدادات المحاسبة / Accounting settings" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" FontSize="12"/></StackPanel></Button>
+<Button Tag="finance" Style="{StaticResource SystemSubNav}" Click="ReportsCategory_Click"><StackPanel Orientation="Horizontal"><fa:ImageAwesome Icon="BarChart" Width="18" Height="18" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Margin="0,0,10,0"/><TextBlock Text="التقارير المالية / Financial reports" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" FontSize="12"/></StackPanel></Button>
+</StackPanel></Expander>
+<Expander x:Name="TeamExpander"><Expander.Header><DockPanel>
+ <Border Style="{StaticResource SidebarIconChip}" Background="Transparent"><TextBlock Text="&#xE716;" Style="{StaticResource SidebarChipGlyphStyle}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Control}}"/></Border>
+ <TextBlock x:Name="TeamLabel" Style="{StaticResource SidebarNavLabelStyle}"/></DockPanel></Expander.Header>
+ <StackPanel Margin="6,0,0,0"><Button x:Name="GoalsTasksNavButton" Style="{StaticResource SystemSubNav}" Click="GoalsTasks_Click">
+                            <StackPanel Orientation="Horizontal" FlowDirection="{DynamicResource CurrentFlowDirection}">
+                                <fa:ImageAwesome Icon="Tasks" Width="18" Height="18" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Margin="0,0,10,0"/>
+                                <TextBlock Text="الأهداف والمهام" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" FontSize="12" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Button>
+</StackPanel></Expander>
+<Expander x:Name="DelegatesExpander" Visibility="Collapsed"><Expander.Header><DockPanel>
+ <Border Style="{StaticResource SidebarIconChip}" Background="Transparent"><TextBlock Text="&#xE7EC;" Style="{StaticResource SidebarChipGlyphStyle}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Control}}"/></Border>
+ <TextBlock x:Name="DelegatesLabel" Style="{StaticResource SidebarNavLabelStyle}"/></DockPanel></Expander.Header>
+ <StackPanel Margin="6,0,0,0"><Button x:Name="DelegatesNavButton" Style="{StaticResource SystemSubNav}" Click="Delegates_Click">
+   <StackPanel Orientation="Horizontal" FlowDirection="{DynamicResource CurrentFlowDirection}"><fa:ImageAwesome Icon="Truck" Width="18" Height="18" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Margin="0,0,10,0"/><TextBlock Text="المندوبون والموزعون" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" FontSize="12" TextWrapping="Wrap"/></StackPanel>
+  </Button>
+<Button Tag="Settings.Delegates" Style="{StaticResource SystemSubNav}" Click="DashboardActionButton_Click"><StackPanel Orientation="Horizontal"><fa:ImageAwesome Icon="Cog" Width="18" Height="18" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Margin="0,0,10,0"/><TextBlock Text="إعدادات المندوبين / Delegate settings" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" FontSize="12"/></StackPanel></Button>
+<Button Tag="delegates" Style="{StaticResource SystemSubNav}" Click="ReportsCategory_Click"><StackPanel Orientation="Horizontal"><fa:ImageAwesome Icon="BarChart" Width="18" Height="18" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Margin="0,0,10,0"/><TextBlock Text="تقارير المندوبين / Delegate reports" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" FontSize="12"/></StackPanel></Button>
+ </StackPanel>
+</Expander>
+<Expander x:Name="EmployeesHrExpander"><Expander.Header><DockPanel>
+ <Border Style="{StaticResource SidebarIconChip}" Background="Transparent"><TextBlock Text="&#xE77B;" Style="{StaticResource SidebarChipGlyphStyle}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Control}}"/></Border>
+ <TextBlock x:Name="EmployeesHrGroupLabel" Style="{StaticResource SidebarNavLabelStyle}"/></DockPanel></Expander.Header>
+ <StackPanel Margin="6,0,0,0">
+  <Button x:Name="EmployeesListNavButton" Tag="Employees.List" Style="{StaticResource SystemSubNav}" Click="DashboardActionButton_Click">
+   <StackPanel Orientation="Horizontal" FlowDirection="{DynamicResource CurrentFlowDirection}"><fa:ImageAwesome Icon="Users" Width="18" Height="18" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Margin="0,0,10,0"/><TextBlock Text="الموظفون" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" FontSize="12"/></StackPanel>
+  </Button>
+  <Button x:Name="HrAttendanceNavButton" Tag="HR.Attendance" Style="{StaticResource SystemSubNav}" Click="DashboardActionButton_Click">
+   <StackPanel Orientation="Horizontal" FlowDirection="{DynamicResource CurrentFlowDirection}"><fa:ImageAwesome Icon="SignIn" Width="18" Height="18" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Margin="0,0,10,0"/><TextBlock Text="الحضور والانصراف" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" FontSize="12"/></StackPanel>
+  </Button>
+  <Button x:Name="HrDashboardNavButton" Tag="HR.Dashboard" Style="{StaticResource SystemSubNav}" Click="DashboardActionButton_Click">
+   <StackPanel Orientation="Horizontal" FlowDirection="{DynamicResource CurrentFlowDirection}"><fa:ImageAwesome Icon="Briefcase" Width="18" Height="18" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Margin="0,0,10,0"/><TextBlock Text="لوحة الموارد البشرية" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" FontSize="12"/></StackPanel>
+  </Button>
+  <Button x:Name="HrReportsNavButton" Tag="hr" Style="{StaticResource SystemSubNav}" Click="ReportsCategory_Click">
+   <StackPanel Orientation="Horizontal" FlowDirection="{DynamicResource CurrentFlowDirection}"><fa:ImageAwesome Icon="BarChart" Width="18" Height="18" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Margin="0,0,10,0"/><TextBlock Text="تقارير الموارد البشرية" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" FontSize="12"/></StackPanel>
+  </Button>
+ </StackPanel>
+</Expander>
+<Expander x:Name="SettingsExpander"><Expander.Header><DockPanel>
+ <Border Style="{StaticResource SidebarIconChip}" Background="Transparent"><TextBlock Text="&#xE713;" Style="{StaticResource SidebarChipGlyphStyle}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Control}}"/></Border>
+ <TextBlock x:Name="SettingsLabel" Style="{StaticResource SidebarNavLabelStyle}"/></DockPanel></Expander.Header>
+ <StackPanel Margin="6,0,0,0"><Button Style="{StaticResource SystemSubNav}" Click="Button_Click_5">
+                            <StackPanel Orientation="Horizontal" FlowDirection="{DynamicResource CurrentFlowDirection}">
+                                <fa:ImageAwesome Icon="Cog" Width="18" Height="18" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Margin="0,0,10,0"/>
+                                <TextBlock Text="الإعدادات" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" FontSize="12" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Button>
+<Button x:Name="CustomersNavButton" Style="{StaticResource SystemSubNav}" Click="Customers_Click">
+                            <StackPanel Orientation="Horizontal" FlowDirection="{DynamicResource CurrentFlowDirection}">
+                                <fa:ImageAwesome Icon="Users" Width="18" Height="18" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Margin="0,0,10,0"/>
+                                <TextBlock Text="إدارة حسابات المستخدمين" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" FontSize="12" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Button>
+<Button x:Name="MyProfileNavButton" Style="{StaticResource SystemSubNav}" Click="MyProfile_Click" Visibility="Collapsed">
+                            <StackPanel Orientation="Horizontal" FlowDirection="{DynamicResource CurrentFlowDirection}">
+                                <fa:ImageAwesome Icon="User" Width="18" Height="18" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Margin="0,0,10,0"/>
+                                <TextBlock x:Name="MyProfileNavText" Text="ملفي الشخصي / My Profile" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" FontSize="12" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Button>
+                </StackPanel>
+            </Expander>
+<Expander x:Name="AssistantExpander">
+ <Expander.Header><DockPanel>
+  <Border Style="{StaticResource SidebarIconChip}" Background="Transparent"><fa:ImageAwesome Icon="Comments" Width="15" Height="15" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Control}}"/></Border>
+  <TextBlock Text="مساعد الذكاء الاصطناعي" Style="{StaticResource SidebarNavLabelStyle}"/>
+ </DockPanel></Expander.Header>
+ <StackPanel Margin="6,0,0,0"><Button Style="{StaticResource SystemSubNav}" Click="ChatAssistant_Click"><StackPanel Orientation="Horizontal"><fa:ImageAwesome Icon="Comments" Width="18" Height="18" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Margin="0,0,10,0"/><TextBlock Text="فتح المساعد" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" FontSize="12"/></StackPanel></Button></StackPanel>
+</Expander>
+<Button x:Name="ChatAssistantButton" Visibility="Collapsed" Style="{StaticResource SystemNav}" Margin="0,0,0,3" Click="ChatAssistant_Click">
+                            <StackPanel Orientation="Horizontal" FlowDirection="{DynamicResource CurrentFlowDirection}">
+                                <fa:ImageAwesome Icon="Comments" Width="18" Height="18" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Margin="0,0,10,0"/>
+                                <TextBlock Text="مساعد The System" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" FontSize="12" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Button>
+</StackPanel>
+</Border>
+   </StackPanel>
+  </ScrollViewer>
+ </DockPanel>
+</Border>
 
-                        <Button Style="{StaticResource DashboardNavButtonStyle}" Margin="0,0,0,8" Click="Button_Click_2" Visibility="Collapsed">
-                            <StackPanel Orientation="Horizontal" FlowDirection="{DynamicResource CurrentFlowDirection}">
-                                <fa:ImageAwesome Icon="Tags" Width="22" Height="22" Foreground="#FF8D7A" Margin="0,0,12,0"/>
-                                <TextBlock Text="العلامات التجارية" Foreground="{StaticResource AppSidebarTextBrush}" FontSize="18" TextWrapping="Wrap"/>
-                            </StackPanel>
-                        </Button>
-
-                        <Button Style="{StaticResource DashboardNavButtonStyle}" Margin="0,0,0,8" Click="Reports_Click">
-                            <StackPanel Orientation="Horizontal" FlowDirection="{DynamicResource CurrentFlowDirection}">
-                                <fa:ImageAwesome Icon="BarChart" Width="22" Height="22" Foreground="#CFE1E8" Margin="0,0,12,0"/>
-                                <TextBlock Text="التقارير" Foreground="{StaticResource AppSidebarTextBrush}" FontSize="18" TextWrapping="Wrap"/>
-                            </StackPanel>
-                        </Button>
-
-                        <Button x:Name="AccountingNavButton" Style="{StaticResource DashboardNavButtonStyle}" Margin="0,0,0,8" Click="Accounting_Click">
-                            <StackPanel Orientation="Horizontal" FlowDirection="{DynamicResource CurrentFlowDirection}">
-                                <fa:ImageAwesome Icon="Calculator" Width="22" Height="22" Foreground="#A9E5BB" Margin="0,0,12,0"/>
-                                <TextBlock Text="المحاسبة" Foreground="{StaticResource AppSidebarTextBrush}" FontSize="18" TextWrapping="Wrap"/>
-                            </StackPanel>
-                        </Button>
-
-                        <Button Style="{StaticResource DashboardNavButtonStyle}" Margin="0,0,0,8" Click="Customers_Click">
-                            <StackPanel Orientation="Horizontal" FlowDirection="{DynamicResource CurrentFlowDirection}">
-                                <fa:ImageAwesome Icon="Users" Width="22" Height="22" Foreground="#F0A34A" Margin="0,0,12,0"/>
-                                <TextBlock Text="إدارة حسابات المستخدمين" Foreground="{StaticResource AppSidebarTextBrush}" FontSize="18" TextWrapping="Wrap"/>
-                            </StackPanel>
-                        </Button>
-
-<!-- MERGE CURRENT EMPLOYEE BLOCK -->
-                        <Button x:Name="EmployeesHrNavButton" Style="{StaticResource DashboardNavButtonStyle}" Margin="0,0,0,8" Click="EmployeesHr_Click">
-                            <StackPanel Orientation="Horizontal" FlowDirection="{DynamicResource CurrentFlowDirection}">
-                                <fa:ImageAwesome Icon="User" Width="22" Height="22" Foreground="#9ED3FF" Margin="0,0,12,0"/>
-                                <TextBlock Text="الموارد البشرية" Foreground="{StaticResource AppSidebarTextBrush}" FontSize="18" TextWrapping="Wrap"/>
-                            </StackPanel>
-                        </Button>
-                        <Button x:Name="GoalsTasksNavButton" Style="{StaticResource DashboardNavButtonStyle}" Margin="0,0,0,8" Click="GoalsTasks_Click">
-                            <StackPanel Orientation="Horizontal" FlowDirection="{DynamicResource CurrentFlowDirection}">
-                                <fa:ImageAwesome Icon="Tasks" Width="22" Height="22" Foreground="#9ED3FF" Margin="0,0,12,0"/>
-                                <TextBlock Text="الأهداف والمهام" Foreground="{StaticResource AppSidebarTextBrush}" FontSize="18" TextWrapping="Wrap"/>
-                            </StackPanel>
-                        </Button>
-                        <Button x:Name="MyWorkNavButton" Style="{StaticResource DashboardNavButtonStyle}" Margin="0,0,0,8" Click="MyWork_Click">
-                            <StackPanel Orientation="Horizontal" FlowDirection="{DynamicResource CurrentFlowDirection}">
-                                <fa:ImageAwesome Icon="Dashboard" Width="22" Height="22" Foreground="{StaticResource AppAccentBrush}" Margin="0,0,12,0"/>
-                                <TextBlock x:Name="MyWorkNavText" Text="مساحة عملي" Foreground="{StaticResource AppSidebarTextBrush}" FontSize="18" TextWrapping="Wrap"/>
-                            </StackPanel>
-                        </Button>
-                        <Button x:Name="MyProfileNavButton" Style="{StaticResource DashboardNavButtonStyle}" Margin="0,0,0,8" Click="MyProfile_Click" Visibility="Collapsed">
-                            <StackPanel Orientation="Horizontal" FlowDirection="{DynamicResource CurrentFlowDirection}">
-                                <fa:ImageAwesome Icon="User" Width="22" Height="22" Foreground="{StaticResource AppAccentBrush}" Margin="0,0,12,0"/>
-                                <TextBlock x:Name="MyProfileNavText" Text="ملفي الشخصي / My Profile" Foreground="{StaticResource AppSidebarTextBrush}" FontSize="18" TextWrapping="Wrap"/>
-                            </StackPanel>
-                        </Button>
-                        <Button x:Name="HrNavButton" Visibility="Collapsed" Style="{StaticResource DashboardNavButtonStyle}" Margin="0,0,0,8" Click="Hr_Click">
-                            <StackPanel Orientation="Horizontal" FlowDirection="{DynamicResource CurrentFlowDirection}">
-                                <fa:ImageAwesome Icon="Briefcase" Width="22" Height="22" Foreground="#A9E5BB" Margin="0,0,12,0"/>
-                                <TextBlock Text="الموارد البشرية" Foreground="{StaticResource AppSidebarTextBrush}" FontSize="18" TextWrapping="Wrap"/>
-<!-- END MERGE -->
-                            </StackPanel>
-                        </Button>
-
-                        <Button x:Name="ChatAssistantButton" Style="{StaticResource DashboardNavButtonStyle}" Margin="0,0,0,8" Click="ChatAssistant_Click">
-                            <StackPanel Orientation="Horizontal" FlowDirection="{DynamicResource CurrentFlowDirection}">
-                                <fa:ImageAwesome Icon="Comments" Width="22" Height="22" Foreground="{StaticResource AppAccentBrush}" Margin="0,0,12,0"/>
-                                <TextBlock Text="&#x645;&#x633;&#x627;&#x639;&#x62F; ROCCOPOS" Foreground="{StaticResource AppSidebarTextBrush}" FontSize="18" TextWrapping="Wrap"/>
-                            </StackPanel>
-                        </Button>
-
-                        <Button Style="{StaticResource DashboardNavButtonStyle}" Click="Button_Click_5">
-                            <StackPanel Orientation="Horizontal" FlowDirection="{DynamicResource CurrentFlowDirection}">
-                                <fa:ImageAwesome Icon="Cog" Width="22" Height="22" Foreground="#CED8DC" Margin="0,0,12,0"/>
-                                <TextBlock Text="إعدادات المستودع" Foreground="{StaticResource AppSidebarTextBrush}" FontSize="18" TextWrapping="Wrap"/>
-                            </StackPanel>
-                        </Button>
-                        <Button Style="{StaticResource DashboardNavButtonStyle}" Margin="0,16,0,0" Click="LogoutBtn_Click">
-                            <StackPanel Orientation="Horizontal" FlowDirection="{DynamicResource CurrentFlowDirection}">
-                                <fa:ImageAwesome Icon="SignOut" Width="22" Height="22" Foreground="#FF8D7A" Margin="0,0,12,0"/>
-                                <TextBlock Text="تسجيل خروج" Foreground="{StaticResource AppSidebarTextBrush}" FontSize="18" TextWrapping="Wrap"/>
-                            </StackPanel>
-                        </Button>
-                    </StackPanel>
-                </ScrollViewer>
-            </DockPanel>
-        </Border>
-
-        <Grid Grid.Column="1" Margin="0,18,18,18" Grid.RowSpan="2">
+        <Grid x:Name="MainLayout" Grid.Column="1" Margin="0,18,18,18" Grid.RowSpan="2">
             <Grid.RowDefinitions>
-                <RowDefinition Height="148"/>
+                <RowDefinition x:Name="DashboardHeroRow" Height="148"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
-            <Border Grid.Row="0"
+            <Border x:Name="DashboardHero" Grid.Row="0"
                     Background="{DynamicResource AppDashboardHeroBrush}"
                     CornerRadius="32"
                     Padding="28"
@@ -258,11 +578,35 @@
                 </Grid>
             </Border>
 
-            <Border Grid.Row="1"
+            <Border x:Name="ContentSurface" Grid.Row="1"
                     Style="{StaticResource AppCardBorderStyle}"
                     Padding="20">
-                <ContentControl x:Name="MainContent"/>
+                <ContentControl x:Name="MainContent" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
             </Border>
         </Grid>
+
+        <!-- Assistant side panel (phase 5A). Columns 2-3 stay at width 0 while closed. -->
+        <GridSplitter x:Name="ChatSplitter" Grid.Column="2" Grid.RowSpan="2" Width="6" HorizontalAlignment="Stretch"
+                      Background="Transparent" Cursor="SizeWE" Visibility="Collapsed" ResizeBehavior="PreviousAndNext"
+                      DragCompleted="ChatSplitter_DragCompleted"/>
+        <Border x:Name="ChatPanelHost" Grid.Column="3" Grid.RowSpan="2" Visibility="Collapsed"
+                Background="{StaticResource AppPageBackgroundBrush}" BorderBrush="{StaticResource AppBorderBrush}" BorderThickness="1,0,0,0">
+            <chat:ChatAssistantView x:Name="ChatPanel" IsDocked="True" PopOutRequested="ChatPanel_PopOutRequested" CloseRequested="ChatPanel_CloseRequested"/>
+        </Border>
+
+        <!-- Floating assistant button, bottom corner opposite the sidebar (Right = flow end in RTL). -->
+        <Button x:Name="ChatFloatingButton" Grid.Column="1" Grid.RowSpan="2" Width="54" Height="54" Margin="0,0,28,28"
+                HorizontalAlignment="Right" VerticalAlignment="Bottom" Cursor="Hand" Panel.ZIndex="50"
+                ToolTip="المساعد (F1)" Click="ChatAssistant_Click">
+            <Button.Template><ControlTemplate TargetType="Button">
+                <Border x:Name="Bd" CornerRadius="27" Background="{StaticResource AppAccentBrush}">
+                    <Border.Effect><DropShadowEffect BlurRadius="14" ShadowDepth="3" Opacity="0.3"/></Border.Effect>
+                    <fa:ImageAwesome Icon="Comments" Width="24" Height="24" Foreground="White"/>
+                </Border>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Opacity" Value="0.88"/></Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate></Button.Template>
+        </Button>
     </Grid>
 </Window>

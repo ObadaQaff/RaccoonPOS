@@ -27,7 +27,8 @@ namespace RaccoonWarehouse.Application.Service.Accounting
             {
                 UserId = userId,
                 From = DateTime.SpecifyKind(new DateTime(1900, 1, 1), DateTimeKind.Unspecified),
-                To = DateTime.UtcNow.Date.AddDays(1).AddTicks(-1)
+                // Everything recorded so far: no UTC day cut (local entries after midnight were missed).
+                To = DateTime.MaxValue.Date
             });
 
             return result.Success && result.Data != null ? result.Data.ClosingBalance : 0m;
@@ -260,7 +261,7 @@ namespace RaccoonWarehouse.Application.Service.Accounting
                 {
                     EntryDate = journalReference.EntryDate,
                     EntryNumber = journalReference.EntryNumber,
-                    Description = $"Posted {invoice.InvoiceType} invoice activity #{invoice.InvoiceNumber}",
+                    Description = $"حركة فاتورة {InvoiceTypeLabel(invoice.InvoiceType)} #{invoice.InvoiceNumber} (بدون أثر على الرصيد)",
                     Reference = string.IsNullOrWhiteSpace(invoice.ReferenceNumber)
                         ? invoice.InvoiceNumber
                         : invoice.ReferenceNumber!,
@@ -273,17 +274,13 @@ namespace RaccoonWarehouse.Application.Service.Accounting
                 });
             }
 
-            // Accounting posting can be delayed or can exist without a party
-            // line. Include posted party documents directly as a fallback so
-            // the statement never hides an invoice or voucher linked to the
-            // selected customer/supplier. Journal-backed rows above remain the
-            // source of truth when they already exist.
-            var journalInvoiceIds = rows
-                .Where(row => row.ReferenceType?.Equals("Invoice", StringComparison.OrdinalIgnoreCase) == true && row.ReferenceId.HasValue)
-                .Select(row => row.ReferenceId!.Value)
-                .ToHashSet();
-
-            var directInvoices = await context.Set<Invoice>()
+            // Documents of this party that have no posted journal entry yet (accounting posting pending).
+            // Journaled documents are already represented by their ledger lines above, so they are never
+            // added again here (a cash sale has no party line and must not show as debt).
+            // Pending credit documents and vouchers affect the balance; pending cash documents are info rows.
+            // Pending rows dated before "From" go into the opening balance so the closing balance never
+            // depends on the chosen start date.
+            var pendingInvoices = await context.Set<Invoice>()
                 .AsNoTracking()
                 .Where(invoice => (invoice.Status == null
                         || invoice.Status == InvoiceStatus.Completed
@@ -294,12 +291,16 @@ namespace RaccoonWarehouse.Application.Service.Accounting
                         : statementRole == UserRole.Customer
                             ? invoice.CustomerId == filter.UserId
                             : invoice.SupplierId == filter.UserId)
-                    && (invoice.DocumentDate ?? invoice.CreatedDate) >= filter.From
-                    && (invoice.DocumentDate ?? invoice.CreatedDate) <= filter.To)
+                    && (invoice.DocumentDate ?? invoice.CreatedDate) <= filter.To
+                    && !context.Set<JournalEntry>().Any(entry =>
+                        entry.Status == Domain.Accounting.Enums.JournalEntryStatus.Posted
+                        && entry.ReferenceType == "Invoice"
+                        && entry.ReferenceId == invoice.Id))
                 .ToListAsync();
 
-            foreach (var invoice in directInvoices.Where(invoice => !journalInvoiceIds.Contains(invoice.Id)))
+            foreach (var invoice in pendingInvoices)
             {
+                var invoiceDate = invoice.DocumentDate ?? invoice.CreatedDate;
                 var isCustomerInvoice = invoice.CustomerId == filter.UserId &&
                     (filter.IncludeAllPartyRelationships || statementRole == UserRole.Customer);
                 var isSupplierInvoice = invoice.SupplierId == filter.UserId &&
@@ -319,11 +320,24 @@ namespace RaccoonWarehouse.Application.Service.Accounting
                 else
                     continue;
 
+                if (invoice.PaymentType != PaymentType.Credit)
+                {
+                    // Paid document: no receivable/payable, listed for information only.
+                    debit = 0m;
+                    credit = 0m;
+                }
+
+                if (invoiceDate < filter.From)
+                {
+                    openingBalance += credit - debit;
+                    continue;
+                }
+
                 resultRows.Add(new UserStatementRowDto
                 {
-                    EntryDate = invoice.DocumentDate ?? invoice.CreatedDate,
+                    EntryDate = invoiceDate,
                     EntryNumber = invoice.InvoiceNumber,
-                    Description = $"Posted {invoice.InvoiceType} invoice #{invoice.InvoiceNumber}",
+                    Description = $"بانتظار الترحيل المحاسبي — فاتورة {InvoiceTypeLabel(invoice.InvoiceType)} #{invoice.InvoiceNumber}",
                     Reference = invoice.ReferenceNumber ?? invoice.InvoiceNumber,
                     ReferenceType = "Invoice",
                     ReferenceId = invoice.Id,
@@ -336,12 +350,7 @@ namespace RaccoonWarehouse.Application.Service.Accounting
                 });
             }
 
-            var journalVoucherIds = rows
-                .Where(row => row.ReferenceType?.Equals("Voucher", StringComparison.OrdinalIgnoreCase) == true && row.ReferenceId.HasValue)
-                .Select(row => row.ReferenceId!.Value)
-                .ToHashSet();
-
-            var directVouchers = await context.Set<Voucher>()
+            var pendingVouchers = await context.Set<Voucher>()
                 .AsNoTracking()
                 .Where(voucher => voucher.PostingStatus == Domain.Accounting.Enums.AccountingPostingStatus.Posted
                     && (filter.IncludeAllPartyRelationships
@@ -349,31 +358,44 @@ namespace RaccoonWarehouse.Application.Service.Accounting
                         : statementRole == UserRole.Customer
                             ? voucher.CustomerId == filter.UserId
                             : voucher.SupplierId == filter.UserId)
-                    && (voucher.VoucherDate ?? voucher.CreatedDate) >= filter.From
-                    && (voucher.VoucherDate ?? voucher.CreatedDate) <= filter.To)
+                    && (voucher.VoucherDate ?? voucher.CreatedDate) <= filter.To
+                    && !context.Set<JournalEntry>().Any(entry =>
+                        entry.Status == Domain.Accounting.Enums.JournalEntryStatus.Posted
+                        && entry.ReferenceType == "Voucher"
+                        && entry.ReferenceId == voucher.Id))
                 .ToListAsync();
 
-            foreach (var voucher in directVouchers.Where(voucher => !journalVoucherIds.Contains(voucher.Id)))
+            foreach (var voucher in pendingVouchers)
             {
                 var isCustomerReceipt = voucher.CustomerId == filter.UserId && voucher.VoucherType == VoucherType.Receipt;
                 var isSupplierPayment = voucher.SupplierId == filter.UserId && voucher.VoucherType == VoucherType.Payment;
                 if (!isCustomerReceipt && !isSupplierPayment)
                     continue;
 
+                var voucherDate = voucher.VoucherDate ?? voucher.CreatedDate;
+                var debit = isSupplierPayment ? Math.Abs(voucher.Amount) : 0m;
+                var credit = isCustomerReceipt ? Math.Abs(voucher.Amount) : 0m;
+                if (voucherDate < filter.From)
+                {
+                    openingBalance += credit - debit;
+                    continue;
+                }
+
+                var voucherNumber = voucher.VoucherNumber ?? voucher.Id.ToString();
                 resultRows.Add(new UserStatementRowDto
                 {
-                    EntryDate = voucher.VoucherDate ?? voucher.CreatedDate,
-                    EntryNumber = voucher.VoucherNumber ?? voucher.Id.ToString(),
-                    Description = $"Posted {voucher.VoucherType} voucher #{voucher.VoucherNumber ?? voucher.Id.ToString()}",
-                    Reference = voucher.ReferenceNumber ?? voucher.VoucherNumber ?? voucher.Id.ToString(),
+                    EntryDate = voucherDate,
+                    EntryNumber = voucherNumber,
+                    Description = $"بانتظار الترحيل المحاسبي — سند {(voucher.VoucherType == VoucherType.Receipt ? "قبض" : "صرف")} #{voucherNumber}",
+                    Reference = voucher.ReferenceNumber ?? voucherNumber,
                     ReferenceType = "Voucher",
                     ReferenceId = voucher.Id,
                     DocumentAmount = Math.Abs(voucher.Amount),
                     PaymentMethod = voucher.PaymentType.ToString(),
                     DocumentType = voucher.VoucherType.ToString(),
                     IsDocumentSummary = true,
-                    Debit = isSupplierPayment ? Math.Abs(voucher.Amount) : 0m,
-                    Credit = isCustomerReceipt ? Math.Abs(voucher.Amount) : 0m
+                    Debit = debit,
+                    Credit = credit
                 });
             }
 
@@ -398,7 +420,7 @@ namespace RaccoonWarehouse.Application.Service.Accounting
                     {
                         EntryDate = orderDate,
                         EntryNumber = order.OrderNumber,
-                        Description = $"Purchase order activity #{order.OrderNumber} ({order.Status})",
+                        Description = $"أمر شراء #{order.OrderNumber} ({order.Status}) — بدون أثر على الرصيد",
                         Reference = order.OrderNumber,
                         ReferenceType = "PurchaseOrder",
                         ReferenceId = order.Id,
@@ -443,6 +465,16 @@ namespace RaccoonWarehouse.Application.Service.Accounting
 
             return Result<UserStatementReportDto>.Ok(report);
         }
+
+        private static string InvoiceTypeLabel(InvoiceType type) => type switch
+        {
+            InvoiceType.Sale => "بيع",
+            InvoiceType.Return => "مرتجع مبيعات",
+            InvoiceType.Exchange => "استبدال",
+            InvoiceType.Purchase => "شراء",
+            InvoiceType.PurchaseReturn => "مرتجع مشتريات",
+            _ => type.ToString()
+        };
 
         private async Task<int> GetPartyControlAccountIdAsync(ApplicationDbContext context, UserRole role)
         {

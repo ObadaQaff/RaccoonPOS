@@ -5,6 +5,8 @@ using RaccoonWarehouse.Application.Service.SubCategories;
 using RaccoonWarehouse.Common.Loading;
 using RaccoonWarehouse.Domain.SubCategories.DTOs;
 using RaccoonWarehouse.Domain.Users.DTOs;
+using RaccoonWarehouse.Core.Permissions;
+using PermissionOperation = RaccoonWarehouse.Domain.Enums.PermissionOperation;
 using RaccoonWarehouse.Helpers.Localization;
 using RaccoonWarehouse.Navigation;
 using RaccoonWarehouse.Products;
@@ -34,14 +36,20 @@ namespace RaccoonWarehouse.SubCategories
         private int? _parentCategoryFilterId;
         private string? _parentCategoryFilterName;
 
-        public SubCategoryTable(ISubCategoryService subCategoryService, IMapper mapper, ILoadingService loadingService)
+        private const string PermissionArea = "Inventory.Categories";
+        private readonly IPermissionService _permissions;
+
+        public SubCategoryTable(ISubCategoryService subCategoryService, IMapper mapper, ILoadingService loadingService, IPermissionService permissions)
         {
+            _permissions = permissions;
             _subCategoryService = subCategoryService;
             _mapper = mapper;
             _loadingService = loadingService;
 
             InitializeComponent();
             UiText.ApplyWindow(this);
+            if (!_permissions.Can(PermissionArea, PermissionOperation.Create)) SubCreateCategoryBtn.Visibility = Visibility.Collapsed;
+            if (!_permissions.Can("Inventory.Products", PermissionOperation.Create)) CreateProductBtn.Visibility = Visibility.Collapsed;
             SubCategoriesTable1.AutoGeneratingColumn += SubCategoriesTable1_AutoGeneratingColumn;
             Loaded += SubCategoryTable_Loaded;
             UpdateFilterInfoText();
@@ -111,8 +119,7 @@ namespace RaccoonWarehouse.SubCategories
 
         private void CreateCategoryBtn_Click(object sender, RoutedEventArgs e)
         {
-            var createCategory = ((RaccoonWarehouse.App)System.Windows.Application.Current)
-                       .ServiceProvider.GetRequiredService<CreateSubCategory>();
+            var createCategory = global::RaccoonWarehouse.Navigation.ScopedWindowFactory.Create<CreateSubCategory>();
             createCategory.Show();
             this.Hide();
 
@@ -151,14 +158,23 @@ namespace RaccoonWarehouse.SubCategories
             if (GetSelectedSubCategory() is not SubCategoryReadDto selectedSubCategory)
                 return;
 
-            var productsTable = ((App)System.Windows.Application.Current)
-                .ServiceProvider.GetRequiredService<ProductsTable>();
+            var productsTable = global::RaccoonWarehouse.Navigation.ScopedWindowFactory.Create<ProductsTable>();
             productsTable.Owner = this;
             productsTable.Show();
         }
 
+        private bool EnsureAllowed(PermissionOperation operation)
+        {
+            if (_permissions.Can(PermissionArea, operation)) return true;
+            MessageBox.Show(
+                UiText.T("ليس لديك صلاحية لتنفيذ هذه العملية.", "You do not have permission to perform this operation."),
+                UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+
         private async void Delete_SubCategory(object sender, RoutedEventArgs e)
         {
+            if (!EnsureAllowed(PermissionOperation.Delete)) return;
             if (GetSelectedSubCategory() is not SubCategoryReadDto selectedSubCategory)
             {
                 return;

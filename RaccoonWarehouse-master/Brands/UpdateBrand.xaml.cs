@@ -4,6 +4,8 @@ using RaccoonWarehouse;
 using RaccoonWarehouse.Application.Service.Brands;
 using RaccoonWarehouse.Common.Loading;
 using RaccoonWarehouse.Domain.Brands.DTOs;
+using RaccoonWarehouse.Core.Permissions;
+using PermissionOperation = RaccoonWarehouse.Domain.Enums.PermissionOperation;
 using RaccoonWarehouse.Helpers.Localization;
 using System;
 using System.Threading.Tasks;
@@ -19,14 +21,19 @@ namespace RaccoonWarehouse.Brands
         private int _brandId;
         private BrandWriteDto _brand = new();
 
-        public UpdateBrand(IBrandService brandService, IMapper mapper, ILoadingService loadingService)
+        private const string PermissionArea = "Inventory.Categories";
+        private readonly IPermissionService _permissions;
+
+        public UpdateBrand(IBrandService brandService, IMapper mapper, ILoadingService loadingService, IPermissionService permissions)
         {
+            _permissions = permissions;
             _brandService = brandService;
             _mapper = mapper;
             _loadingService = loadingService;
 
             InitializeComponent();
             UiText.ApplyWindow(this);
+            if (!_permissions.Can(PermissionArea, PermissionOperation.Edit)) UpdateCategoryBtn.Visibility = Visibility.Collapsed;
         }
 
         private void Window_Loaded(object sender, RoutedEventArgs e)
@@ -66,8 +73,18 @@ namespace RaccoonWarehouse.Brands
             }
         }
 
+        private bool EnsureAllowed(PermissionOperation operation)
+        {
+            if (_permissions.Can(PermissionArea, operation)) return true;
+            MessageBox.Show(
+                UiText.T("ليس لديك صلاحية لتنفيذ هذه العملية.", "You do not have permission to perform this operation."),
+                UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+
         private async void Update_CategoryBtn_Click(object sender, RoutedEventArgs e)
         {
+            if (!EnsureAllowed(PermissionOperation.Edit)) return;
             if (string.IsNullOrWhiteSpace(Name.Text))
             {
                 MessageBox.Show(UiText.T("اسم العلامة التجارية مطلوب.", "The brand name is required."));
@@ -103,7 +120,7 @@ namespace RaccoonWarehouse.Brands
 
         private void BackBtn_Click(object sender, RoutedEventArgs e)
         {
-            var brandsTable = ((App)System.Windows.Application.Current).ServiceProvider.GetRequiredService<BrandsTable>();
+            var brandsTable = global::RaccoonWarehouse.Navigation.ScopedWindowFactory.Create<BrandsTable>();
             brandsTable.Show();
             Close();
         }

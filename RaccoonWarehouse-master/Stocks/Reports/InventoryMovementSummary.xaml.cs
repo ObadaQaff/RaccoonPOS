@@ -20,6 +20,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using RaccoonWarehouse.Helpers.Printing;
+using RaccoonWarehouse.Helpers.Reports;
 
 namespace RaccoonWarehouse.Stocks.Reports
 {
@@ -208,84 +210,26 @@ namespace RaccoonWarehouse.Stocks.Reports
         }
 
         private void ExportExcel_Click(object sender, RoutedEventArgs e)
+            => AccountingReportExporter.Show(PreviewAction.Excel, BuildReport, this);
+
+        private ReportData BuildReport()
         {
-            if (_currentRows.Count == 0)
+            var report = new ReportData { Title = UiText.T("ملخص حركة الأصناف", "Inventory Movement Summary"), FileName = "InventoryMovementSummary" }
+                .AddInfo(UiText.T("من تاريخ", "From date"), FromDatePicker.SelectedDate?.ToString("dd/MM/yyyy"))
+                .AddInfo(UiText.T("إلى تاريخ", "To date"), ToDatePicker.SelectedDate?.ToString("dd/MM/yyyy"))
+                .AddInfo(UiText.T("الصنف", "Product"), ProductComboBox.Text);
+            var headers = new[]
             {
-                MessageBox.Show(
-                    UiText.T("اعرض التقرير أولاً قبل التصدير.", "Show the report first before exporting."),
-                    UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
-
-            try
+                UiText.T("الكمية الحالية", "Current quantity"), UiText.T("الكود", "Code"), UiText.T("الصنف", "Product"),
+                UiText.T("المورد", "Supplier"), UiText.T("الوحدة", "Unit"), UiText.T("داخل", "In"), UiText.T("خارج", "Out"),
+                UiText.T("صافي", "Net"), UiText.T("الحد الأدنى", "Minimum"), UiText.T("الحالة", "Status")
+            };
+            report.Sections.Add(ReportSection.Create(headers, _currentRows, row => new object?[]
             {
-                var dialog = new SaveFileDialog
-                {
-                    Filter = "Excel Workbook (*.xlsx)|*.xlsx",
-                    DefaultExt = ".xlsx",
-                    AddExtension = true,
-                    FileName = $"InventoryMovementSummary_{DateTime.Now:yyyyMMdd_HHmmss}.xlsx"
-                };
-                if (dialog.ShowDialog(this) != true)
-                    return;
-
-                using var workbook = new XLWorkbook();
-                var sheet = workbook.Worksheets.Add(UiText.T("حركة الأصناف", "Inventory Movement"));
-                sheet.RightToLeft = !UiText.IsEnglish;
-                sheet.Cell(1, 1).Value = UiText.T("ملخص حركة الأصناف", "Inventory Movement Summary");
-                sheet.Cell(2, 1).Value = UiText.T("من تاريخ", "From date");
-                sheet.Cell(2, 2).Value = FromDatePicker.SelectedDate;
-                sheet.Cell(3, 1).Value = UiText.T("إلى تاريخ", "To date");
-                sheet.Cell(3, 2).Value = ToDatePicker.SelectedDate;
-                sheet.Cell(4, 1).Value = UiText.T("تاريخ التصدير", "Exported at");
-                sheet.Cell(4, 2).Value = DateTime.Now;
-
-                var headers = new[]
-                {
-                    UiText.T("الكمية الحالية", "Current quantity"),
-                    UiText.T("الكود", "Code"), UiText.T("الصنف", "Product"),
-                    UiText.T("المورد", "Supplier"), UiText.T("الوحدة", "Unit"),
-                    UiText.T("داخل", "In"), UiText.T("خارج", "Out"),
-                    UiText.T("صافي", "Net"), UiText.T("الحد الأدنى", "Minimum"),
-                    UiText.T("الحالة", "Status")
-                };
-
-                for (var index = 0; index < headers.Length; index++)
-                {
-                    var cell = sheet.Cell(6, index + 1);
-                    cell.Value = headers[index];
-                    cell.Style.Font.Bold = true;
-                }
-
-                var rowNumber = 7;
-                foreach (var row in _currentRows)
-                {
-                    sheet.Cell(rowNumber, 1).Value = row.CurrentQuantity;
-                    sheet.Cell(rowNumber, 2).Style.NumberFormat.Format = "@";
-                    sheet.Cell(rowNumber, 2).Value = row.ITEMCODE ?? string.Empty;
-                    sheet.Cell(rowNumber, 3).Value = row.ProductName ?? string.Empty;
-                    sheet.Cell(rowNumber, 4).Value = row.SupplierName ?? string.Empty;
-                    sheet.Cell(rowNumber, 5).Value = row.UnitName ?? string.Empty;
-                    sheet.Cell(rowNumber, 6).Value = row.InQty;
-                    sheet.Cell(rowNumber, 7).Value = row.OutQty;
-                    sheet.Cell(rowNumber, 8).Value = row.NetQty;
-                    sheet.Cell(rowNumber, 9).Value = row.MinimumQuantity;
-                    sheet.Cell(rowNumber, 10).Value = row.StatusText ?? string.Empty;
-                    rowNumber++;
-                }
-
-                sheet.Columns().AdjustToContents();
-                workbook.SaveAs(dialog.FileName);
-                MessageBox.Show(
-                    UiText.T("تم تصدير التقرير بنجاح.", "The report was exported successfully."),
-                    UiText.T("نجاح", "Success"), MessageBoxButton.OK, MessageBoxImage.Information);
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(
-                    $"{UiText.T("تعذر تصدير التقرير", "Could not export the report")}: {ex.Message}",
-                    UiText.T("خطأ", "Error"), MessageBoxButton.OK, MessageBoxImage.Error);
-            }
+                row.CurrentQuantity, row.ITEMCODE, row.ProductName, row.SupplierName, row.UnitName,
+                row.InQty, row.OutQty, row.NetQty, row.MinimumQuantity, row.StatusText
+            }));
+            return report;
         }
 
         private void ExportPdf_Click(object sender, RoutedEventArgs e)

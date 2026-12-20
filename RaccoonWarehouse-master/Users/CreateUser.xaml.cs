@@ -1,5 +1,6 @@
 using RaccoonWarehouse.Application.Service.Users;
 using RaccoonWarehouse.Common.Loading;
+using RaccoonWarehouse.Core.Permissions;
 using RaccoonWarehouse.Domain.Enums;
 using RaccoonWarehouse.Domain.Users.DTOs;
 using RaccoonWarehouse.Helpers.Localization;
@@ -9,6 +10,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 
+using RaccoonWarehouse.Application.Service.Delegates;
 namespace RaccoonWarehouse
 {
     public partial class CreateUser : Window
@@ -30,9 +32,14 @@ namespace RaccoonWarehouse
         };
 
         public int? CreatedUserId { get; private set; }
+        private readonly IDelegateSetupService _delegateSetup;
+        private readonly IPermissionService _permissions;
 
-        public CreateUser(IUserService userService, IUserSession userSession, ILoadingService loadingService)
+        public CreateUser(IUserService userService, IUserSession userSession, ILoadingService loadingService, IDelegateSetupService delegateSetup, IPermissionService permissions)
         {
+            _delegateSetup = delegateSetup;
+            _permissions = permissions;
+            Loaded += async (_, _) => await SalesRegionOption.FillAsync(_delegateSetup, SalesRegionCombo, SalesRegionPanel, null);
             _userService = userService;
             _userSession = userSession;
             _loadingService = loadingService;
@@ -91,6 +98,9 @@ namespace RaccoonWarehouse
             Role.Visibility = Visibility.Collapsed;
             QuickRolePanel.Visibility = Visibility.Visible;
             SetQuickRoleSelection(_quickCreateRole.Value);
+            var canCreateCustomer = UserPartyPermissions.Can(_permissions, UserRole.Customer, PermissionOperation.Create);
+            CustomerRoleRadio.IsEnabled = DoctorRoleRadio.IsEnabled = PharmacyRoleRadio.IsEnabled = WarehouseRoleRadio.IsEnabled = canCreateCustomer;
+            SupplierRoleRadio.IsEnabled = UserPartyPermissions.Can(_permissions, UserRole.Supplier, PermissionOperation.Create);
             PasswordPanel.Visibility = Visibility.Collapsed;
             ConfirmPasswordPanel.Visibility = Visibility.Collapsed;
             BankDetailsPanel.Visibility = Visibility.Collapsed;
@@ -142,6 +152,13 @@ namespace RaccoonWarehouse
                     return;
                 }
 
+                // Employee quick-create keeps its own rules (Employees section); every other path is gated by the saved role.
+                if (!isEmployeeQuickCreate && !UserPartyPermissions.Can(_permissions, selectedRole, PermissionOperation.Create))
+                {
+                    UserPartyPermissions.ShowDenied();
+                    return;
+                }
+
                 if (!isQuickCreate && !isCustomer && string.IsNullOrWhiteSpace(Password.Password))
                 {
                     MessageBox.Show(UiText.T("الرجاء تعبئة كلمة المرور.", "Please enter the password."));
@@ -180,6 +197,7 @@ namespace RaccoonWarehouse
                         ? creditLimit
                         : 0m,
                     CreditDays = int.TryParse(CreditDays.Text, out var creditDays) ? creditDays : 0,
+                    SalesRegionId = SalesRegionOption.SelectedFor(SalesRegionCombo, selectedRole),
                     OpeningBalance = 0m,
                     CurrentBalance = 0m,
                     LastPaymentDate = null,
@@ -227,6 +245,7 @@ namespace RaccoonWarehouse
                 BankSwiftCode.Text = "";
                 CreditLimit.Text = "";
                 CreditDays.Text = "";
+                if (SalesRegionCombo.Items.Count > 0) SalesRegionCombo.SelectedIndex = 0;
                 CurrentBalance.Text = "0.00";
                 CreditStatus.SelectedItem = RaccoonWarehouse.Domain.Enums.CreditStatus.Active;
                 CreatedUserId = null;
@@ -234,6 +253,12 @@ namespace RaccoonWarehouse
             catch (Exception ex)
             {
                 CreateStatusText.Text = UiText.T("فشل", "Failed");
+                if (loadingShown)
+                {
+                    _loadingService.Hide();
+                    loadingShown = false;
+                }
+
                 MessageBox.Show(
                     $"{UiText.T("حدث خطأ غير متوقع", "An unexpected error occurred")}:\n{ex.Message}",
                     UiText.T("خطأ", "Error"),

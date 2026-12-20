@@ -22,7 +22,7 @@
                   CanUserAddRows="False" AlternatingRowBackground="#F7FAFD">
             <DataGrid.Columns>
                 <DataGridTextColumn Header="رقم الفاتورة / Invoice" Binding="{Binding InvoiceNumber}" Width="150"/>
-                <DataGridTextColumn Header="التاريخ / Date" Binding="{Binding InvoiceDate, StringFormat=yyyy-MM-dd HH:mm}" Width="150"/>
+                <DataGridTextColumn Header="التاريخ / Date" Binding="{Binding InvoiceDate, StringFormat=yyyy-MM-dd hh:mm tt, ConverterCulture=en-US}" Width="150"/>
                 <DataGridTextColumn Header="الصنف / Product" Binding="{Binding ProductName}" Width="260"/>
                 <DataGridTextColumn Header="الكمية / Qty" Binding="{Binding Quantity, StringFormat=N3}" Width="100"/>
                 <DataGridTextColumn Header="التكلفة الحالية / Current" Binding="{Binding CurrentUnitCost, StringFormat=N3}" Width="140"/>

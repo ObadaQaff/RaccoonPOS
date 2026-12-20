@@ -10,6 +10,7 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
+using PurchasingText = RaccoonWarehouse.Localization.PurchasingText;
 
 namespace RaccoonWarehouse.PurchaseRequests;
 
@@ -42,7 +43,7 @@ public partial class PurchaseRequestApprovalWindow : Window
     {
         if (_requestId <= 0)
         {
-            MessageBox.Show("A valid purchase request is required.", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(UiText.T("يلزم طلب شراء صحيح.", "A valid purchase request is required."), UiText.T("خطأ", "Error"), MessageBoxButton.OK, MessageBoxImage.Error);
             Close();
             return;
         }
@@ -53,27 +54,27 @@ public partial class PurchaseRequestApprovalWindow : Window
             var result = await _service.GetByIdAsync(_requestId);
             if (!result.Success || result.Data == null)
             {
-                MessageBox.Show(result.Message, "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(PurchasingText.Message(result.Message), UiText.T("خطأ", "Error"), MessageBoxButton.OK, MessageBoxImage.Error);
                 Close();
                 return;
             }
 
             if (result.Data.Status != PurchaseRequestStatus.Submitted)
             {
-                MessageBox.Show("Only submitted purchase requests can be reviewed.", "Notice", MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show(UiText.T("يمكن مراجعة الطلبات المقدمة فقط.", "Only submitted purchase requests can be reviewed."), UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Information);
                 Close();
                 return;
             }
 
-            RequestSummaryText.Text = $"{result.Data.RequestNumber} | {result.Data.Status}";
+            RequestSummaryText.Text = $"{result.Data.RequestNumber} | {PurchasingText.Label(result.Data.Status)}";
             RequestNumberText.Text = result.Data.RequestNumber;
             RequestDateText.Text = result.Data.RequestDate.ToString("dd/MM/yyyy");
             RequesterText.Text = result.Data.RequesterName ?? "-";
             SubmittedByText.Text = result.Data.SubmittedByName ?? result.Data.SubmittedBy?.ToString() ?? "-";
-            SubmittedDateText.Text = result.Data.SubmittedDate?.ToString("dd/MM/yyyy HH:mm") ?? "-";
-            CategoryText.Text = result.Data.Category.ToString();
+            SubmittedDateText.Text = result.Data.SubmittedDate?.ToString("dd/MM/yyyy hh:mm tt", System.Globalization.CultureInfo.InvariantCulture) ?? "-";
+            CategoryText.Text = PurchasingText.Label(result.Data.Category);
             DepartmentText.Text = string.IsNullOrWhiteSpace(result.Data.Department) ? "-" : result.Data.Department;
-            PriorityText.Text = string.IsNullOrWhiteSpace(result.Data.Priority) ? "-" : result.Data.Priority;
+            PriorityText.Text = PurchasingText.Label(result.Data.Priority);
             RequestNotesText.Text = string.IsNullOrWhiteSpace(result.Data.Notes) ? "-" : result.Data.Notes;
             ReviewNotesTextBox.Text = result.Data.ReviewNotes ?? string.Empty;
             _lines.Clear();
@@ -87,7 +88,7 @@ public partial class PurchaseRequestApprovalWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"Could not load the purchase request: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(UiText.T($"تعذر تحميل طلب الشراء: {ex.Message}", $"Could not load the purchase request: {ex.Message}"), UiText.T("خطأ", "Error"), MessageBoxButton.OK, MessageBoxImage.Error);
             Close();
         }
         finally
@@ -106,7 +107,7 @@ public partial class PurchaseRequestApprovalWindow : Window
         var reviewNotes = ReviewNotesTextBox.Text.Trim();
         if (_lines.Any(x => x.IsRejected && string.IsNullOrWhiteSpace(x.ApprovalNotes)))
         {
-            MessageBox.Show("Enter a rejection note for every rejected line.", "Notice", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(UiText.T("اكتب سبب الرفض لكل سطر مرفوض.", "Enter a rejection note for every rejected line."), UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
@@ -114,11 +115,11 @@ public partial class PurchaseRequestApprovalWindow : Window
         {
             if (string.IsNullOrWhiteSpace(reviewNotes))
             {
-                MessageBox.Show("Enter an overall review note when rejecting the purchase request.", "Notice", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(UiText.T("اكتب ملاحظة مراجعة عامة عند رفض طلب الشراء.", "Enter an overall review note when rejecting the purchase request."), UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
-            if (MessageBox.Show("All lines are rejected. The purchase request will be saved as rejected. Continue?", "Confirm rejection", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            if (MessageBox.Show(UiText.T("كل الأسطر مرفوضة. سيُحفظ الطلب كمرفوض. هل تريد المتابعة؟", "All lines are rejected. The purchase request will be saved as rejected. Continue?"), UiText.T("تأكيد الرفض", "Confirm rejection"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
                 return;
         }
 
@@ -139,29 +140,30 @@ public partial class PurchaseRequestApprovalWindow : Window
                 {
                     var purchaseOrderResult = await _purchaseOrderService.CreateFromPurchaseRequestAsync(_requestId);
                     _loading.Hide();
+                    var notCreatedLabel = UiText.T("لم يتم إنشاء أوامر الشراء: ", "Purchase orders were not created: ");
                     var message = purchaseOrderResult.Success
-                        ? $"{result.Message}\n{purchaseOrderResult.Message}"
-                        : $"{result.Message}\nPurchase orders were not created: {purchaseOrderResult.Message}";
-                    MessageBox.Show(message, purchaseOrderResult.Success ? "Completed" : "Warning", MessageBoxButton.OK,
+                        ? $"{PurchasingText.Message(result.Message)}\n{PurchasingText.Message(purchaseOrderResult.Message)}"
+                        : $"{PurchasingText.Message(result.Message)}\n{notCreatedLabel}{PurchasingText.Message(purchaseOrderResult.Message)}";
+                    MessageBox.Show(message, purchaseOrderResult.Success ? UiText.T("تم", "Completed") : UiText.T("تنبيه", "Warning"), MessageBoxButton.OK,
                         purchaseOrderResult.Success ? MessageBoxImage.Information : MessageBoxImage.Warning);
                 }
                 else
                 {
                     _loading.Hide();
-                    MessageBox.Show(result.Message, "Completed", MessageBoxButton.OK, MessageBoxImage.Information);
+                    MessageBox.Show(PurchasingText.Message(result.Message), UiText.T("تم", "Completed"), MessageBoxButton.OK, MessageBoxImage.Information);
                 }
                 Close();
             }
             else
             {
                 _loading.Hide();
-                MessageBox.Show(result.Message, "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(PurchasingText.Message(result.Message), UiText.T("خطأ", "Error"), MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
         catch (Exception ex)
         {
             _loading.Hide();
-            MessageBox.Show($"Could not save approval: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(UiText.T($"تعذر حفظ الاعتماد: {ex.Message}", $"Could not save approval: {ex.Message}"), UiText.T("خطأ", "Error"), MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
         {

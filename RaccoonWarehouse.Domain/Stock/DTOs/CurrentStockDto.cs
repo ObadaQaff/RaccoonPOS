@@ -16,6 +16,7 @@ namespace RaccoonWarehouse.Domain.Stock.DTOs
 
     public class CurrentStockDto
     {
+        public int DisplayRowNumber { get; set; }
         public int ProductId { get; set; }
         public string ITEMCODE { get; set; } 
         public string? ProductName { get; set; }
@@ -27,6 +28,7 @@ namespace RaccoonWarehouse.Domain.Stock.DTOs
         public decimal? MinimumQuantity { get; set; }
         public decimal PurchasePrice { get; set; }
         public decimal SalePrice { get; set; }
+        public decimal? TaxRate { get; set; }
         public DateTime? NearestExpiryDate { get; set; }
         public List<CurrentStockLotDto> Lots { get; set; } = new();
 

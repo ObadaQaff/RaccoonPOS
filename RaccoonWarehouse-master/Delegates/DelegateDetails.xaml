@@ -12,10 +12,14 @@
         <StackPanel>
             <TextBlock x:Name="NameText" FontSize="28" FontWeight="Bold"/>
             <TextBlock x:Name="MetaText" Margin="0,8,0,18" Foreground="{StaticResource AppMutedTextBrush}"/>
-            <UniformGrid Columns="2" Rows="5">
+            <UniformGrid Columns="2" Rows="7">
                 <Border Style="{StaticResource AppBadgeBorderStyle}"><StackPanel><TextBlock Text="الكود"/><TextBlock x:Name="CodeText" FontWeight="Bold"/></StackPanel></Border>
                 <Border Style="{StaticResource AppBadgeBorderStyle}"><StackPanel><TextBlock Text="الحالة"/><TextBlock x:Name="StatusText" FontWeight="Bold"/></StackPanel></Border>
-                <Border Style="{StaticResource AppBadgeBorderStyle}"><StackPanel><TextBlock Text="النوع"/><TextBlock x:Name="TypeText" FontWeight="Bold"/></StackPanel></Border>
+                <Border Style="{StaticResource AppBadgeBorderStyle}"><StackPanel><TextBlock Text="الصلاحيات"/><TextBlock x:Name="CapabilitiesText" TextWrapping="Wrap" FontWeight="Bold"/></StackPanel></Border>
+                <Border Style="{StaticResource AppBadgeBorderStyle}"><StackPanel><TextBlock Text="موظف / جهة"/><TextBlock x:Name="LinkedText" FontWeight="Bold"/></StackPanel></Border>
+                <Border Style="{StaticResource AppBadgeBorderStyle}"><StackPanel><TextBlock Text="المنطقة"/><TextBlock x:Name="RegionText" FontWeight="Bold"/></StackPanel></Border>
+                <Border Style="{StaticResource AppBadgeBorderStyle}"><StackPanel><TextBlock Text="السيارة"/><TextBlock x:Name="VanText" FontWeight="Bold"/></StackPanel></Border>
+                <Border Style="{StaticResource AppBadgeBorderStyle}"><StackPanel><TextBlock Text="العملاء والحدود"/><TextBlock x:Name="LimitsText" TextWrapping="Wrap" FontWeight="Bold"/></StackPanel></Border>
                 <Border Style="{StaticResource AppBadgeBorderStyle}"><StackPanel><TextBlock Text="الهاتف"/><TextBlock x:Name="PhoneText" FontWeight="Bold"/></StackPanel></Border>
                 <Border Style="{StaticResource AppBadgeBorderStyle}"><StackPanel><TextBlock Text="المستخدم"/><TextBlock x:Name="UserText" FontWeight="Bold"/></StackPanel></Border>
                 <Border Style="{StaticResource AppBadgeBorderStyle}"><StackPanel><TextBlock Text="عدد الفواتير"/><TextBlock x:Name="InvoiceCountText" FontWeight="Bold"/></StackPanel></Border>

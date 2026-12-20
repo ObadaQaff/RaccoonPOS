@@ -1,22 +1,79 @@
 <Window x:Class="RaccoonWarehouse.Delegates.DelegateFeatureSettingsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:help="clr-namespace:RaccoonWarehouse.Helpers"
         Title="إعدادات نظام المندوبين"
         FlowDirection="RightToLeft"
         Background="{StaticResource AppPageBackgroundBrush}">
-    <Grid Margin="20">
+    <Grid Margin="24">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        <StackPanel>
-            <TextBlock Text="تفعيل نظام المندوبين" FontSize="26" FontWeight="Bold"/>
-            <TextBlock Margin="0,8,0,18"
-                       Foreground="{StaticResource AppMutedTextBrush}"
-                       Text="عند الإيقاف يتم إخفاء واجهات وربط المندوبين مع الحفاظ على البيانات الحالية بدون حذف."/>
-            <CheckBox x:Name="EnabledCheckBox" Content="النظام مفعل" FontSize="18"/>
-        </StackPanel>
-        <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,18,0,0">
+        <TextBlock Text="إعدادات نظام المندوبين" FontSize="26" FontWeight="Bold" Foreground="{StaticResource AppTextBrush}"/>
+
+        <ScrollViewer Grid.Row="1" Margin="0,16,0,0" VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+                <Border Style="{StaticResource AppCardBorderStyle}" Padding="18" Margin="0,0,0,12">
+                    <StackPanel>
+                        <CheckBox x:Name="EnabledCheckBox" Content="تفعيل نظام المندوبين" FontSize="17"/>
+                        <TextBlock Margin="0,6,0,0" Foreground="{StaticResource AppMutedTextBrush}" TextWrapping="Wrap"
+                                   Text="عند الإيقاف تختفي واجهات المندوبين مع الحفاظ على البيانات بدون حذف."/>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource AppCardBorderStyle}" Padding="18" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock Text="أنواع البيع المسموحة في النظام" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,8" Foreground="{StaticResource AppTextBrush}"/>
+                        <CheckBox x:Name="AllowPreSaleCheckBox" Content="طلبيات مسبقة (تُعتمد ثم تُصرف وتُوصل)" Margin="0,0,0,6"/>
+                        <CheckBox x:Name="AllowVanSaleCheckBox" Content="بيع مباشر من السيارة"/>
+                        <TextBlock Margin="0,6,0,0" FontSize="12" Foreground="{StaticResource AppMutedTextBrush}" TextWrapping="Wrap"
+                                   Text="يمكن تفعيل الاثنين معاً. المندوب يستخدم فقط ما هو مفعل هنا وفي صلاحياته."/>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource AppCardBorderStyle}" Padding="18" Margin="0,0,0,12">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                            <TextBlock Text="اعتماد طلبيات المناديب" FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource AppTextBrush}"/>
+                            <Button help:HelpIcon.Text="يدوي: كل طلبية تبقى (جديدة) حتى يعتمدها موظف من شاشة الطلبيات.&#x0a;تلقائي ضمن الحدود: البرنامج يعتمد الطلبية كل دقيقة إذا كان خصمها ضمن حد المندوب ولم تتجاوز سقف دين العميل، وطلبيات بيع السيارة تُفوتر تلقائياً أيضاً. أي طلبية تتجاوز أحد الحدّين تبقى (جديدة) للاعتماد اليدوي.&#x0a;سقف الدين: رصيد العميل في كشف حسابه + الطلبيات المعتمدة غير المفوترة + هذه الطلبية، مقارنةً بسقف الائتمان في بطاقة العميل. السقف صفر يعني بدون حد، والعميل الموقوف ائتمانياً لا تُعتمد طلبياته تلقائياً. البيع النقدي من السيارة لا يُحسب ديناً.&#x0a;توفّر الكمية يُفحص عند إصدار الفاتورة لا عند الاعتماد."/>
+                        </StackPanel>
+                        <RadioButton x:Name="ManualApprovalRadio" GroupName="Approval" Content="يدوي: كل طلبية تحتاج اعتماد" Margin="0,0,0,6"/>
+                        <RadioButton x:Name="AutoApprovalRadio" GroupName="Approval" Content="تلقائي ضمن الحدود: الخصم وسقف دَين العميل، وأي تجاوز يحتاج موافقة"/>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource AppCardBorderStyle}" Padding="18">
+                    <StackPanel>
+                        <TextBlock Text="الحدود الافتراضية" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,8" Foreground="{StaticResource AppTextBrush}"/>
+                        <TextBlock Text="أقصى خصم % للمندوب" Style="{StaticResource AppFieldLabelStyle}"/>
+                        <TextBox x:Name="DefaultDiscountTextBox" Width="160" HorizontalAlignment="Left" Margin="0,0,0,8" Style="{StaticResource AppTextInputStyle}"/>
+                        <TextBlock Text="سقف العهدة النقدية (0 = بدون حد)" Style="{StaticResource AppFieldLabelStyle}"/>
+                        <TextBox x:Name="DefaultCustodyTextBox" Width="160" HorizontalAlignment="Left" Style="{StaticResource AppTextInputStyle}"/>
+                        <TextBlock Margin="0,6,0,0" FontSize="12" Foreground="{StaticResource AppMutedTextBrush}" TextWrapping="Wrap"
+                                   Text="تنطبق على كل مندوب لم تُحدد له حدود خاصة."/>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource AppCardBorderStyle}" Padding="18" Margin="0,12,0,0">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                            <TextBlock Text="بيانات تجريبية" FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource AppTextBrush}"/>
+                            <Button help:HelpIcon.Text="إضافة: تنشئ 4 مناديب و6 عملاء بأسماء عادية مع خطوط سير وطلبيات وتحصيلات وزيارات ومرتجع ورصيد سيارة، لتجرّب الشاشات. لا تُنشأ فواتير ولا سندات ولا قيود.&#x0a;يمكنك استخدامهم والتعديل عليهم كأي بيانات.&#x0a;حذف: يزيل ما أضافه الزر (يتذكّره البرنامج برقمه لا باسمه، فالتعديل لا يمنع الحذف) مع ما سُجّل على هؤلاء المناديب والعملاء من طلبيات وتحصيلات وزيارات. لا يلمس بياناتك الأخرى.&#x0a;ما أصدرت عليه فاتورة أو سند قبض يبقى مع مندوبه وعميله كبيانات عادية."/>
+                        </StackPanel>
+                        <TextBlock x:Name="DemoHintText" FontSize="12" Foreground="{StaticResource AppMutedTextBrush}" TextWrapping="Wrap" Margin="0,0,0,10"
+                                   Text="تضيف مناديب وعملاء بأسماء عادية مع خطوط سير وطلبيات وتحصيلات وزيارات ومرتجع ورصيد سيارة لتجربة كل الميزات. لا تُنشأ فواتير ولا سندات ولا قيود. استخدمها وعدّل عليها بحرية، واحذفها من هنا متى أردت."/>
+                        <StackPanel Orientation="Horizontal">
+                            <Button x:Name="AddDemoButton" Content="إضافة بيانات تجريبية" Width="190" Margin="0,0,8,0" Style="{StaticResource AppSecondaryButtonStyle}" Click="AddDemo_Click"/>
+                            <Button x:Name="DeleteDemoButton" Content="حذف البيانات التجريبية" Width="190" Style="{StaticResource AppSecondaryButtonStyle}" Click="DeleteDemo_Click" Visibility="Collapsed"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,16,0,0">
             <Button Content="حفظ" Width="120" Margin="6" Style="{StaticResource AppHeroButtonStyle}" Click="Save_Click"/>
             <Button Content="إغلاق" Width="120" Margin="6" Style="{StaticResource AppSecondaryButtonStyle}" Click="Close_Click"/>
         </StackPanel>

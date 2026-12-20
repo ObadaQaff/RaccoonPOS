@@ -1,0 +1,69 @@
+<Window x:Class="RaccoonWarehouse.Delegates.DelegateProfilesWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:help="clr-namespace:RaccoonWarehouse.Helpers"
+        Title="قوالب المندوبين" Width="1150" Height="700"
+        WindowStartupLocation="CenterScreen" FlowDirection="RightToLeft"
+        Background="{StaticResource AppPageBackgroundBrush}">
+    <Grid Margin="20">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="380"/></Grid.ColumnDefinitions>
+
+        <StackPanel Grid.ColumnSpan="2" Margin="0,0,0,14">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="قوالب المندوبين" FontSize="26" FontWeight="Bold" Foreground="{StaticResource AppTextBrush}"/>
+                <Button help:HelpIcon.Text="القالب مجموعة صلاحيات وحدود جاهزة (مثل: مندوب مبيعات، موزع سائق، محصّل).&#x0a;عند اختيار قالب في شاشة المندوب تُنسخ قيمه للمندوب مرة واحدة، ثم يمكنك تعديل المندوب بحرية.&#x0a;تعديل القالب لاحقاً لا يغيّر المناديب الذين أُنشئوا منه."/>
+            </StackPanel>
+            <TextBlock Margin="0,4,0,0" Foreground="{StaticResource AppMutedTextBrush}" TextWrapping="Wrap"
+                       Text="القالب يعبّي صلاحيات المندوب وحدوده عند الإضافة. تعديل القالب لاحقاً لا يغيّر المندوبين الحاليين."/>
+        </StackPanel>
+
+        <Border Grid.Row="1" Style="{StaticResource AppCardBorderStyle}" Padding="12" Margin="0,0,12,0">
+            <DockPanel>
+                <CheckBox x:Name="ShowInactiveCheck" DockPanel.Dock="Top" Content="إظهار المعطّلة" Margin="0,0,0,8"
+                          Checked="ShowInactive_Changed" Unchecked="ShowInactive_Changed"/>
+                <DataGrid x:Name="ProfilesGrid" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single"
+                          Style="{StaticResource AppModernDataGridStyle}" SelectionChanged="ProfilesGrid_SelectionChanged">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="القالب" Binding="{Binding Name}" Width="1.6*"/>
+                        <DataGridTextColumn Header="الصلاحيات" Binding="{Binding CapabilitiesText}" Width="2.4*"/>
+                        <DataGridTextColumn Header="خصم %" Binding="{Binding MaxDiscountPercent, StringFormat=0.##}" Width="0.8*"/>
+                        <DataGridTextColumn Header="عهدة" Binding="{Binding CashCustodyLimit, StringFormat=0.##}" Width="0.8*"/>
+                        <DataGridCheckBoxColumn Header="نشط" Binding="{Binding IsActive}" Width="0.6*"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </DockPanel>
+        </Border>
+
+        <Border Grid.Row="1" Grid.Column="1" Style="{StaticResource AppCardBorderStyle}" Padding="16">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <TextBlock x:Name="FormTitle" Text="قالب جديد" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,10" Foreground="{StaticResource AppTextBrush}"/>
+                    <TextBlock Text="اسم القالب *" Style="{StaticResource AppFieldLabelStyle}"/>
+                    <TextBox x:Name="NameBox" Style="{StaticResource AppTextInputStyle}" Margin="0,0,0,8"/>
+                    <TextBlock Text="الوصف" Style="{StaticResource AppFieldLabelStyle}"/>
+                    <TextBox x:Name="DescriptionBox" Height="56" TextWrapping="Wrap" AcceptsReturn="True" Style="{StaticResource AppTextInputStyle}" Margin="0,0,0,10"/>
+                    <TextBlock Text="الصلاحيات" FontWeight="SemiBold" Margin="0,0,0,6" Foreground="{StaticResource AppTextBrush}"/>
+                    <UniformGrid Columns="2" Margin="0,0,0,10">
+                        <CheckBox x:Name="CanPreSellCheck" Content="طلبيات مسبقة" Margin="0,0,0,6"/>
+                        <CheckBox x:Name="CanVanSellCheck" Content="بيع من السيارة" Margin="0,0,0,6"/>
+                        <CheckBox x:Name="CanDeliverCheck" Content="توصيل" Margin="0,0,0,6"/>
+                        <CheckBox x:Name="CanCollectCheck" Content="تحصيل" Margin="0,0,0,6"/>
+                        <CheckBox x:Name="CanReturnCheck" Content="مرتجعات" Margin="0,0,0,6"/>
+                        <CheckBox x:Name="CanAddCustomersCheck" Content="إضافة عملاء جدد" Margin="0,0,0,6"/>
+                    </UniformGrid>
+                    <TextBlock Text="أقصى خصم % (فارغ = إعداد النظام)" Style="{StaticResource AppFieldLabelStyle}"/>
+                    <TextBox x:Name="MaxDiscountBox" Style="{StaticResource AppTextInputStyle}" Margin="0,0,0,8"/>
+                    <TextBlock Text="سقف العهدة (فارغ = إعداد النظام)" Style="{StaticResource AppFieldLabelStyle}"/>
+                    <TextBox x:Name="CustodyBox" Style="{StaticResource AppTextInputStyle}" Margin="0,0,0,8"/>
+                    <CheckBox x:Name="ActiveCheck" Content="نشط" IsChecked="True"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+                        <Button Content="جديد" Width="90" Style="{StaticResource AppSecondaryButtonStyle}" Click="New_Click"/>
+                        <Button Content="حفظ" Width="90" Margin="8,0" Style="{StaticResource AppHeroButtonStyle}" Click="Save_Click"/>
+                        <Button x:Name="DeleteButton" Content="حذف" Width="90" IsEnabled="False" Style="{StaticResource AppSecondaryButtonStyle}" Click="Delete_Click"/>
+                    </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+    </Grid>
+</Window>

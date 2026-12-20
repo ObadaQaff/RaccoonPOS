@@ -4,6 +4,7 @@ using RaccoonWarehouse.Application.Service.Accounting;
 using RaccoonWarehouse.Application.Service.Generic;
 using RaccoonWarehouse.Core.Common;
 using RaccoonWarehouse.Core.Interface;
+using RaccoonWarehouse.Core.Permissions;
 using RaccoonWarehouse.Data;
 using RaccoonWarehouse.Domain.Accounting.Enums;
 using RaccoonWarehouse.Domain.Checks;
@@ -19,20 +20,28 @@ namespace RaccoonWarehouse.Application.Service.Vouchers
         private readonly IUOW _uow;
         private readonly IMapper _mapper;
         private readonly IAccountingService? _accountingService;
+        private readonly IPermissionService _permissions;
 
-        public VoucherService(ApplicationDbContext context, IUOW uow, IMapper mapper) : this(context, uow, mapper, null)
-        {
-        }
-
-        public VoucherService(ApplicationDbContext context, IUOW uow, IMapper mapper, IAccountingService? accountingService) : base(context, uow, mapper)
+        public VoucherService(ApplicationDbContext context, IUOW uow, IMapper mapper,
+            IAccountingService? accountingService, IPermissionService permissions) : base(context, uow, mapper)
         {
             _uow = uow;
             _mapper = mapper;
             _accountingService = accountingService;
+            _permissions = permissions;
         }
+
+        private bool CanManageVoucher(VoucherType type) => type switch
+        {
+            VoucherType.Receipt => _permissions.HasPermission("Accounting.Receipts", PermissionLevel.Admin),
+            VoucherType.Payment => _permissions.HasPermission("Accounting.Payments", PermissionLevel.Admin),
+            _ => true
+        };
 
         public override async Task<Result<VoucherWriteDto>> CreateAsync(VoucherWriteDto dto)
         {
+            if (!CanManageVoucher(dto.VoucherType))
+                return Result<VoucherWriteDto>.Fail("Permission denied for this voucher type.");
             try
             {
                 if (dto.Id <= 0)
@@ -98,9 +107,26 @@ namespace RaccoonWarehouse.Application.Service.Vouchers
 
                 if (voucher == null)
                     return Result<VoucherWriteDto>.Fail("Voucher not found.");
+                if (!CanManageVoucher(voucher.VoucherType) || !CanManageVoucher(dto.VoucherType))
+                    return Result<VoucherWriteDto>.Fail("Permission denied for this voucher type.");
+
+                // A check that already moved (deposited, cleared, bounced, cancelled) has its own
+                // posted entries; the voucher may only be saved with the same checks, which are kept.
+                var existingChecks = voucher.Checks?.ToList() ?? new List<Check>();
+                var keepProcessedChecks = existingChecks.Any(x => x.Status != RaccoonWarehouse.Domain.Enums.CheckStatus.Pending);
+                if (keepProcessedChecks && !RaccoonWarehouse.Application.Service.Checks.CheckWorkflow.SameChecks(existingChecks, dto.Checks))
+                    return Result<VoucherWriteDto>.Fail(RaccoonWarehouse.Application.Service.Checks.CheckWorkflow.ProcessedChecksLockedMessage);
 
                 var now = GetJordanNow();
                 var hadPostedAccounting = voucher.PostingStatus == AccountingPostingStatus.Posted;
+
+                // Check before saving that the voucher's entry can be reversed and reposted.
+                if (_accountingService != null && hadPostedAccounting)
+                {
+                    var editable = await _accountingService.EnsureDocumentEditableAsync("Voucher", voucher.Id, voucher.CreatedDate);
+                    if (!editable.Success)
+                        return Result<VoucherWriteDto>.Fail(editable.Message);
+                }
 
                 dto.CreatedDate = voucher.CreatedDate;
                 dto.UpdatedDate = now;
@@ -109,10 +135,17 @@ namespace RaccoonWarehouse.Application.Service.Vouchers
                 voucher.CreatedDate = dto.CreatedDate;
                 voucher.UpdatedDate = dto.UpdatedDate;
 
-                if (voucher.Checks != null && voucher.Checks.Count > 0)
-                    _context.Set<Check>().RemoveRange(voucher.Checks);
+                if (keepProcessedChecks)
+                {
+                    voucher.Checks = existingChecks;
+                }
+                else
+                {
+                    if (voucher.Checks != null && voucher.Checks.Count > 0)
+                        _context.Set<Check>().RemoveRange(voucher.Checks);
 
-                voucher.Checks = BuildChecks(dto, voucher, now);
+                    voucher.Checks = BuildChecks(dto, voucher, now);
+                }
 
                 await _uow.Vouchers.UpdateAsync(voucher);
                 await _uow.CommitAsync();
@@ -157,7 +190,8 @@ namespace RaccoonWarehouse.Application.Service.Vouchers
             PaymentType? paymentType,
             VoucherType? type,
             int? cashierSessionId = null,
-            bool includeChecks = true)
+            bool includeChecks = true,
+            int? maxResults = null)
         {
             var query = _uow.Vouchers.GetAllAsQueryable().AsNoTracking();
 
@@ -171,7 +205,10 @@ namespace RaccoonWarehouse.Application.Service.Vouchers
                 query = query.Where(d => d.PaymentType == paymentType.Value);
 
             if (!string.IsNullOrWhiteSpace(voucherNumber))
-                query = query.Where(d => d.VoucherNumber == voucherNumber);
+            {
+                var numberSearch = voucherNumber.Trim();
+                query = query.Where(d => d.VoucherNumber != null && d.VoucherNumber.Contains(numberSearch));
+            }
 
             if (!string.IsNullOrWhiteSpace(customerName))
             {
@@ -193,6 +230,11 @@ namespace RaccoonWarehouse.Application.Service.Vouchers
 
             if (cashierSessionId.HasValue)
                 query = query.Where(d => d.CashierSessionId == cashierSessionId.Value);
+
+            query = query.OrderByDescending(d => d.CreatedDate).ThenByDescending(d => d.Id);
+
+            if (maxResults is > 0)
+                query = query.Take(maxResults.Value);
 
             var result = await query.ToListAsync();
             return _mapper.Map<List<VoucherReadDto>>(result);
@@ -233,6 +275,7 @@ namespace RaccoonWarehouse.Application.Service.Vouchers
             PaymentType? paymentType,
             VoucherType? type,
             int? cashierSessionId = null,
-            bool includeChecks = true);
+            bool includeChecks = true,
+            int? maxResults = null);
     }
 }

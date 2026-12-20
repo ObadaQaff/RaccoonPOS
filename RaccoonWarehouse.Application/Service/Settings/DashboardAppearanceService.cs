@@ -22,15 +22,22 @@ public sealed class DashboardAppearanceService
             .SingleOrDefaultAsync(cancellationToken);
 
         if (string.IsNullOrWhiteSpace(json))
-            return new DashboardAppearance();
+        {
+            var defaults = new DashboardAppearance();
+            NormalizeAndValidate(defaults);
+            return defaults;
+        }
 
         try
         {
-            var value = JsonSerializer.Deserialize<DashboardAppearance>(json);
-            return value ?? new DashboardAppearance();
+            var value = JsonSerializer.Deserialize(json, DashboardAppearanceJsonContext.Default.DashboardAppearance);
+            value ??= new DashboardAppearance();
+            NormalizeAndValidate(value);
+            return value;
         }
-        catch (JsonException)
+        catch (Exception)
         {
+            // Any failure reading the saved appearance falls back to defaults so the dashboard keeps loading.
             return new DashboardAppearance();
         }
     }
@@ -45,7 +52,7 @@ public sealed class DashboardAppearanceService
             _db.AppSettings.Add(row);
         }
 
-        row.Value = JsonSerializer.Serialize(value);
+        row.Value = JsonSerializer.Serialize(value, DashboardAppearanceJsonContext.Default.DashboardAppearance);
         row.UpdatedDate = DateTime.Now;
         await _db.SaveChangesAsync(cancellationToken);
     }
@@ -65,6 +72,16 @@ public sealed class DashboardAppearanceService
         if (value.SidebarTitle.Length > 120)
             throw new ArgumentException("The sidebar title cannot exceed 120 characters.");
 
+        var defaults = new DashboardAppearance();
+        value.WelcomeTitleArabic = NormalizeWelcome(value.WelcomeTitleArabic, defaults.WelcomeTitleArabic);
+        value.WelcomeTitleEnglish = NormalizeWelcome(value.WelcomeTitleEnglish, defaults.WelcomeTitleEnglish);
+        value.WelcomeSubtitleArabic = NormalizeWelcome(value.WelcomeSubtitleArabic, defaults.WelcomeSubtitleArabic);
+        value.WelcomeSubtitleEnglish = NormalizeWelcome(value.WelcomeSubtitleEnglish, defaults.WelcomeSubtitleEnglish);
+        value.EmployeeWelcomeTitleArabic = NormalizeWelcome(value.EmployeeWelcomeTitleArabic ?? value.WelcomeTitleArabic, defaults.WelcomeTitleArabic);
+        value.EmployeeWelcomeTitleEnglish = NormalizeWelcome(value.EmployeeWelcomeTitleEnglish ?? value.WelcomeTitleEnglish, defaults.WelcomeTitleEnglish);
+        value.EmployeeWelcomeSubtitleArabic = NormalizeWelcome(value.EmployeeWelcomeSubtitleArabic ?? value.WelcomeSubtitleArabic, defaults.WelcomeSubtitleArabic);
+        value.EmployeeWelcomeSubtitleEnglish = NormalizeWelcome(value.EmployeeWelcomeSubtitleEnglish ?? value.WelcomeSubtitleEnglish, defaults.WelcomeSubtitleEnglish);
+
         if (!string.IsNullOrWhiteSpace(value.LogoBase64))
         {
             byte[] bytes;
@@ -75,6 +92,14 @@ public sealed class DashboardAppearanceService
                   bytes[0] == 255 && bytes[1] == 216))
                 throw new ArgumentException("Use a PNG or JPEG logo up to 1 MB.");
         }
+    }
+
+    private static string NormalizeWelcome(string? value, string defaultValue)
+    {
+        value = value?.Trim();
+        if (string.IsNullOrWhiteSpace(value)) return defaultValue;
+        if (value.Length > 120) throw new ArgumentException("Welcome text cannot exceed 120 characters.");
+        return value;
     }
 
     private static string NormalizeColor(string? value, string name)

@@ -27,9 +27,11 @@ public partial class InsuranceCompaniesWindow : Window
     private bool _canEdit;
     private bool _canDelete;
     private CompanyRow? _contextRow;
+    private readonly RaccoonWarehouse.Core.Permissions.IPermissionService _permissions;
 
-    public InsuranceCompaniesWindow(IInsuranceManagementService service, ILoadingService loading, IServiceProvider services)
+    public InsuranceCompaniesWindow(IInsuranceManagementService service, ILoadingService loading, IServiceProvider services, RaccoonWarehouse.Core.Permissions.IPermissionService permissions)
     {
+        _permissions = permissions;
         _services = services;
         _service = service;
         _loading = loading;
@@ -53,9 +55,9 @@ public partial class InsuranceCompaniesWindow : Window
         try
         {
             _loading.Show();
-            _canCreate = true;
-            _canEdit = true;
-            _canDelete = true;
+            _canCreate = _permissions.Can("Insurance.Management", RaccoonWarehouse.Domain.Enums.PermissionOperation.Create);
+            _canEdit = _permissions.Can("Insurance.Management", RaccoonWarehouse.Domain.Enums.PermissionOperation.Edit);
+            _canDelete = _permissions.Can("Insurance.Management", RaccoonWarehouse.Domain.Enums.PermissionOperation.Delete);
             var result = await _service.GetCompaniesAsync();
             if (!result.Success)
             {

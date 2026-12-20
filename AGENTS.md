@@ -4,10 +4,25 @@
 These instructions apply to the repository rooted at `C:\Users\obadaqafisheh\source\repos\ROCCOPOS`.
 
 ## Workflow Rules
+- قبل استخدام أي أداة، اذكر اسمها وسبب استخدامها، وانتظر موافقتي. استخدم أقل عدد من الأدوات والاستدعاءات اللازمة للمهمة.
+- لا تشغّل Build للتحقق الروتيني بعد التعديلات. أنا أشغّله، وإذا ظهر خطأ أرسله لك. شغّل Build فقط بطلب صريح مني.
+- احصر الاختبار بالجزء الذي تغيّر، واستأذن قبل تشغيله.
+- بعد أي تعديل، لا تشغّل Build أو Clean أو Publish، ولا تُنشئ EXE أو Installer أو أي نسخة جديدة، ولا تُشغّل اختبارات أو فحوص Build/Code، ولا تتصل بقاعدة البيانات أو تنفّذ عليها أي أمر، إلا بطلب صريح مني أو بعد إذني. المسموح دون إذن هو مراجعة الكود المعدّل بصريًا للتأكد من عدم وجود خطأ واضح فقط.
 - Before making any change, show a preview first.
 - List all files that will be created, edited, moved, or deleted.
 - List the commands that will be run.
 - Wait for my approval before making changes.
+
+## POS Task Scope and Verification
+- For Point of Sale (POS) tasks, inspect and read only the files directly related to the requested task. Do not scan or read the entire repository by default.
+- Expand to additional files or projects only when the related implementation, dependency, contract, or error clearly requires it.
+- Before making a POS change, identify the smallest relevant file set and avoid unrelated repository exploration to reduce time and token usage.
+- After completing any task, never run Build, Clean, Publish, packaging, compilation checks, code-quality checks, or any other build-related command unless I explicitly request it.
+- Do not create or regenerate EXE files, installers, publish outputs, build artifacts, check files, or any other generated build files unless I explicitly request it.
+- Do not use QA tools, QA skills, automated tests, UI tests, integration tests, or test runners unless I explicitly request them. The QA sections below are reference guidance only and do not authorize execution.
+- Without explicit permission, verification is limited to a focused visual review of the changed code and its immediate references for obvious errors that could prevent building. This is not a substitute for a build; I will run the build myself.
+- Do not connect to, inspect, modify, or execute commands against any database during a task unless I explicitly request it.
+- Keep tool calls, file reads, and command output minimal and directly related to the requested task.
 
 ## Command Conventions
 - If the user message starts with `/p`, enter planning behavior.
@@ -142,6 +157,27 @@ These instructions apply to the repository rooted at `C:\Users\obadaqafisheh\sou
 - UI nullability rule:
   - If a field is nullable in entity/DTO (`?`), the UI must allow null/empty input for that field.
   - Only non-nullable fields should be treated as required in UI validation.
+
+## Database Update Scripts
+- **Mandatory, in the same task:** any task that changes the database (new table, column, index, constraint, seed/AppSettings rows) must add its script to `$Steps` in `RaccoonWarehouse-master/DatabaseScripts/Update-RoccoposDatabase.ps1` before the task is reported as done. The preview lists that file among the edited files, and the final report reminds the user to regenerate the SSMS file with `-ExportSsms`.
+- Every schema change ships as a re-runnable script (`*_DATABASE_UPDATE.sql` in the repo root): guard every CREATE/ALTER with `OBJECT_ID` / `COL_LENGTH` / `sys.indexes` checks, use `SET XACT_ABORT ON` + a transaction, and THROW with a clear message when a required table is missing.
+- The full ordered list lives in `RaccoonWarehouse-master/DatabaseScripts/Update-RoccoposDatabase.ps1` (`$Steps`). When adding a new update script, add it to `$Steps` in dependency order (normally at the end).
+- After any change to `$Steps` or to a listed script, regenerate `RaccoonWarehouse-master/DatabaseScripts/ROCCOPOS-Full-Update-SSMS.sql` with `.\Update-RoccoposDatabase.ps1 -ExportSsms` (run from that folder). Never edit that file by hand.
+- New EF migrations not yet in `ROCCOPOS-Database-Setup.sql` get a guarded script that also inserts the `__EFMigrationsHistory` row (see `EF_20261217_GOALS_TASKS_DATABASE_UPDATE.sql`).
+- Scripts in SQLCMD-mode files must not contain `$(` or lines starting with `:` or `!!`.
+- Not part of the update chain: `RemoveLegacy*` (destructive), demo/seed/export/reset scripts, `SPIDER_PHARMACY_PURCHASES_DATABASE_UPDATE.sql` (covered by EF), `POS_SEARCH_STAGE1_INDEXES.sql` (targets tables not in this schema).
+
+## Permissions Rule (الصلاحيات)
+- أي شاشة أو زر أو عملية أو تقرير جديد يُربط بالصلاحيات في نفس التعديل. لا تُعتبر المهمة منتهية بدون ذلك، ومعاينة أي تعديل تذكر لكل إجراء: المنطقة (Area) + العملية (Operation).
+- Checklist for every new feature:
+  1. Area: reuse an area in `PermissionAreaRegistry`, or add a child area listed right after its parent. Reports: key ends with `Reports` or sits under `...Reports.` so they get View/Print/Export only.
+  2. Dashboard action: map it in `PermissionAreaRegistry.AreaForAction`; set its level in `PermissionActionResolver` (View for read-only screens, otherwise the default Manage).
+  3. Window: inject `IPermissionService`; hide buttons with `Can(area, op)`; first line of every handler re-checks and shows the standard warning. Loaded document = Edit, new = Create; Print/Export/Delete/Post each checked separately.
+  4. Service guard (`PermissionGuard.Allows`, optional `IPermissionService? permissions = null` ctor param) only when the service is not shared with POS or other screens.
+  5. Help text for every new area in `PermissionHelpRegistry`; update `PermissionTemplateRegistry` when a template role needs it.
+  6. Use `using PermissionOperation = RaccoonWarehouse.Domain.Enums.PermissionOperation;` or the fully qualified name (avoid CS0103 / name clashes).
+  7. Never read permissions from the database per screen or report: only the in-memory `IPermissionService` loaded at login.
+  8. A new operation or level value needs a check on the DB constraints (`CK_PermissionGroupPermissions_Level_0_3`) and a full SQL script.
 
 ## Avoid
 - Do not move projects or restructure the solution unless explicitly requested.

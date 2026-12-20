@@ -26,10 +26,7 @@ public static class DocumentPrintRuntime
             return await service.GetAsync(branch);
         }).GetAwaiter().GetResult();
     }
+    /// <summary>Shows a finished document in the in-app preview (document mode: Print / PDF, values locked).</summary>
     public static void Preview(IReportDocument report,Window owner)
-    {
-        var path=Path.Combine(Path.GetTempPath(),$"{report.FileName}_{Guid.NewGuid():N}.pdf");
-        QuestPDF.Fluent.GenerateExtensions.GeneratePdf(report,path);
-        Process.Start(new ProcessStartInfo(path){UseShellExecute=true});
-    }
+        => RaccoonWarehouse.Helpers.Printing.PrintPreviewWindow.OpenDocument(report,owner);
 }

@@ -1,3 +1,5 @@
+using RaccoonWarehouse.Application.Service.Users;
+using RaccoonWarehouse.Core.Modules;
 using RaccoonWarehouse.Core.GoalsTasks;
 using RaccoonWarehouse.Core.Permissions;
 using RaccoonWarehouse.Domain.GoalsTasks;
@@ -16,13 +18,19 @@ public partial class MyWorkPanel : UserControl
     private readonly IGoalsTasksService _service;
     private readonly IPermissionService _permissions;
     private bool _loaded;
+    private readonly ManagerWorkspacePanel? _managerWorkspace;
 
-    public MyWorkPanel(IGoalsTasksService service, IPermissionService permissions)
+    public MyWorkPanel(IGoalsTasksService service, IPermissionService permissions, IUserSession session, IModuleStateStore modules, Microsoft.Extensions.DependencyInjection.IServiceScopeFactory scopes)
     {
         _service = service;
         _permissions = permissions;
         InitializeComponent();
-        ApplyText();
+        if (session.CurrentRole is UserRole.Manager or UserRole.Admin)
+        {
+            _managerWorkspace = new ManagerWorkspacePanel(service, permissions, modules, session, scopes);
+            Content = _managerWorkspace;
+        }
+        else ApplyText();
         Loaded += async (_, _) =>
         {
             if (_loaded) return;
@@ -52,6 +60,11 @@ public partial class MyWorkPanel : UserControl
 
     public async Task RefreshAsync()
     {
+        if (_managerWorkspace != null)
+        {
+            await _managerWorkspace.RefreshAsync();
+            return;
+        }
         if (!_permissions.HasPermission("GoalsTasks.MyTasks", PermissionLevel.View))
         {
             ContentPanel.Visibility = Visibility.Visible;

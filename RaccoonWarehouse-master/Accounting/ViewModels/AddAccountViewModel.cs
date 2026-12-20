@@ -5,6 +5,7 @@ using RaccoonWarehouse.Domain.Accounting.Accounts;
 using System;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Windows;
 
 namespace RaccoonWarehouse.Accounting.ViewModels
 {
@@ -32,6 +33,7 @@ namespace RaccoonWarehouse.Accounting.ViewModels
         [ObservableProperty] private string? accountType;
         [ObservableProperty] private bool isPosting;
         [ObservableProperty] private bool isPostingEnabled;
+        [ObservableProperty] private bool allowManualEntry = true;
         [ObservableProperty] private string? description;
         [ObservableProperty] private bool isSaving;
 
@@ -68,14 +70,13 @@ namespace RaccoonWarehouse.Accounting.ViewModels
             AccountType = ResolveTypeFromCategory(AccountCategory);
             // Level 4 is a postable detail under the new level-3 chart groups
             // (cash, banks, incoming cheques, and taxes payable).
-            IsPosting = _level >= 4;
-            IsPostingEnabled = _level >= 4;
+            IsPosting = request.PresetIsPosting ?? _level >= 4;
+            IsPostingEnabled = _level >= 3;
+            AllowManualEntry = true;
             Description = null;
             CreatedAccount = null;
 
-            var siblingCount = request.ParentChildCount + 1;
-            var fakeParent = new Account { AccountCode = _parentCode, Code = _parentCode, AccountLevel = request.ParentLevel };
-            AccountCode = AccountCodeHelper.GenerateCode(fakeParent, siblingCount);
+            AccountCode = AccountCodeHelper.NextChildCode(_parentCode, _existingCodes) ?? string.Empty;
 
             ValidateAll();
         }
@@ -115,10 +116,15 @@ namespace RaccoonWarehouse.Accounting.ViewModels
                     AccountCode.Trim(),
                     AccountType,
                     IsPosting,
-                    Description);
+                    Description,
+                    AllowManualEntry);
 
                 CreatedAccount = account;
                 _closeAction?.Invoke(true);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
             }
             finally
             {
@@ -157,6 +163,8 @@ namespace RaccoonWarehouse.Accounting.ViewModels
             var code = AccountCode.Trim();
             if (_existingCodes.Contains(code))
                 CodeError = "Account code must be unique.";
+            else if (!AccountCodeHelper.IsValidChildCode(code, _parentCode))
+                CodeError = "الرمز لازم يكون 10 أرقام ويبدأ برمز الحساب الأب.";
             OnPropertyChanged(nameof(HasCodeError));
         }
 
@@ -195,6 +203,7 @@ namespace RaccoonWarehouse.Accounting.ViewModels
         public string ParentCode { get; init; } = string.Empty;
         public int ParentLevel { get; init; }
         public int ParentChildCount { get; init; }
+        public bool? PresetIsPosting { get; init; }
         public string DefaultNature { get; init; } = "Debit";
         public string DefaultCategory { get; init; } = "Expense";
         public IReadOnlyCollection<string> ExistingCodes { get; init; } = Array.Empty<string>();

@@ -1,166 +1,199 @@
 using RaccoonWarehouse.Core.ChatAssistant;
 using RaccoonWarehouse.Domain.ChatAssistant.DTOs;
 using System.Text.Json;
-using System.Globalization;
-using System.Text;
 
 namespace RaccoonWarehouse.Application.Service.ChatAssistant;
 
 public sealed class ChatAssistantKnowledgeService : IChatAssistantKnowledgeService
 {
-    private readonly Lazy<Task<IReadOnlyList<ChatAssistantHelpTopicDto>>> _topics = new(LoadTopicsAsync);
+    private const string LiteralPrefix = "lit:";
+    private const double MissingPenalty = 0.5;
+    private const double ExtraPenalty = 0.35;
+    private const double BroadBonus = 0.25;
+    private const double SizePenalty = 0.04;
+    private const double MinimumScore = 2.0;
+    private const double AmbiguityMargin = 0.8;
+    private const double SingleConceptMargin = 2.0;
+    private const double SuggestionMinimum = 0.5;
+
+    private static readonly string[] ExplainIntents = { "explain", "what", "why" };
+    private static readonly string[] FollowUpIntents = { "why", "how", "what", "explain", "where" };
+    private static readonly HashSet<string> ActionConcepts = new(StringComparer.Ordinal)
+    {
+        "create", "edit", "adjust", "correct", "delete", "enter", "out", "pay", "receive", "return", "hold", "resume", "transfer", "post", "import", "export"
+    };
+    private static readonly HashSet<string> ReportLikeConcepts = new(StringComparer.Ordinal)
+    {
+        "report", "summary", "show", "list", "howmuch", "valuation", "profit", "pnl", "cashflow", "movement", "inactive", "minimum"
+    };
+
+    private readonly ChatAssistantLexicon _lexicon;
+    private readonly Lazy<Task<KnowledgeIndex>> _index;
+
+    public ChatAssistantKnowledgeService() : this(new ChatAssistantLexicon())
+    {
+    }
+
+    public ChatAssistantKnowledgeService(ChatAssistantLexicon lexicon)
+    {
+        _lexicon = lexicon;
+        _index = new Lazy<Task<KnowledgeIndex>>(BuildIndexAsync);
+    }
 
     public async Task<ChatAssistantHelpTopicDto?> FindTopicAsync(string question, CancellationToken cancellationToken = default)
     {
-        var topics = await _topics.Value.WaitAsync(cancellationToken);
-        var normalizedQuestion = Normalize(question);
-        if (string.IsNullOrWhiteSpace(normalizedQuestion)) return null;
+        var match = await FindMatchesAsync(question, null, cancellationToken);
+        if (match.Best == null) return null;
+        match.Best.IsAmbiguous = match.IsAmbiguous;
+        return match.Best;
+    }
 
-        var ranked = topics.Select(topic => new
+    public async Task<ChatAssistantHelpTopicDto?> GetTopicAsync(string topicId, CancellationToken cancellationToken = default)
+    {
+        var index = await _index.Value.WaitAsync(cancellationToken);
+        return index.Topics.FirstOrDefault(topic => string.Equals(topic.Topic.Id, topicId, StringComparison.OrdinalIgnoreCase))?.Topic;
+    }
+
+    public async Task<IReadOnlyList<ChatAssistantHelpTopicDto>> GetTopicsAsync(CancellationToken cancellationToken = default)
+    {
+        var index = await _index.Value.WaitAsync(cancellationToken);
+        return index.Topics.Select(topic => topic.Topic).ToList();
+    }
+
+    public async Task<ChatAssistantMatchResultDto> FindMatchesAsync(string question, string? previousTopicId = null, CancellationToken cancellationToken = default)
+    {
+        var index = await _index.Value.WaitAsync(cancellationToken);
+        var parsed = _lexicon.Parse(question);
+        var intents = parsed.Intents.ToArray();
+        var query = new HashSet<string>(parsed.Concepts, StringComparer.Ordinal);
+        foreach (var word in parsed.Residual)
+        {
+            var literal = LiteralPrefix + ChatAssistantTextNormalizer.Normalize(word);
+            if (index.DocumentFrequency.ContainsKey(literal)) query.Add(literal);
+        }
+
+        // "طيب ليش؟" / "and how?" with no subject of its own refers to the previous answer.
+        if (query.Count == 0)
+        {
+            if (!string.IsNullOrWhiteSpace(previousTopicId) && parsed.HasAnyIntent(FollowUpIntents))
             {
-                Topic = topic,
-                Score = ScoreTopic(normalizedQuestion, topic)
-            })
-            .Where(result => result.Score > 0)
+                var previous = await GetTopicAsync(previousTopicId, cancellationToken);
+                if (previous != null) return new ChatAssistantMatchResultDto { Best = previous, Intents = intents, IsFollowUp = true };
+            }
+            return new ChatAssistantMatchResultDto { Intents = intents };
+        }
+
+        var ranked = index.Topics
+            .Select(topic => (Topic: topic, Score: Score(index, query, topic)))
+            .Where(result => result.Score.HasValue)
+            .Select(result => (result.Topic, Score: result.Score!.Value))
             .OrderByDescending(result => result.Score)
-            .ThenByDescending(result => result.Topic.Keywords.Max(keyword => keyword.Length))
             .ToList();
 
-        if (ranked.Count == 0 || ranked[0].Score < 2.5) return null;
+        if (ranked.Count == 0) return new ChatAssistantMatchResultDto { Intents = intents };
+        if (ranked[0].Score < MinimumScore)
+        {
+            // Not sure enough to answer: offer the closest topics as "did you mean".
+            return new ChatAssistantMatchResultDto
+            {
+                Intents = intents,
+                Alternatives = ranked.Where(result => result.Score >= SuggestionMinimum).Take(3).Select(result => result.Topic.Topic).ToList()
+            };
+        }
 
-        var best = ranked[0];
-        best.Topic.MatchScore = best.Score;
-        best.Topic.IsAmbiguous = ranked.Count > 1 && ranked[1].Score >= best.Score - 1.25;
-        return best.Topic;
+        var explains = parsed.HasAnyIntent(ExplainIntents);
+        // Overview topics are a fallback: a specific topic that is nearly as good wins, unless the user asks "what is ...".
+        if (IsOverview(ranked[0].Topic) && !explains)
+        {
+            var specificIndex = ranked.FindIndex(1, result => !IsOverview(result.Topic) && result.Score >= ranked[0].Score - AmbiguityMargin);
+            if (specificIndex > 0)
+            {
+                var specific = ranked[specificIndex];
+                ranked.RemoveAt(specificIndex);
+                ranked.Insert(0, specific);
+            }
+        }
+
+        var contentConcepts = query.Count(concept => !concept.StartsWith(LiteralPrefix, StringComparison.Ordinal));
+        var margin = contentConcepts == 1 && !explains ? SingleConceptMargin : AmbiguityMargin;
+        var alternatives = ranked.Skip(1).Take(2)
+            .Where(result => result.Score >= ranked[0].Score - margin && !IsOverview(result.Topic))
+            .Select(result => result.Topic.Topic)
+            .ToList();
+
+        return new ChatAssistantMatchResultDto { Best = ranked[0].Topic.Topic, Alternatives = alternatives, Intents = intents };
     }
 
-    private static double ScoreTopic(string question, ChatAssistantHelpTopicDto topic)
+    private double? Score(KnowledgeIndex index, HashSet<string> query, IndexedTopic topic)
     {
-        var best = 0d;
+        double? best = null;
         foreach (var keyword in topic.Keywords)
         {
-            var normalizedKeyword = Normalize(keyword);
-            if (normalizedKeyword.Length == 0) continue;
-
-            if (question.Contains(normalizedKeyword, StringComparison.Ordinal))
-            {
-                best = Math.Max(best, normalizedKeyword.Contains(' ') ? 8d : 3d);
-                continue;
-            }
-
-            var keywordTokens = normalizedKeyword.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            var questionTokens = question.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            var matchedTokens = keywordTokens.Count(keywordToken => questionTokens.Any(questionToken =>
-                TokensHaveSameMeaning(keywordToken, questionToken) ||
-                (keywordToken.Length >= 4 && questionToken.Length >= 4 && EditDistanceWithinLimit(keywordToken, questionToken))));
-
-            if (matchedTokens > 0)
-            {
-                var ratio = (double)matchedTokens / keywordTokens.Length;
-                best = Math.Max(best, (keywordTokens.Length > 1 ? 5d : 2.6d) * ratio);
-            }
+            var hits = keyword.Where(query.Contains).ToList();
+            if (hits.Count == 0) continue;
+            var score = hits.Sum(concept => Weight(index, concept))
+                        - MissingPenalty * keyword.Where(concept => !query.Contains(concept)).Sum(concept => Weight(index, concept));
+            if (best == null || score > best) best = score;
         }
+        if (best == null) return null;
 
-        if (HasCreateIntent(question) && topic.Keywords.Any(keyword =>
-                Normalize(keyword).Split(' ', StringSplitOptions.RemoveEmptyEntries).Any(IsCreateVerb)))
-        {
-            best += 2d;
-        }
+        var broad = query.Where(topic.Union.Contains).Sum(concept => Weight(index, concept));
+        var extra = query
+            .Where(concept => !topic.Union.Contains(concept) && !concept.StartsWith(LiteralPrefix, StringComparison.Ordinal))
+            .Sum(concept => Weight(index, concept));
+        var result = best.Value + BroadBonus * broad - ExtraPenalty * extra - SizePenalty * topic.Union.Count;
 
-        return best;
+        // "How do I create/adjust ..." should land on the operation screen, not on a report about it.
+        if (topic.Topic.Id.StartsWith("reports.", StringComparison.Ordinal)
+            && !query.Any(ReportLikeConcepts.Contains)
+            && query.Any(ActionConcepts.Contains))
+            result -= 1.0;
+        return result;
     }
 
-    private static bool TokensHaveSameMeaning(string left, string right)
+    // Rare concepts count more than common ones; the lexicon can make a concept lighter or heavier.
+    private double Weight(KnowledgeIndex index, string concept)
     {
-        if (left == right) return true;
-        if (left.Length > 3 && left.TrimEnd('s') == right.TrimEnd('s')) return true;
-
-        var groups = new[]
-        {
-            new[] { "create", "add", "new", "make", "register", "record", "enter", "انشاء", "إنشاء", "اضافة", "إضافة", "سجل", "تسجيل", "اعمل", "سوي" },
-            new[] { "supplier", "vendor", "مورد" },
-            new[] { "customer", "client", "زبون", "عميل" },
-            new[] { "product", "item", "goods", "صنف", "منتج", "بضاعة" },
-            new[] { "receive", "collect", "incoming", "received", "استلام", "قبض", "وارد" },
-            new[] { "pay", "payment", "paid", "outgoing", "صرف", "دفع" },
-            new[] { "stock", "inventory", "مخزون" },
-            new[] { "voucher", "slip", "document", "سند" }
-        };
-
-        return groups.Any(group => group.Contains(left, StringComparer.OrdinalIgnoreCase) && group.Contains(right, StringComparer.OrdinalIgnoreCase));
+        var frequency = index.DocumentFrequency.TryGetValue(concept, out var count) ? count : 1;
+        return Math.Log(1 + (double)index.Topics.Count / frequency) * _lexicon.WeightOf(concept);
     }
 
-    private static bool HasCreateIntent(string question) => question.Split(' ', StringSplitOptions.RemoveEmptyEntries).Any(IsCreateVerb);
+    private static bool IsOverview(IndexedTopic topic) => topic.Topic.Id.EndsWith(".overview", StringComparison.Ordinal);
 
-    private static bool IsCreateVerb(string token) => token is "create" or "add" or "new" or "make" or "register" or "record" or "enter" or "انشاء" or "إنشاء" or "اضافة" or "إضافة" or "سجل" or "تسجيل" or "اعمل" or "سوي";
-
-    private static string Normalize(string value)
-    {
-        if (string.IsNullOrWhiteSpace(value)) return string.Empty;
-
-        var decomposed = value.Normalize(NormalizationForm.FormD);
-        var builder = new StringBuilder(decomposed.Length);
-        foreach (var character in decomposed)
-        {
-            if (CharUnicodeInfo.GetUnicodeCategory(character) == UnicodeCategory.NonSpacingMark) continue;
-            var normalized = character switch
-            {
-                'أ' or 'إ' or 'آ' or 'ٱ' => 'ا',
-                'ى' => 'ي',
-                'ة' => 'ه',
-                'ؤ' => 'و',
-                'ئ' => 'ي',
-                _ => char.ToLowerInvariant(character)
-            };
-
-            if (char.IsLetterOrDigit(normalized) || normalized == ' ')
-                builder.Append(normalized);
-            else
-                builder.Append(' ');
-        }
-
-        return string.Join(' ', builder.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries))
-            .Replace("ادخال", "اضافه", StringComparison.Ordinal)
-            .Replace("انشاء", "انشاء", StringComparison.Ordinal)
-            .Replace("صنف", "منتج", StringComparison.Ordinal);
-    }
-
-    private static bool EditDistanceWithinLimit(string left, string right)
-    {
-        var limit = Math.Max(left.Length, right.Length) >= 7 ? 2 : 1;
-        if (Math.Abs(left.Length - right.Length) > limit) return false;
-        if (left.Length == right.Length && limit >= 1)
-        {
-            var mismatches = Enumerable.Range(0, left.Length).Where(index => left[index] != right[index]).ToArray();
-            if (mismatches.Length == 2 && mismatches[1] == mismatches[0] + 1 &&
-                left[mismatches[0]] == right[mismatches[1]] && left[mismatches[1]] == right[mismatches[0]]) return true;
-        }
-
-        var previous = Enumerable.Range(0, right.Length + 1).ToArray();
-        for (var i = 1; i <= left.Length; i++)
-        {
-            var current = new int[right.Length + 1];
-            current[0] = i;
-            var rowMinimum = current[0];
-            for (var j = 1; j <= right.Length; j++)
-            {
-                current[j] = Math.Min(
-                    Math.Min(current[j - 1] + 1, previous[j] + 1),
-                    previous[j - 1] + (left[i - 1] == right[j - 1] ? 0 : 1));
-                rowMinimum = Math.Min(rowMinimum, current[j]);
-            }
-            if (rowMinimum > limit) return false;
-            previous = current;
-        }
-        return previous[right.Length] <= limit;
-    }
-
-    private static async Task<IReadOnlyList<ChatAssistantHelpTopicDto>> LoadTopicsAsync()
+    private async Task<KnowledgeIndex> BuildIndexAsync()
     {
         var path = Path.Combine(AppContext.BaseDirectory, "ChatAssistant", "Knowledge", "ROCCOPOS_HELP.json");
-        await using var stream = File.OpenRead(path);
-        return await JsonSerializer.DeserializeAsync<List<ChatAssistantHelpTopicDto>>(stream,
-                   new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
-               ?? new List<ChatAssistantHelpTopicDto>();
+        List<ChatAssistantHelpTopicDto> topics;
+        await using (var stream = File.OpenRead(path))
+        {
+            topics = await JsonSerializer.DeserializeAsync<List<ChatAssistantHelpTopicDto>>(stream,
+                         new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+                     ?? new List<ChatAssistantHelpTopicDto>();
+        }
+
+        var indexed = new List<IndexedTopic>();
+        var frequency = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var topic in topics)
+        {
+            var keywords = new List<HashSet<string>>();
+            var union = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var keyword in topic.Keywords)
+            {
+                var parsed = _lexicon.Parse(keyword, allowFuzzy: false);
+                var concepts = new HashSet<string>(parsed.Concepts, StringComparer.Ordinal);
+                // Words the lexicon does not know (e.g. "Falcon") still match when typed literally.
+                foreach (var word in parsed.Residual) concepts.Add(LiteralPrefix + ChatAssistantTextNormalizer.Normalize(word));
+                if (concepts.Count == 0) continue;
+                keywords.Add(concepts);
+                union.UnionWith(concepts);
+            }
+            foreach (var concept in union) frequency[concept] = frequency.TryGetValue(concept, out var count) ? count + 1 : 1;
+            indexed.Add(new IndexedTopic(topic, keywords, union));
+        }
+        return new KnowledgeIndex(indexed, frequency);
     }
+
+    private sealed record IndexedTopic(ChatAssistantHelpTopicDto Topic, IReadOnlyList<HashSet<string>> Keywords, HashSet<string> Union);
+
+    private sealed record KnowledgeIndex(IReadOnlyList<IndexedTopic> Topics, IReadOnlyDictionary<string, int> DocumentFrequency);
 }

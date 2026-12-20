@@ -12,6 +12,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
+using RaccoonWarehouse.Helpers.Reports;
 
 namespace RaccoonWarehouse.Products.Reports
 {
@@ -118,6 +119,24 @@ namespace RaccoonWarehouse.Products.Reports
             GrossProfitText.Text = gp.ToString("0.00");
             MarginText.Text = margin.ToString("0.00");
         }
+
+        private void ExportBtn_Click(object sender, RoutedEventArgs e) => AccountingReportExporter.Run(sender, BuildReport, this);
+
+        private ReportData BuildReport()
+            => new ReportData { Title = UiText.T("أرباح الأصناف", "Product profit"), FileName = "ProductProfit" }
+                .AddInfo(UiText.T("من تاريخ", "From date"), FromDatePicker.SelectedDate?.ToString("dd/MM/yyyy"))
+                .AddInfo(UiText.T("إلى تاريخ", "To date"), ToDatePicker.SelectedDate?.ToString("dd/MM/yyyy"))
+                .AddInfo(UiText.T("الصنف", "Product"), ProductComboBox.Text)
+                .AddInfo(UiText.T("المورد", "Supplier"), SupplierComboBox.Text)
+                .AddInfo(UiText.T("إدراج المرتجعات", "Include returns"), AccountingReportExporter.YesNo(IncludeReturnsCheckBox.IsChecked))
+                .AddInfo(UiText.T("تجميع حسب الوحدة", "Group by unit"), AccountingReportExporter.YesNo(GroupByUnitCheckBox.IsChecked))
+                .AddInfo(UiText.T("صافي المبيعات", "Net sales"), NetSalesText.Text)
+                .AddInfo(UiText.T("الضريبة", "Tax"), TotalTaxText.Text)
+                .AddInfo(UiText.T("الخصم", "Discount"), TotalDiscountText.Text)
+                .AddInfo(UiText.T("التكلفة", "Cost"), TotalCogsText.Text)
+                .AddInfo(UiText.T("مجمل الربح", "Gross profit"), GrossProfitText.Text)
+                .AddInfo(UiText.T("هامش الربح", "Margin"), MarginText.Text)
+                .AddSection(AccountingReportExporter.FromDataGrid(ProductProfitGrid));
 
         private void BackBtn_Click(object sender, RoutedEventArgs e)
         {

@@ -9,5 +9,13 @@ namespace RaccoonWarehouse.Domain.ChatAssistant.DTOs
         public string? ActionKey { get; init; }
         public string? ActionLabel { get; init; }
         public DateTime CreatedAt { get; init; } = DateTime.Now;
+        public string? TopicId { get; init; }
+        public IReadOnlyList<ChatSuggestionDto> Suggestions { get; init; } = Array.Empty<ChatSuggestionDto>();
+    }
+
+    public sealed class ChatSuggestionDto
+    {
+        public string Label { get; init; } = string.Empty;
+        public string Prompt { get; init; } = string.Empty;
     }
 }

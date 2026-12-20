@@ -56,7 +56,7 @@
                                         Width="150"/>
 
                     <DataGridTextColumn Header="الوقت"
-                                        Binding="{Binding OpenedAt}"
+                                        Binding="{Binding OpenedAt, StringFormat='dd/MM/yyyy hh:mm tt', ConverterCulture=en-US}"
                                         Width="180"/>
                 </DataGrid.Columns>
 

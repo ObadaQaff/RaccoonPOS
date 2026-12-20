@@ -13,6 +13,7 @@ using System.Windows;
 using System.Windows.Data;
 using System.Windows.Input;
 
+using RaccoonWarehouse.Helpers;
 namespace RaccoonWarehouse.Delegates
 {
     public partial class DelegatesTable : Window
@@ -36,14 +37,14 @@ namespace RaccoonWarehouse.Delegates
         {
             StatusFilter.ItemsSource = new object[] { UiText.T("الكل", "All") }.Concat(Enum.GetValues(typeof(DelegateStatus)).Cast<object>());
             StatusFilter.SelectedIndex = 0;
-            TypeFilter.ItemsSource = new object[] { UiText.T("الكل", "All") }.Concat(Enum.GetValues(typeof(DelegateType)).Cast<object>());
+            TypeFilter.ItemsSource = new[] { "كل الصلاحيات", "طلبيات مسبقة", "بيع من السيارة", "توصيل", "تحصيل", "مرتجعات", "إضافة عملاء" };
             TypeFilter.SelectedIndex = 0;
             await LoadDelegatesAsync();
         }
 
         private async Task LoadDelegatesAsync()
         {
-            var enabled = await _featureService.IsEnabledAsync();
+            var enabled = await BusyGuard.RunAsync(this, () => _featureService.IsEnabledAsync());
             if (!enabled)
             {
                 MessageBox.Show(UiText.T("نظام المندوبين غير مفعل حالياً.", "The delegates system is currently disabled."));
@@ -55,7 +56,7 @@ namespace RaccoonWarehouse.Delegates
             HintText.Text = UiText.T("يمكن البحث بالكود أو الاسم أو الهاتف.", "You can search by code, name, or phone.");
             CreateDelegateBtn.IsEnabled = enabled;
 
-            var result = await _delegateService.GetListAsync();
+            var result = await BusyGuard.RunAsync(this, () => _delegateService.GetListAsync());
             _items.Clear();
             if (result.Data != null)
             {
@@ -93,7 +94,17 @@ namespace RaccoonWarehouse.Delegates
                 return false;
             }
 
-            if (TypeFilter.SelectedItem is DelegateType type && dto.DelegateType != type)
+            var capabilityMatch = TypeFilter.SelectedIndex switch
+            {
+                1 => dto.CanPreSell,
+                2 => dto.CanVanSell,
+                3 => dto.CanDeliver,
+                4 => dto.CanCollect,
+                5 => dto.CanReturn,
+                6 => dto.CanAddCustomers,
+                _ => true
+            };
+            if (!capabilityMatch)
             {
                 return false;
             }
@@ -108,13 +119,13 @@ namespace RaccoonWarehouse.Delegates
 
         private async void CreateDelegateBtn_Click(object sender, RoutedEventArgs e)
         {
-            if (!await _featureService.IsEnabledAsync())
+            if (!await BusyGuard.RunAsync(this, () => _featureService.IsEnabledAsync()))
             {
                 MessageBox.Show(UiText.T("نظام المندوبين غير مفعل.", "The delegates system is disabled."));
                 return;
             }
 
-            WindowManager.ShowDialog<CreateDelegate>(WindowSizeType.MediumRectangle);
+            WindowManager.ShowDialog<DelegateEditWindow>(WindowSizeType.LargeRectangle, window => window.Initialize(null));
             await LoadDelegatesAsync();
         }
 
@@ -137,7 +148,7 @@ namespace RaccoonWarehouse.Delegates
                 return;
             }
 
-            WindowManager.ShowDialog<UpdateDelegate>(WindowSizeType.MediumRectangle, window => window.Initialize(selected.Id));
+            WindowManager.ShowDialog<DelegateEditWindow>(WindowSizeType.LargeRectangle, window => window.Initialize(selected.Id));
             await LoadDelegatesAsync();
         }
 
@@ -161,7 +172,7 @@ namespace RaccoonWarehouse.Delegates
                 return;
             }
 
-            await _delegateService.SetStatusAsync(selected.Id, DelegateStatus.Active);
+            await BusyGuard.RunAsync(this, () => _delegateService.SetStatusAsync(selected.Id, DelegateStatus.Active));
             await LoadDelegatesAsync();
         }
 
@@ -173,14 +184,33 @@ namespace RaccoonWarehouse.Delegates
                 return;
             }
 
-            await _delegateService.SetStatusAsync(selected.Id, DelegateStatus.Inactive);
+            await BusyGuard.RunAsync(this, () => _delegateService.SetStatusAsync(selected.Id, DelegateStatus.Inactive));
             await LoadDelegatesAsync();
         }
 
         private async void FeatureSettingsBtn_Click(object sender, RoutedEventArgs e)
         {
-            WindowManager.ShowDialog<DelegateFeatureSettingsWindow>(WindowSizeType.SmallSquare);
+            WindowManager.ShowDialog<DelegateFeatureSettingsWindow>(WindowSizeType.MediumRectangle);
             await LoadDelegatesAsync();
+        }
+
+        private async void Customers_Click(object sender, RoutedEventArgs e)
+        {
+            var selected = GetSelectedDelegate();
+            if (selected == null) return;
+            WindowManager.ShowDialog<DelegateCustomersWindow>(WindowSizeType.LargeRectangle, window => window.Initialize(selected.Id));
+            await LoadDelegatesAsync();   // refresh the customer count column
+        }
+
+        private async void RegionsBtn_Click(object sender, RoutedEventArgs e)
+        {
+            WindowManager.ShowDialog<SalesRegionsWindow>(WindowSizeType.LargeRectangle);
+            await LoadDelegatesAsync();   // region names may have changed
+        }
+
+        private void ProfilesBtn_Click(object sender, RoutedEventArgs e)
+        {
+            WindowManager.ShowDialog<DelegateProfilesWindow>(WindowSizeType.LargeRectangle);
         }
 
         private void DelegatesGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)

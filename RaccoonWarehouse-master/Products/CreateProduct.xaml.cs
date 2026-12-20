@@ -8,6 +8,7 @@ using RaccoonWarehouse.Application.Service.SubCategories;
 using RaccoonWarehouse.Application.Service.Units;
 using RaccoonWarehouse.Application.Service.Users;
 using RaccoonWarehouse.Common;
+using RaccoonWarehouse.Core.Permissions;
 using RaccoonWarehouse.Helpers.Localization;
 using RaccoonWarehouse.Navigation;
 using RaccoonWarehouse.Units;
@@ -60,6 +61,18 @@ namespace RaccoonWarehouse.Products
         public string? InitialItemCode { get; set; }
         public int? CreatedProductId { get; private set; }
 
+        private const string PermissionArea = "Inventory.Products";
+        private readonly IPermissionService _permissions;
+
+        private bool EnsureAllowed(PermissionOperation operation)
+        {
+            if (_permissions.Can(PermissionArea, operation)) return true;
+            MessageBox.Show(
+                UiText.T("ليس لديك صلاحية لتنفيذ هذه العملية.", "You do not have permission to perform this operation."),
+                UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+
         public CreateProduct(
             IProductService productService,
             ICategoryService categoryService,
@@ -67,8 +80,10 @@ namespace RaccoonWarehouse.Products
             IBrandService brandService,
             IProductUnitService productUnitService,
             IUnitService unitService,
-            IUserService userService)
+            IUserService userService,
+            IPermissionService permissions)
         {
+            _permissions = permissions;
             _productService = productService;
             _categoryService = categoryService;
             _subCategoryService = subCategoryService;
@@ -93,6 +108,13 @@ namespace RaccoonWarehouse.Products
                     return;
 
                 _isLoaded = true;
+                if (!EnsureAllowed(PermissionOperation.Create))
+                {
+                    // The save buttons have no x:Name, and this window is opened from POS / invoices / stock-in too:
+                    // tell the user once and close instead of letting them fill a form they cannot save.
+                    Dispatcher.BeginInvoke(new Action(Close));
+                    return;
+                }
                 await LoadDataAsync();
                 if (_isQuickPurchaseCreate)
                 {
@@ -897,6 +919,7 @@ namespace RaccoonWarehouse.Products
 
         private async void Button_Click_1(object sender, RoutedEventArgs e)
         {
+            if (!EnsureAllowed(PermissionOperation.Create)) return;
             try
             {
                 NormalizeUnitFlags(_productUnits);

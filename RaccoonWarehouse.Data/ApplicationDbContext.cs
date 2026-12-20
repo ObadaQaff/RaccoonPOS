@@ -74,6 +74,21 @@ namespace RaccoonWarehouse.Data
         public DbSet<PurchaseControlEntry> PurchaseControlEntries => Set<PurchaseControlEntry>();
         public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
         public DbSet<AppSetting> AppSettings => Set<AppSetting>();
+        public DbSet<RaccoonWarehouse.Domain.Delegates.SalesRegion> SalesRegions => Set<RaccoonWarehouse.Domain.Delegates.SalesRegion>();
+        public DbSet<RaccoonWarehouse.Domain.Delegates.DelegateProfile> DelegateProfiles => Set<RaccoonWarehouse.Domain.Delegates.DelegateProfile>();
+        public DbSet<RaccoonWarehouse.Domain.Delegates.DelegateCustomer> DelegateCustomers => Set<RaccoonWarehouse.Domain.Delegates.DelegateCustomer>();
+        public DbSet<RaccoonWarehouse.Domain.Delegates.DelegateRegion> DelegateRegions => Set<RaccoonWarehouse.Domain.Delegates.DelegateRegion>();
+        public DbSet<RaccoonWarehouse.Domain.Delegates.DelegateOrder> DelegateOrders => Set<RaccoonWarehouse.Domain.Delegates.DelegateOrder>();
+        public DbSet<RaccoonWarehouse.Domain.Delegates.DelegateOrderLine> DelegateOrderLines => Set<RaccoonWarehouse.Domain.Delegates.DelegateOrderLine>();
+        public DbSet<RaccoonWarehouse.Domain.Delegates.DelegateCollection> DelegateCollections => Set<RaccoonWarehouse.Domain.Delegates.DelegateCollection>();
+        public DbSet<RaccoonWarehouse.Domain.Delegates.DelegateSettlement> DelegateSettlements => Set<RaccoonWarehouse.Domain.Delegates.DelegateSettlement>();
+        public DbSet<RaccoonWarehouse.Domain.Delegates.DelegateVisit> DelegateVisits => Set<RaccoonWarehouse.Domain.Delegates.DelegateVisit>();
+        public DbSet<RaccoonWarehouse.Domain.Delegates.DelegateReturn> DelegateReturns => Set<RaccoonWarehouse.Domain.Delegates.DelegateReturn>();
+        public DbSet<RaccoonWarehouse.Domain.Delegates.DelegateReturnLine> DelegateReturnLines => Set<RaccoonWarehouse.Domain.Delegates.DelegateReturnLine>();
+        public DbSet<RaccoonWarehouse.Domain.Delegates.DelegateVanMovement> DelegateVanMovements => Set<RaccoonWarehouse.Domain.Delegates.DelegateVanMovement>();
+        public DbSet<RaccoonWarehouse.Domain.Delegates.DelegateCommissionPlan> DelegateCommissionPlans => Set<RaccoonWarehouse.Domain.Delegates.DelegateCommissionPlan>();
+        public DbSet<RaccoonWarehouse.Domain.Delegates.DelegateCommissionRule> DelegateCommissionRules => Set<RaccoonWarehouse.Domain.Delegates.DelegateCommissionRule>();
+        public DbSet<RaccoonWarehouse.Domain.Delegates.DelegateTarget> DelegateTargets => Set<RaccoonWarehouse.Domain.Delegates.DelegateTarget>();
         public DbSet<Account> Accounts => Set<Account>();
         public DbSet<JournalEntry> JournalEntries => Set<JournalEntry>();
         public DbSet<JournalEntryLine> JournalEntryLines => Set<JournalEntryLine>();
@@ -98,14 +113,17 @@ namespace RaccoonWarehouse.Data
         public DbSet<LeaveType> LeaveTypes => Set<LeaveType>();
         public DbSet<LeaveRequest> LeaveRequests => Set<LeaveRequest>();
         public DbSet<LeaveBalance> LeaveBalances => Set<LeaveBalance>();
+        public DbSet<PublicHoliday> PublicHolidays => Set<PublicHoliday>();
         public DbSet<HrAdjustment> HrAdjustments => Set<HrAdjustment>();
         public DbSet<SocialSecurityRule> SocialSecurityRules => Set<SocialSecurityRule>();
         public DbSet<PayrollPeriod> PayrollPeriods => Set<PayrollPeriod>();
         public DbSet<EmployeePayroll> EmployeePayrolls => Set<EmployeePayroll>();
         public DbSet<EmployeePayrollLine> EmployeePayrollLines => Set<EmployeePayrollLine>();
+        public DbSet<PayrollAttendanceReview> PayrollAttendanceReviews => Set<PayrollAttendanceReview>();
         public DbSet<PermissionGroup> PermissionGroups => Set<PermissionGroup>();
         public DbSet<PermissionGroupPermission> PermissionGroupPermissions => Set<PermissionGroupPermission>();
         public DbSet<UserPermissionGroup> UserPermissionGroups => Set<UserPermissionGroup>();
+        public DbSet<PermissionGroupOperation> PermissionGroupOperations => Set<PermissionGroupOperation>();
         public DbSet<CostCenter> CostCenters => Set<CostCenter>();
         public DbSet<Currency> Currencies => Set<Currency>();
         public DbSet<ExchangeRate> ExchangeRates => Set<ExchangeRate>();
@@ -178,6 +196,9 @@ namespace RaccoonWarehouse.Data
                 .HasIndex(x => x.UserNumber)
                 .IsUnique();
 
+            // At most one active (Open = 0 / Closing = 3) cashier session per cashier and per employee.
+            modelBuilder.Entity<RaccoonWarehouse.Domain.Cashiers.CashierSession>().HasIndex(x => x.CashierId, "UX_CashierSession_CashierId_Active").IsUnique().HasFilter("[Status] IN (0, 3)");
+            modelBuilder.Entity<RaccoonWarehouse.Domain.Cashiers.CashierSession>().HasIndex(x => x.EmployeeId, "UX_CashierSession_EmployeeId_Active").IsUnique().HasFilter("[EmployeeId] IS NOT NULL AND [Status] IN (0, 3)");
             modelBuilder.Entity<Employee>().ToTable("Employees");
             modelBuilder.Entity<EmployeeBranchAssignment>().ToTable("EmployeeBranchAssignments");
             modelBuilder.Entity<ShiftTemplate>().ToTable("ShiftTemplates");
@@ -204,7 +225,9 @@ namespace RaccoonWarehouse.Data
             modelBuilder.Entity<LeaveBalance>().ToTable("LeaveBalances");
             modelBuilder.Entity<HrAdjustment>().ToTable("HrAdjustments");
             modelBuilder.Entity<SocialSecurityRule>().ToTable("SocialSecurityRules");
-            modelBuilder.Entity<AttendanceRecord>().HasIndex(x => new { x.EmployeeId, x.WorkDate }).IsUnique();
+            modelBuilder.Entity<PublicHoliday>().ToTable("PublicHolidays");
+            modelBuilder.Entity<PublicHoliday>().HasIndex(x => new { x.StartDate, x.EndDate });
+            modelBuilder.Entity<AttendanceRecord>().HasIndex(x => new { x.EmployeeId, x.WorkDate }); // several records per day: logout ends a record, the next login opens a new one
             modelBuilder.Entity<LeaveRequest>().HasIndex(x => new { x.EmployeeId, x.StartDate, x.EndDate });
             modelBuilder.Entity<LeaveBalance>().HasIndex(x => new { x.EmployeeId, x.LeaveTypeId, x.Year }).IsUnique();
             modelBuilder.Entity<HrAdjustment>().HasIndex(x => new { x.EmployeeId, x.PeriodMonth, x.Type });
@@ -215,6 +238,9 @@ namespace RaccoonWarehouse.Data
             modelBuilder.Entity<LeaveBalance>().HasOne(x => x.Employee).WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Cascade);
             modelBuilder.Entity<LeaveBalance>().HasOne(x => x.LeaveType).WithMany().HasForeignKey(x => x.LeaveTypeId).OnDelete(DeleteBehavior.Restrict);
             modelBuilder.Entity<HrAdjustment>().HasOne(x => x.Employee).WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Cascade);
+            modelBuilder.Entity<PayrollAttendanceReview>().ToTable("PayrollAttendanceReviews");
+            modelBuilder.Entity<PayrollAttendanceReview>().HasIndex(x => new { x.EmployeeId, x.PeriodMonth }).IsUnique();
+            modelBuilder.Entity<PayrollAttendanceReview>().HasOne(x => x.Employee).WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Cascade);
 
             modelBuilder.Entity<PermissionGroup>().ToTable("PermissionGroups");
             modelBuilder.Entity<PermissionGroupPermission>().ToTable("PermissionGroupPermissions");
@@ -225,6 +251,10 @@ namespace RaccoonWarehouse.Data
             modelBuilder.Entity<PermissionGroupPermission>().HasOne(x => x.PermissionGroup).WithMany(x => x.Permissions).HasForeignKey(x => x.PermissionGroupId).OnDelete(DeleteBehavior.Cascade);
             modelBuilder.Entity<UserPermissionGroup>().HasOne(x => x.PermissionGroup).WithMany(x => x.Users).HasForeignKey(x => x.PermissionGroupId).OnDelete(DeleteBehavior.Cascade);
             modelBuilder.Entity<UserPermissionGroup>().HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            modelBuilder.Entity<PermissionGroupOperation>().ToTable("PermissionGroupOperations");
+            modelBuilder.Entity<PermissionGroupOperation>().Property(x => x.AreaKey).HasMaxLength(128);
+            modelBuilder.Entity<PermissionGroupOperation>().HasIndex(x => new { x.PermissionGroupId, x.AreaKey, x.Operation }).IsUnique();
+            modelBuilder.Entity<PermissionGroupOperation>().HasOne(x => x.PermissionGroup).WithMany(x => x.Operations).HasForeignKey(x => x.PermissionGroupId).OnDelete(DeleteBehavior.Cascade);
 
             modelBuilder.Entity<PurchaseOrder>()
                 .HasIndex(x => x.OrderNumber)
@@ -589,6 +619,104 @@ namespace RaccoonWarehouse.Data
                 .WithOne(u => u.DelegateProfile)
                 .HasForeignKey<DelegateEntity>(d => d.UserId)
                 .OnDelete(DeleteBehavior.NoAction);
+
+            // ---- Delegates phase 0: regions, templates, customer assignment, capabilities ----
+            modelBuilder.Entity<RaccoonWarehouse.Domain.Delegates.SalesRegion>().ToTable("SalesRegions");
+            modelBuilder.Entity<RaccoonWarehouse.Domain.Delegates.SalesRegion>().HasIndex(x => x.Name, "UX_SalesRegions_Name").IsUnique().HasFilter("[IsDeleted] = 0");
+            modelBuilder.Entity<RaccoonWarehouse.Domain.Delegates.DelegateProfile>().ToTable("DelegateProfiles");
+
+            modelBuilder.Entity<RaccoonWarehouse.Domain.Delegates.DelegateCustomer>().ToTable("DelegateCustomers");
+            modelBuilder.Entity<RaccoonWarehouse.Domain.Delegates.DelegateCustomer>().HasIndex(x => new { x.DelegateId, x.CustomerId }, "UX_DelegateCustomers_DelegateId_CustomerId").IsUnique();
+            modelBuilder.Entity<RaccoonWarehouse.Domain.Delegates.DelegateCustomer>().HasIndex(x => x.CustomerId, "IX_DelegateCustomers_CustomerId");
+            modelBuilder.Entity<RaccoonWarehouse.Domain.Delegates.DelegateCustomer>().HasOne(x => x.Delegate).WithMany(d => d.Customers).HasForeignKey(x => x.DelegateId).OnDelete(DeleteBehavior.Cascade);
+            modelBuilder.Entity<RaccoonWarehouse.Domain.Delegates.DelegateCustomer>().HasOne(x => x.Customer).WithMany().HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.NoAction);
+
+            modelBuilder.Entity<DelegateEntity>().HasOne(d => d.Employee).WithMany().HasForeignKey(d => d.EmployeeId).OnDelete(DeleteBehavior.NoAction);
+            modelBuilder.Entity<DelegateEntity>().HasIndex(d => d.EmployeeId, "UX_Delegate_EmployeeId").IsUnique().HasFilter("[EmployeeId] IS NOT NULL");
+            modelBuilder.Entity<DelegateEntity>().HasOne(d => d.ExternalParty).WithMany().HasForeignKey(d => d.ExternalPartyId).OnDelete(DeleteBehavior.NoAction);
+            modelBuilder.Entity<DelegateEntity>().HasOne(d => d.Profile).WithMany().HasForeignKey(d => d.ProfileId).OnDelete(DeleteBehavior.NoAction);
+            modelBuilder.Entity<DelegateEntity>().HasOne(d => d.Region).WithMany().HasForeignKey(d => d.RegionId).OnDelete(DeleteBehavior.NoAction);
+            modelBuilder.Entity<DelegateEntity>().HasIndex(d => d.RegionId, "IX_Delegate_RegionId");
+
+            // ---- Zones + several regions per delegate + customer region (DELEGATES_REGIONS_DATABASE_UPDATE.sql) ----
+            modelBuilder.Entity<RaccoonWarehouse.Domain.Delegates.SalesRegion>().HasIndex(x => x.ParentId, "IX_SalesRegions_ParentId");
+            modelBuilder.Entity<RaccoonWarehouse.Domain.Delegates.DelegateRegion>().ToTable("DelegateRegions");
+            modelBuilder.Entity<RaccoonWarehouse.Domain.Delegates.DelegateRegion>().HasIndex(x => new { x.DelegateId, x.RegionId }, "UX_DelegateRegions_DelegateId_RegionId").IsUnique();
+            modelBuilder.Entity<RaccoonWarehouse.Domain.Delegates.DelegateRegion>().HasIndex(x => x.RegionId, "IX_DelegateRegions_RegionId");
+            modelBuilder.Entity<RaccoonWarehouse.Domain.Delegates.DelegateRegion>().HasOne(x => x.Delegate).WithMany(d => d.Regions).HasForeignKey(x => x.DelegateId).OnDelete(DeleteBehavior.Cascade);
+            modelBuilder.Entity<RaccoonWarehouse.Domain.Delegates.DelegateRegion>().HasOne(x => x.Region).WithMany().HasForeignKey(x => x.RegionId).OnDelete(DeleteBehavior.NoAction);
+            modelBuilder.Entity<DelegateEntity>().HasOne(d => d.VanWarehouse).WithMany().HasForeignKey(d => d.VanWarehouseId).OnDelete(DeleteBehavior.NoAction);
+            modelBuilder.Entity<DelegateEntity>().HasIndex(d => d.VanWarehouseId, "IX_Delegate_VanWarehouseId");
+            modelBuilder.Entity<DelegateEntity>().Property(d => d.VehiclePlate).HasMaxLength(50);
+            modelBuilder.Entity<DelegateEntity>().HasOne(d => d.CommissionPlan).WithMany().HasForeignKey(d => d.CommissionPlanId).OnDelete(DeleteBehavior.NoAction);
+
+            // ---- Delegates phases 1–5: field documents, van ledger, commissions (tables from DELEGATES_PHASES1_5_DATABASE_UPDATE.sql) ----
+            modelBuilder.Entity<RaccoonWarehouse.Domain.Delegates.DelegateOrder>(e =>
+            {
+                e.ToTable("DelegateOrders");
+                e.HasIndex(x => x.EventId, "UX_DelegateOrders_EventId").IsUnique();
+                e.HasOne(x => x.Delegate).WithMany().HasForeignKey(x => x.DelegateId).OnDelete(DeleteBehavior.NoAction);
+                e.HasOne(x => x.AssignedDistributor).WithMany().HasForeignKey(x => x.AssignedDistributorId).OnDelete(DeleteBehavior.NoAction);
+                e.HasOne(x => x.Customer).WithMany().HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.NoAction);
+                e.HasMany(x => x.Lines).WithOne(x => x.Order).HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.Cascade);
+                e.Property(x => x.Notes).HasMaxLength(1000);
+                e.Property(x => x.DecisionNote).HasMaxLength(500);
+                e.Property(x => x.DeliveryNote).HasMaxLength(500);
+                e.Property(x => x.Latitude).HasPrecision(9, 6);
+                e.Property(x => x.Longitude).HasPrecision(9, 6);
+            });
+            modelBuilder.Entity<RaccoonWarehouse.Domain.Delegates.DelegateOrderLine>().ToTable("DelegateOrderLines");
+            modelBuilder.Entity<RaccoonWarehouse.Domain.Delegates.DelegateCollection>(e =>
+            {
+                e.ToTable("DelegateCollections");
+                e.HasIndex(x => x.EventId, "UX_DelegateCollections_EventId").IsUnique();
+                e.HasOne(x => x.Delegate).WithMany().HasForeignKey(x => x.DelegateId).OnDelete(DeleteBehavior.NoAction);
+                e.HasOne(x => x.Customer).WithMany().HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.NoAction);
+                e.Property(x => x.CheckNumber).HasMaxLength(50);
+                e.Property(x => x.CheckBank).HasMaxLength(100);
+                e.Property(x => x.Notes).HasMaxLength(500);
+                e.Property(x => x.DecisionNote).HasMaxLength(500);
+                e.Property(x => x.Latitude).HasPrecision(9, 6);
+                e.Property(x => x.Longitude).HasPrecision(9, 6);
+            });
+            modelBuilder.Entity<RaccoonWarehouse.Domain.Delegates.DelegateSettlement>(e =>
+            {
+                e.ToTable("DelegateSettlements");
+                e.HasOne(x => x.Delegate).WithMany().HasForeignKey(x => x.DelegateId).OnDelete(DeleteBehavior.NoAction);
+                e.Property(x => x.SettlementDate).HasColumnType("date");
+            });
+            modelBuilder.Entity<RaccoonWarehouse.Domain.Delegates.DelegateVisit>(e =>
+            {
+                e.ToTable("DelegateVisits");
+                e.HasIndex(x => x.EventId, "UX_DelegateVisits_EventId").IsUnique();
+                e.HasOne(x => x.Delegate).WithMany().HasForeignKey(x => x.DelegateId).OnDelete(DeleteBehavior.NoAction);
+                e.HasOne(x => x.Customer).WithMany().HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.NoAction);
+                e.Property(x => x.Latitude).HasPrecision(9, 6);
+                e.Property(x => x.Longitude).HasPrecision(9, 6);
+            });
+            modelBuilder.Entity<RaccoonWarehouse.Domain.Delegates.DelegateReturn>(e =>
+            {
+                e.ToTable("DelegateReturns");
+                e.HasIndex(x => x.EventId, "UX_DelegateReturns_EventId").IsUnique();
+                e.HasOne(x => x.Delegate).WithMany().HasForeignKey(x => x.DelegateId).OnDelete(DeleteBehavior.NoAction);
+                e.HasOne(x => x.Customer).WithMany().HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.NoAction);
+                e.HasMany(x => x.Lines).WithOne(x => x.Return).HasForeignKey(x => x.ReturnId).OnDelete(DeleteBehavior.Cascade);
+                e.Property(x => x.Reason).HasMaxLength(500);
+            });
+            modelBuilder.Entity<RaccoonWarehouse.Domain.Delegates.DelegateReturnLine>().ToTable("DelegateReturnLines");
+            modelBuilder.Entity<RaccoonWarehouse.Domain.Delegates.DelegateVanMovement>().ToTable("DelegateVanMovements");
+            modelBuilder.Entity<RaccoonWarehouse.Domain.Delegates.DelegateCommissionPlan>(e =>
+            {
+                e.ToTable("DelegateCommissionPlans");
+                e.HasMany(x => x.Rules).WithOne(x => x.Plan).HasForeignKey(x => x.PlanId).OnDelete(DeleteBehavior.Cascade);
+            });
+            modelBuilder.Entity<RaccoonWarehouse.Domain.Delegates.DelegateCommissionRule>().ToTable("DelegateCommissionRules");
+            modelBuilder.Entity<RaccoonWarehouse.Domain.Delegates.DelegateTarget>(e =>
+            {
+                e.ToTable("DelegateTargets");
+                e.HasIndex(x => new { x.DelegateId, x.Year, x.Month }, "UX_DelegateTargets_Period").IsUnique();
+                e.HasOne(x => x.Delegate).WithMany().HasForeignKey(x => x.DelegateId).OnDelete(DeleteBehavior.Cascade);
+            });
 
             modelBuilder.Entity<Invoice>()
                 .HasOne(i => i.Delegate)

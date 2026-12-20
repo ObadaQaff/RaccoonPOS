@@ -10,6 +10,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 
 namespace RaccoonWarehouse.POS
@@ -17,18 +19,34 @@ namespace RaccoonWarehouse.POS
     public partial class ShiftSearchWindow : Window
     {
         private readonly ICashierSessionService _sessionService;
+        private readonly ICashierSessionSettlementService _settlementService;
         private readonly IUserService _userService;
-        private List<CashierSessionReadDto> _allSessions = new();
+        private readonly IUserSession _userSession;
+        private readonly RaccoonWarehouse.Core.Audit.IAuditLogService _auditLogService;
         private DailySalesReport? _existingDetailsWindow;
         private bool _isBusy;
 
-        public ShiftSearchWindow(ICashierSessionService sessionService, IUserService userService)
+        public ShiftSearchWindow(
+            ICashierSessionService sessionService,
+            ICashierSessionSettlementService settlementService,
+            IUserService userService,
+            IUserSession userSession,
+            RaccoonWarehouse.Core.Audit.IAuditLogService auditLogService)
         {
             InitializeComponent();
             UiText.ApplyWindow(this);
             UiText.ApplyTranslations(this);
             _sessionService = sessionService;
+            _settlementService = settlementService;
             _userService = userService;
+            _userSession = userSession;
+            _auditLogService = auditLogService;
+            // Administrative close of forgotten sessions: Manager, HR or Admin only.
+            AdminCloseButton.Visibility = CashierSessionService.CanAdminClose(_userSession.CurrentRole)
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+            // Late cash/visa count of administratively closed sessions: same roles.
+            LateCountButton.Visibility = AdminCloseButton.Visibility;
             ContentRendered += ShiftSearchWindow_ContentRendered;
         }
 
@@ -56,7 +74,9 @@ namespace RaccoonWarehouse.POS
                     : new List<UserReadDto>();
 
                 CashierFilter.ItemsSource = cashiers;
+                EmployeeFilter.ItemsSource = await _sessionService.GetSessionEmployeesAsync();
                 StatusFilter.ItemsSource = Enum.GetValues<SessionStatus>();
+                StatusFilter.ItemTemplate = BuildStatusTemplate();
                 await SearchAsync();
             }
             catch (Exception ex)
@@ -89,23 +109,19 @@ namespace RaccoonWarehouse.POS
             _isBusy = true;
             try
             {
-                var result = await _sessionService.GetAllAsync();
-                _allSessions = result.Success && result.Data != null
-                    ? result.Data.OrderByDescending(x => x.OpenedAt).ToList()
-                    : new List<CashierSessionReadDto>();
+                // Filtered in the database (no longer loads every session into memory).
+                var filter = new CashierSessionSearchFilter(
+                    DateFrom.SelectedDate?.Date,
+                    DateTo.SelectedDate?.Date.AddDays(1).AddTicks(-1),
+                    CashierFilter.SelectedValue is int cashierId ? cashierId : null,
+                    StatusFilter.SelectedItem is SessionStatus status ? status : null,
+                    ForgottenOnlyCheck.IsChecked == true,
+                    EmployeeFilter.SelectedValue is int employeeId ? employeeId : null);
 
-                var from = DateFrom.SelectedDate?.Date;
-                var to = DateTo.SelectedDate?.Date.AddDays(1).AddTicks(-1);
-                var selectedCashierId = CashierFilter.SelectedValue is int cashierId ? cashierId : (int?)null;
-                var selectedStatus = StatusFilter.SelectedItem is SessionStatus status ? status : (SessionStatus?)null;
+                ResultsGrid.ItemsSource = await _sessionService.SearchSessionsAsync(filter);
 
-                var filtered = _allSessions.Where(session =>
-                    (!from.HasValue || session.OpenedAt >= from.Value) &&
-                    (!to.HasValue || session.OpenedAt <= to.Value) &&
-                    (!selectedCashierId.HasValue || session.CashierId == selectedCashierId.Value) &&
-                    (!selectedStatus.HasValue || session.Status == selectedStatus.Value));
-
-                ResultsGrid.ItemsSource = filtered.ToList();
+                var forgottenCount = await _sessionService.CountForgottenSessionsAsync();
+                ForgottenOnlyCheck.Content = UiText.T($"الجلسات المنسية ({forgottenCount})", $"Forgotten sessions ({forgottenCount})");
             }
             catch (Exception ex)
             {
@@ -122,8 +138,65 @@ namespace RaccoonWarehouse.POS
             DateFrom.SelectedDate = null;
             DateTo.SelectedDate = null;
             CashierFilter.SelectedItem = null;
+            EmployeeFilter.SelectedItem = null;
             StatusFilter.SelectedItem = null;
+            ForgottenOnlyCheck.IsChecked = false;
             await SearchAsync();
+        }
+
+        private async void ForgottenOnly_Changed(object sender, RoutedEventArgs e)
+        {
+            if (IsLoaded)
+                await SearchAsync();
+        }
+
+        // Closes a forgotten session without a cash count; the real close time and the reason are required.
+        private async void AdminClose_Click(object sender, RoutedEventArgs e)
+        {
+            if (!CashierSessionService.CanAdminClose(_userSession.CurrentRole))
+                return;
+
+            if (ResultsGrid.SelectedItem is not CashierSessionReadDto session || !session.IsForgotten)
+            {
+                MessageBox.Show(
+                    UiText.T("اختر جلسة منسية (باللون البرتقالي) أولاً.", "Select a forgotten (orange) session first."),
+                    UiText.T("تنبيه", "Notice"),
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+                return;
+            }
+
+            if (await SessionAdminDialogs.RunAdminCloseAsync(
+                    this, _sessionService, _auditLogService, _userSession, session.Id, session.CashierName ?? string.Empty, session.OpenedAt))
+                await SearchAsync();
+        }
+
+        // Late cash/visa count for a session closed administratively; final once saved.
+        private async void LateCount_Click(object sender, RoutedEventArgs e)
+        {
+            if (!CashierSessionService.CanAdminClose(_userSession.CurrentRole))
+                return;
+
+            if (ResultsGrid.SelectedItem is not CashierSessionReadDto session || !session.NeedsLateCount)
+            {
+                MessageBox.Show(
+                    UiText.T("اختر جلسة مغلقة إدارياً بدون جرد أولاً.", "Select a session that was closed administratively without a count first."),
+                    UiText.T("تنبيه", "Notice"),
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+                return;
+            }
+
+            if (await SessionAdminDialogs.RunLateCountAsync(
+                    this, _settlementService, _auditLogService, _userSession, session.Id, session.CashierName ?? string.Empty))
+                await SearchAsync();
+        }
+
+        private static DataTemplate BuildStatusTemplate()
+        {
+            var text = new FrameworkElementFactory(typeof(TextBlock));
+            text.SetBinding(TextBlock.TextProperty, new Binding { Converter = new SessionStatusTextConverter() });
+            return new DataTemplate { VisualTree = text };
         }
 
         private void ResultsGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
@@ -166,5 +239,23 @@ namespace RaccoonWarehouse.POS
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
         }
+    }
+
+    /// <summary>Arabic/English text for a session status.</summary>
+    public sealed class SessionStatusTextConverter : IValueConverter
+    {
+        public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
+            => value switch
+            {
+                SessionStatus.Open => UiText.T("مفتوحة", "Open"),
+                SessionStatus.Closed => UiText.T("مغلقة", "Closed"),
+                SessionStatus.Suspended => UiText.T("معلقة", "Suspended"),
+                SessionStatus.Closing => UiText.T("قيد الإغلاق", "Closing"),
+                SessionStatus.Forgotten => UiText.T("منسية", "Forgotten"),
+                _ => value?.ToString() ?? string.Empty
+            };
+
+        public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
+            => Binding.DoNothing;
     }
 }

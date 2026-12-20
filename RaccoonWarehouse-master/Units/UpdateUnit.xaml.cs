@@ -2,6 +2,8 @@ using AutoMapper;
 using RaccoonWarehouse.Application.Service.Units;
 using RaccoonWarehouse.Common;
 using RaccoonWarehouse.Domain.Units.DTOs;
+using RaccoonWarehouse.Core.Permissions;
+using PermissionOperation = RaccoonWarehouse.Domain.Enums.PermissionOperation;
 using RaccoonWarehouse.Helpers.Localization;
 using System;
 using System.Windows;
@@ -15,13 +17,18 @@ namespace RaccoonWarehouse.Units
         private int _id;
         private UnitWriteDto _unit = new();
 
-        public UpdateUnit(IUnitService unitService, IMapper mapper)
+        private const string PermissionArea = "Inventory.Products";
+        private readonly IPermissionService _permissions;
+
+        public UpdateUnit(IUnitService unitService, IMapper mapper, IPermissionService permissions)
         {
+            _permissions = permissions;
             _unitService = unitService;
             _mapper = mapper;
 
             InitializeComponent();
             UiText.ApplyWindow(this);
+            if (!_permissions.Can(PermissionArea, PermissionOperation.Edit)) UpdateCategoryBtn.Visibility = Visibility.Collapsed;
         }
 
         private void Window_Loaded(object sender, RoutedEventArgs e)
@@ -54,8 +61,18 @@ namespace RaccoonWarehouse.Units
             }
         }
 
+        private bool EnsureAllowed(PermissionOperation operation)
+        {
+            if (_permissions.Can(PermissionArea, operation)) return true;
+            MessageBox.Show(
+                UiText.T("ليس لديك صلاحية لتنفيذ هذه العملية.", "You do not have permission to perform this operation."),
+                UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+
         private async void Update_CategoryBtn_Click(object sender, RoutedEventArgs e)
         {
+            if (!EnsureAllowed(PermissionOperation.Edit)) return;
             if (string.IsNullOrWhiteSpace(Name.Text))
             {
                 MessageBox.Show(UiText.T("يجب إدخال اسم الوحدة.", "The unit name is required."));

@@ -10,6 +10,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using RaccoonWarehouse.Helpers.Printing;
+using RaccoonWarehouse.Helpers.Reports;
 
 namespace RaccoonWarehouse.Reports
 {
@@ -88,68 +90,30 @@ namespace RaccoonWarehouse.Reports
         }
 
         private void ExportExcel_Click(object sender, RoutedEventArgs e)
+            => AccountingReportExporter.Show(PreviewAction.Excel, BuildReport, this);
+
+        private ReportData BuildReport()
         {
             var rows = StockBalancesGrid.Items.OfType<StockVarianceRowDto>().ToList();
-            if (rows.Count == 0)
+            var quantityFilter = string.IsNullOrWhiteSpace(QuantityFilterText.Text) ? null : $"{QuantityComparison.Text} {QuantityFilterText.Text.Trim()}";
+            var report = new ReportData { Title = UiText.T("تقرير الجرد والفرق", "Stock Balance Report"), FileName = "StockBalances" }
+                .AddInfo(UiText.T("البحث", "Search"), SearchTextBox.Text)
+                .AddInfo(UiText.T("المورد", "Supplier"), SupplierFilter.Text)
+                .AddInfo(UiText.T("فلتر الكمية", "Quantity filter"), quantityFilter)
+                .AddInfo(UiText.T("أصناف فيها فرق", "Items with variance"), VarianceCountTextBlock.Text)
+                .AddInfo(UiText.T("إجمالي الكميات المعروضة", "Displayed quantity total"), DisplayedQuantityTotalTextBlock.Text);
+            var headers = new[]
             {
-                MessageBox.Show(this, UiText.T("لا توجد بيانات لتصديرها.", "There is no data to export."), UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
-            }
-
-            try
+                UiText.T("كود الصنف", "Product code"), UiText.T("اسم الصنف", "Product name"),
+                UiText.T("المورد", "Supplier"), UiText.T("الوحدة", "Unit"),
+                UiText.T("الرصيد الحالي", "Current quantity"), UiText.T("الحد الأدنى", "Minimum"),
+                UiText.T("الفرق", "Difference"), UiText.T("الحالة", "Status")
+            };
+            report.Sections.Add(ReportSection.Create(headers, rows, x => new object?[]
             {
-                var dialog = new SaveFileDialog
-                {
-                    Filter = "Excel Workbook (*.xlsx)|*.xlsx",
-                    DefaultExt = ".xlsx",
-                    AddExtension = true,
-                    FileName = $"StockBalances_{DateTime.Now:yyyyMMdd_HHmmss}.xlsx"
-                };
-                if (dialog.ShowDialog(this) != true) return;
-
-                using var workbook = new XLWorkbook();
-                var sheet = workbook.Worksheets.Add(UiText.T("الجرد والفرق", "Stock Balance"));
-                sheet.RightToLeft = !UiText.IsEnglish;
-                sheet.Cell(1, 1).Value = UiText.T("تقرير الجرد والفرق", "Stock Balance Report");
-                sheet.Cell(2, 1).Value = UiText.T("تاريخ التصدير", "Exported at");
-                sheet.Cell(2, 2).Value = DateTime.Now;
-                sheet.Cell(2, 2).Style.DateFormat.Format = "yyyy-mm-dd hh:mm";
-
-                var headers = new[]
-                {
-                    UiText.T("كود الصنف", "Product code"), UiText.T("اسم الصنف", "Product name"),
-                    UiText.T("المورد", "Supplier"), UiText.T("الوحدة", "Unit"),
-                    UiText.T("الرصيد الحالي", "Current quantity"), UiText.T("الحد الأدنى", "Minimum"),
-                    UiText.T("الفرق", "Difference"), UiText.T("الحالة", "Status")
-                };
-                for (var column = 0; column < headers.Length; column++) sheet.Cell(4, column + 1).Value = headers[column];
-
-                var rowNumber = 5;
-                foreach (var row in rows)
-                {
-                    sheet.Cell(rowNumber, 1).Style.NumberFormat.Format = "@";
-                    sheet.Cell(rowNumber, 1).Value = row.ITEMCODE;
-                    sheet.Cell(rowNumber, 2).Value = row.ProductName ?? string.Empty;
-                    sheet.Cell(rowNumber, 3).Value = row.SupplierName ?? string.Empty;
-                    sheet.Cell(rowNumber, 4).Value = row.UnitName ?? string.Empty;
-                    sheet.Cell(rowNumber, 5).Value = row.CurrentQuantity;
-                    sheet.Cell(rowNumber, 6).Value = row.MinimumQuantity;
-                    sheet.Cell(rowNumber, 7).Value = row.VarianceQuantity;
-                    sheet.Cell(rowNumber, 8).Value = row.StatusText;
-                    rowNumber++;
-                }
-
-                sheet.Range(4, 1, rowNumber - 1, headers.Length).CreateTable();
-                sheet.Range(5, 5, rowNumber - 1, 7).Style.NumberFormat.Format = "#,##0.00";
-                sheet.Columns(1, headers.Length).AdjustToContents();
-                sheet.SheetView.FreezeRows(4);
-                workbook.SaveAs(dialog.FileName);
-                MessageBox.Show(this, UiText.T("تم تصدير التقرير بنجاح.", "The report was exported successfully."), UiText.T("نجاح", "Success"), MessageBoxButton.OK, MessageBoxImage.Information);
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(this, $"{UiText.T("تعذر تصدير التقرير", "Could not export the report")}: {ex.Message}", UiText.T("خطأ", "Error"), MessageBoxButton.OK, MessageBoxImage.Error);
-            }
+                x.ITEMCODE, x.ProductName, x.SupplierName, x.UnitName, x.CurrentQuantity, x.MinimumQuantity, x.VarianceQuantity, x.StatusText
+            }));
+            return report;
         }
 
         private void BackBtn_Click(object sender, RoutedEventArgs e)

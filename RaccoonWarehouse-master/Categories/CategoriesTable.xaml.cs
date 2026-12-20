@@ -6,6 +6,8 @@ using RaccoonWarehouse.Application.Service.Users;
 using RaccoonWarehouse.Common.Loading;
 using RaccoonWarehouse.Domain.Categories.DTOs;
 using RaccoonWarehouse.Domain.Users.DTOs;
+using RaccoonWarehouse.Core.Permissions;
+using PermissionOperation = RaccoonWarehouse.Domain.Enums.PermissionOperation;
 using RaccoonWarehouse.Helpers.Localization;
 using RaccoonWarehouse.Navigation;
 using RaccoonWarehouse.SubCategories;
@@ -36,14 +38,23 @@ namespace RaccoonWarehouse.Categories
         private string _currentNameSearch = "";
         private CancellationTokenSource _searchCts;
 
-        public CategoriesTable(ICategoryService categoryService, IMapper mapper, ILoadingService loadingService)
+        private const string PermissionArea = "Inventory.Categories";
+        private readonly IPermissionService _permissions;
+
+        public CategoriesTable(ICategoryService categoryService, IMapper mapper, ILoadingService loadingService, IPermissionService permissions)
         {
+            _permissions = permissions;
             _categoryService = categoryService;
             _mapper = mapper;
             _loadingService = loadingService;
 
             InitializeComponent();
             UiText.ApplyWindow(this);
+            if (!_permissions.Can(PermissionArea, PermissionOperation.Create))
+            {
+                CreateCategoryBtn.Visibility = Visibility.Collapsed;
+                CreateSubCategoryBtn.Visibility = Visibility.Collapsed;
+            }
             CategoriesTable1.AutoGeneratingColumn += CategoriesTable1_AutoGeneratingColumn;
             _ = Load_CategoriesAsync();
         }
@@ -100,8 +111,18 @@ namespace RaccoonWarehouse.Categories
 
         }
 
+        private bool EnsureAllowed(PermissionOperation operation)
+        {
+            if (_permissions.Can(PermissionArea, operation)) return true;
+            MessageBox.Show(
+                UiText.T("ليس لديك صلاحية لتنفيذ هذه العملية.", "You do not have permission to perform this operation."),
+                UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+
         private async void Delete_Category(object sender, RoutedEventArgs e)
         {
+            if (!EnsureAllowed(PermissionOperation.Delete)) return;
             if (GetSelectedCategory() is not CategoryReadDto selectedCategory)
             {
                 return;
@@ -149,8 +170,7 @@ namespace RaccoonWarehouse.Categories
 
         private void CreateCategoryBtn_Click(object sender, RoutedEventArgs e)
         {
-            var createCategory = ((App)System.Windows.Application.Current)
-                       .ServiceProvider.GetRequiredService<CreateCategory>();
+            var createCategory = global::RaccoonWarehouse.Navigation.ScopedWindowFactory.Create<CreateCategory>();
             createCategory.Show();
             this.Hide();
 
@@ -172,8 +192,7 @@ namespace RaccoonWarehouse.Categories
             if (GetSelectedCategory() is not CategoryReadDto selectedCategory)
                 return;
 
-            var subCategoryTable = ((App)System.Windows.Application.Current)
-                .ServiceProvider.GetRequiredService<SubCategoryTable>();
+            var subCategoryTable = global::RaccoonWarehouse.Navigation.ScopedWindowFactory.Create<SubCategoryTable>();
             subCategoryTable.Owner = this;
             subCategoryTable.ApplyParentCategoryFilter(selectedCategory.Id, selectedCategory.Name);
             subCategoryTable.Show();

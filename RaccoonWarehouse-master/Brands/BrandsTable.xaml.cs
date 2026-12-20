@@ -4,6 +4,8 @@ using RaccoonWarehouse;
 using RaccoonWarehouse.Application.Service.Brands;
 using RaccoonWarehouse.Common.Loading;
 using RaccoonWarehouse.Domain.Brands.DTOs;
+using RaccoonWarehouse.Core.Permissions;
+using PermissionOperation = RaccoonWarehouse.Domain.Enums.PermissionOperation;
 using RaccoonWarehouse.Helpers.Localization;
 using RaccoonWarehouse.Navigation;
 using System;
@@ -18,14 +20,19 @@ namespace RaccoonWarehouse.Brands
         private readonly IMapper _mapper;
         private readonly ILoadingService _loadingService;
 
-        public BrandsTable(IBrandService brandService, IMapper mapper, ILoadingService loadingService)
+        private const string PermissionArea = "Inventory.Categories";
+        private readonly IPermissionService _permissions;
+
+        public BrandsTable(IBrandService brandService, IMapper mapper, ILoadingService loadingService, IPermissionService permissions)
         {
+            _permissions = permissions;
             _brandService = brandService;
             _mapper = mapper;
             _loadingService = loadingService;
 
             InitializeComponent();
             UiText.ApplyWindow(this);
+            if (!_permissions.Can(PermissionArea, PermissionOperation.Create)) CreateCategoryBtn.Visibility = Visibility.Collapsed;
             _ = LoadBrandsAsync();
         }
 
@@ -68,8 +75,18 @@ namespace RaccoonWarehouse.Brands
             });
         }
 
+        private bool EnsureAllowed(PermissionOperation operation)
+        {
+            if (_permissions.Can(PermissionArea, operation)) return true;
+            MessageBox.Show(
+                UiText.T("ليس لديك صلاحية لتنفيذ هذه العملية.", "You do not have permission to perform this operation."),
+                UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+
         private async void Delete_Brand(object sender, RoutedEventArgs e)
         {
+            if (!EnsureAllowed(PermissionOperation.Delete)) return;
             if (BrandsTable1.SelectedItem is not BrandReadDto selectedBrand)
             {
                 MessageBox.Show(UiText.T("لم يتم اختيار علامة تجارية.", "No brand selected."));
@@ -117,7 +134,7 @@ namespace RaccoonWarehouse.Brands
 
         private void CreateCategoryBtn_Click(object sender, RoutedEventArgs e)
         {
-            var createBrand = ((App)System.Windows.Application.Current).ServiceProvider.GetRequiredService<CreateBrand>();
+            var createBrand = global::RaccoonWarehouse.Navigation.ScopedWindowFactory.Create<CreateBrand>();
             createBrand.ShowDialog();
         }
 

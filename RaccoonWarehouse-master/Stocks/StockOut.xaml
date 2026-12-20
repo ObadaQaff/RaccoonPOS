@@ -120,6 +120,14 @@
                      HorizontalContentAlignment="Right"
                      Visibility="Visible"/>
 
+                            <ContentPresenter x:Name="SelectionPresenter"
+                                              Content="{TemplateBinding SelectionBoxItem}"
+                                              ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                              Margin="{TemplateBinding Padding}"
+                                              VerticalAlignment="Center"
+                                              HorizontalAlignment="Right"
+                                              Visibility="Collapsed"/>
+
                             <!-- ToggleButton (Drop arrow) -->
                             <ToggleButton x:Name="DropDownToggle"
                           Grid.Column="1"
@@ -171,6 +179,10 @@
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="Border" Property="Opacity" Value="0.5"/>
                             </Trigger>
+                            <Trigger Property="IsEditable" Value="False">
+                                <Setter TargetName="PART_EditableTextBox" Property="Visibility" Value="Collapsed"/>
+                                <Setter TargetName="SelectionPresenter" Property="Visibility" Value="Visible"/>
+                            </Trigger>
                         </ControlTemplate.Triggers>
 
                     </ControlTemplate>
@@ -200,15 +212,34 @@
             <Setter Property="Margin" Value="0,0,0,5"/>
         </Style>
 
+        <!-- Card container -->
+        <Style x:Key="CardBorder" TargetType="Border">
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="CornerRadius" Value="12"/>
+            <Setter Property="BorderBrush" Value="#E1E8EF"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="18,14"/>
+            <Setter Property="Margin" Value="0,0,0,14"/>
+        </Style>
+
+        <!-- Field label -->
+        <Style x:Key="FieldLabel" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="#5B6B7A"/>
+            <Setter Property="Margin" Value="0,0,0,6"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+        </Style>
+
     </Window.Resources>
 
 
     <!-- ============== LAYOUT ============== -->
     <Grid Background="#F3F7FA">
         <Grid.RowDefinitions>
-            <RowDefinition Height="92"/>
+            <RowDefinition Height="64"/>
             <RowDefinition Height="*"/>
-            <RowDefinition Height="54"/>
+            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
         <!-- HEADER -->
@@ -222,74 +253,57 @@
             </Border.Background>
             <TextBlock Text="سند إخراج بضاعة"
                        Foreground="White"
-                       FontSize="30"
+                       FontSize="24"
                        FontWeight="Bold"
                        VerticalAlignment="Center"
                        HorizontalAlignment="Center"/>
         </Border>
 
         <!-- CONTENT -->
-        <ScrollViewer Grid.Row="1"
-                      VerticalScrollBarVisibility="Auto"
-                      HorizontalScrollBarVisibility="Disabled"
-                      Margin="24,18,24,14">
-            <StackPanel VerticalAlignment="Top"
-                        HorizontalAlignment="Center"
-                        Width="1250"
-                        Background="#FFFFFF"
-                        Margin="0,0,0,18"
-                        FlowDirection="RightToLeft">
+        <Grid Grid.Row="1" Margin="24,16,24,0" FlowDirection="RightToLeft">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
 
-                <!-- TOP FIELDS (minimal, 2 columns like PaymentVoucher) -->
-                <!-- TOP FIELDS (compact grid) -->
-                <Grid Margin="0,0,0,10">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="160"/>
-                        <!-- رقم السند -->
-                        <ColumnDefinition Width="200"/>
-                        <!-- التاريخ -->
-                        <ColumnDefinition Width="250"/>
-                        <!-- اسم المورد -->
-                    </Grid.ColumnDefinitions>
+            <!-- ====== VOUCHER DETAILS CARD ====== -->
+            <Border Grid.Row="0" Style="{StaticResource CardBorder}">
+                <UniformGrid Columns="6">
 
                     <!-- رقم السند -->
-                    <StackPanel Margin="6" Grid.Column="0">
-                        <TextBlock Text="رقم السند" Style="{StaticResource HeaderText}" FontSize="14"/>
-                        <TextBox x:Name="VoucherNumberTxt" Style="{StaticResource InputBoxStyle}" Width="150"/>
+                    <StackPanel Margin="6,0">
+                        <TextBlock Text="رقم السند" Style="{StaticResource FieldLabel}"/>
+                        <TextBox x:Name="VoucherNumberTxt" Style="{StaticResource InputBoxStyle}"/>
                     </StackPanel>
 
                     <!-- التاريخ -->
-                    <StackPanel Margin="6" Grid.Column="1">
-                        <TextBlock Text="التاريخ" Style="{StaticResource HeaderText}" FontSize="14"/>
-                        <DatePicker x:Name="DatePickerInvoice" Height="32" FontSize="13" Width="180"/>
+                    <StackPanel Margin="6,0">
+                        <TextBlock Text="التاريخ" Style="{StaticResource FieldLabel}"/>
+                        <DatePicker x:Name="DatePickerInvoice"
+                                    Height="38"
+                                    FontSize="14"
+                                    VerticalContentAlignment="Center"/>
                     </StackPanel>
 
-                    <!-- اسم المورد -->
-                    <StackPanel Margin="6" Grid.Column="2"/>
-                </Grid>
+                    <!-- المستودع -->
+                    <StackPanel Margin="6,0">
+                        <TextBlock Text="المستودع" Style="{StaticResource FieldLabel}"/>
+                        <ComboBox x:Name="WarehouseComboBox"
+                                  Height="38"
+                                  FontSize="14"
+                                  VerticalContentAlignment="Center"
+                                  IsEditable="False"
+                                  DisplayMemberPath="Name"
+                                  SelectedValuePath="Id"/>
+                    </StackPanel>
 
-                <StackPanel Margin="6,0,0,10" HorizontalAlignment="Left">
-                    <TextBlock Text="المستودع" Style="{StaticResource HeaderText}" FontSize="14"/>
-                    <ComboBox x:Name="WarehouseComboBox"
-                              Width="230"
-                              Height="32"
-                              DisplayMemberPath="Name"
-                              SelectedValuePath="Id"/>
-                </StackPanel>
-
-                <Grid Margin="6,0,0,10" HorizontalAlignment="Left">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="230"/>
-                        <ColumnDefinition Width="230"/>
-                        <ColumnDefinition Width="230"/>
-                        <ColumnDefinition Width="230"/>
-                    </Grid.ColumnDefinitions>
-                    <StackPanel Grid.Column="0" Margin="6">
-                        <TextBlock Text="Reason / السبب" Style="{StaticResource HeaderText}" FontSize="14"/>
-                        <ComboBox x:Name="ReasonComboBox" Width="230" Height="32" SelectionChanged="ReasonComboBox_SelectionChanged">
+                    <!-- السبب -->
+                    <StackPanel Margin="6,0">
+                        <TextBlock Text="Reason / السبب" Style="{StaticResource FieldLabel}"/>
+                        <ComboBox x:Name="ReasonComboBox" Height="38" FontSize="14" VerticalContentAlignment="Center" SelectionChanged="ReasonComboBox_SelectionChanged">
                             <ComboBoxItem Tag="PurchaseInvoiceReturn">Purchase invoice return / مرتجع فاتورة شراء</ComboBoxItem>
                             <ComboBoxItem Tag="StockInReturn">Stock-in return / مرتجع إدخال مخزون</ComboBoxItem>
-                            <ComboBoxItem Tag="CustomerSaleReturn">Customer sale return / مرتجع بيع</ComboBoxItem>
                             <ComboBoxItem Tag="Damage">Damage / تلف</ComboBoxItem>
                             <ComboBoxItem Tag="Expired">Expired / منتهي</ComboBoxItem>
                             <ComboBoxItem Tag="InternalUse">Internal use / استخدام داخلي</ComboBoxItem>
@@ -297,183 +311,110 @@
                             <ComboBoxItem Tag="Other">Other / أخرى</ComboBoxItem>
                         </ComboBox>
                     </StackPanel>
-                    <StackPanel Grid.Column="1" Margin="6">
-                        <TextBlock Text="Payment / الدفع" Style="{StaticResource HeaderText}" FontSize="14"/>
-                        <ComboBox x:Name="PaymentTypeComboBox" Width="230" Height="32" SelectionChanged="PaymentTypeComboBox_SelectionChanged">
+
+                    <!-- الدفع -->
+                    <StackPanel Margin="6,0">
+                        <TextBlock Text="Payment / الدفع" Style="{StaticResource FieldLabel}"/>
+                        <ComboBox x:Name="PaymentTypeComboBox" Height="38" FontSize="14" VerticalContentAlignment="Center" SelectionChanged="PaymentTypeComboBox_SelectionChanged">
                             <ComboBoxItem Tag="1">Cash / نقدي</ComboBoxItem>
                             <ComboBoxItem Tag="7">Visa</ComboBoxItem>
                             <ComboBoxItem Tag="6">Master</ComboBoxItem>
                             <ComboBoxItem Tag="3">Debit</ComboBoxItem>
-                            <ComboBoxItem Tag="4">Check / شيك</ComboBoxItem>
                             <ComboBoxItem Tag="5">Mobile</ComboBoxItem>
                             <ComboBoxItem Tag="2">Credit / آجل</ComboBoxItem>
                         </ComboBox>
                     </StackPanel>
-                    <StackPanel Grid.Column="2" Margin="6">
-                        <TextBlock Text="Supplier / المورد" Style="{StaticResource HeaderText}" FontSize="14"/>
-                        <ComboBox x:Name="SupplierComboBox" Width="230" Height="32" DisplayMemberPath="Name" SelectedValuePath="Id" IsEditable="True" IsTextSearchEnabled="True"/>
+
+                    <!-- المورد -->
+                    <StackPanel Margin="6,0">
+                        <TextBlock Text="Supplier / المورد" Style="{StaticResource FieldLabel}"/>
+                        <ComboBox x:Name="SupplierComboBox"
+                                  Style="{StaticResource ComboBoxStyleModern}"
+                                  DisplayMemberPath="Name"
+                                  SelectedValuePath="Id"
+                                  IsEditable="True"
+                                  IsTextSearchEnabled="False"
+                                  StaysOpenOnEdit="True"
+                                  PreviewTextInput="SupplierComboBox_PreviewTextInput"
+                                  KeyUp="SupplierComboBox_KeyUp"/>
+                        <!-- العميل (hidden) -->
+                        <StackPanel Visibility="Collapsed">
+                            <TextBlock Text="Customer / العميل" Style="{StaticResource FieldLabel}"/>
+                            <ComboBox x:Name="CustomerComboBox" Height="38" DisplayMemberPath="Name" SelectedValuePath="Id" IsEditable="True" IsTextSearchEnabled="True"/>
+                        </StackPanel>
                     </StackPanel>
-                    <StackPanel Grid.Column="3" Margin="6">
-                        <TextBlock Text="Customer / العميل" Style="{StaticResource HeaderText}" FontSize="14"/>
-                        <ComboBox x:Name="CustomerComboBox" Width="230" Height="32" DisplayMemberPath="Name" SelectedValuePath="Id" IsEditable="True" IsTextSearchEnabled="True"/>
-                    </StackPanel>
-                </Grid>
+                </UniformGrid>
+            </Border>
 
-                <!-- ====== PRODUCT INPUT SECTION ====== -->
-                <StackPanel Margin="10" Orientation="Vertical" Background="#E8F0F7" >
+            <!-- ====== PRODUCTS CARD ====== -->
+            <Border Grid.Row="1" Style="{StaticResource CardBorder}">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
 
-                    <TextBlock Text="إضافة منتج" Style="{StaticResource HeaderText}"/>
-
-                    <Grid Margin="0,10,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="250"/>
-                            <ColumnDefinition Width="120"/>
-                            <ColumnDefinition Width="80"/>
-                            <ColumnDefinition Width="80"/>
-                            <ColumnDefinition Width="80"/>
-                            <ColumnDefinition Width="130"/>
-                            <ColumnDefinition Width="90"/>
-                        </Grid.ColumnDefinitions>
-
-                        <!-- 🔹 Product -->
-                        <StackPanel Grid.Column="0" Margin="0">
-                            <TextBlock Text="المنتج"/>
-
-                            <Grid Width="220">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="200"/>
-                                    <ColumnDefinition Width="17"/>
-
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="المنتج"/>
-                                <ComboBox x:Name="ProductBox"
-                        Style="{StaticResource ComboBoxStyleModern}"
-                        ItemsSource="{Binding Products}"
-                        DisplayMemberPath="Name"
-                        SelectedValuePath="Id"
-                        SelectionChanged="ProductBox_SelectionChanged"
-                        TextSearch.TextPath="Name"
-                        IsEditable="True" />
-
-                                <!-- Search Button -->
-                                <Button Width="25"
-                    Height="25"
-                    BorderThickness="0"
-                    HorizontalAlignment="Left"
-                    VerticalAlignment="Center"
-                    Background="White"
-                    Cursor="Hand"
-                    Click="SearchProductBtn_Click">
-                                    <fa:ImageAwesome Icon="Search"
-                    Width="16" Height="14"
-                    Foreground="Black"/>
-                                </Button>
-                                <!-- Clear Button -->
-                                <Button Grid.Column="2"
-                    Width="20"
-                    Height="20"
-                    Foreground="Black"
-                    BorderBrush="Transparent"
-                    FontWeight="Bold"
-                    Cursor="Hand"
-                    ToolTip="مسح"
-                    Click="ClearProductBtn_Click">
-                                    ✖
-                                </Button>
-                            </Grid>
-                        </StackPanel>
-
-
-
-                        <!-- 🔹 Unit -->
-                        <StackPanel Grid.Column="1" Margin="6">
-                            <TextBlock Text="الوحدة"/>
-                            <ComboBox x:Name="UnitBox"
-      Style="{StaticResource ComboBoxStyleModern}"
-      DisplayMemberPath="Unit.Name"
-      SelectedValuePath="Id" Height="39"/>
-                        </StackPanel>
-
-                        <!-- 🔹 Qty -->
-                        <StackPanel Grid.Column="2" Margin="6">
-                            <TextBlock Text="الكمية"/>
-                            <TextBox x:Name="QtyBox"
-     Style="{StaticResource InputBoxStyle}"
-     HorizontalContentAlignment="Center"/>
-                        </StackPanel>
-
-                        <!-- 🔹 Purchase Price -->
-                        <StackPanel Grid.Column="3" Margin="6">
-                            <TextBlock Text="سعر الشراء"/>
-                            <TextBox x:Name="PurchaseBox"
-                             Style="{StaticResource InputBoxStyle}"
-                             HorizontalContentAlignment="Center"/>
-                                            </StackPanel>
-
-                        <!-- 🔹 Sale Price -->
-                        <StackPanel Grid.Column="4" Margin="6">
-                            <TextBlock Text="سعر البيع"/>
-                            <TextBox x:Name="SaleBox"
-                                Style="{StaticResource InputBoxStyle}"
-                                HorizontalContentAlignment="Center"/>
-                            </StackPanel>       
-
-                        <!-- 🔹 Expiry Date -->
-                        <StackPanel Grid.Column="5" Margin="6">
-                            <TextBlock Text="تاريخ الانتهاء"/>
-                            <DatePicker x:Name="ExpiryBox" Height="32" FontSize="15" Width="122"/>
-                        </StackPanel>
-
-                        <!-- 🔹 Add Button -->
-                        <StackPanel Grid.Column="6" VerticalAlignment="Bottom" Margin="6">
-                            <Button Content="إضافة"
-                                Style="{StaticResource PrimaryButtonStyle}"
-                                Width="70"
-                                Click="AddProduct_Click"/>      
-                        </StackPanel>
-
+                    <Grid Grid.Row="0" Margin="0,0,0,10">
+                        <TextBlock Text="المنتجات / Products"
+                                   Style="{StaticResource HeaderText}"
+                                   Margin="0"
+                                   VerticalAlignment="Center"
+                                   HorizontalAlignment="Left"/>
+                        <Button Style="{StaticResource PrimaryButtonStyle}"
+                                FontSize="14"
+                                Padding="14,6"
+                                HorizontalAlignment="Right"
+                                ToolTip="F1"
+                                Click="SearchProductBtn_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <fa:ImageAwesome Icon="Plus" Width="14" Height="14" Foreground="White"/>
+                                <TextBlock Text="إضافة منتج / Add Product (F1)" Margin="8,0,0,0"/>
+                            </StackPanel>
+                        </Button>
                     </Grid>
-                </StackPanel>
 
-
-                <!-- المنتجات -->
-                <StackPanel Margin="10,0,10,10">
-                    <TextBlock Text="المنتجات" Style="{StaticResource HeaderText}"/>
                     <DataGrid x:Name="ProductsGrid"
-                          AutoGenerateColumns="False"
-                          CanUserAddRows="False"
-                          IsReadOnly="True"
-                          Style="{StaticResource MinimalDataGrid}"
-                          Margin="0,0,0,10">
+                              Grid.Row="1"
+                              PreviewMouseWheel="ProductsGrid_PreviewMouseWheel"
+                              AutoGenerateColumns="False"
+                              CanUserAddRows="False"
+                              IsReadOnly="False"
+                              SelectionMode="Single"
+                              CellEditEnding="ProductsGrid_CellEditEnding"
+                              PreviewKeyDown="ProductsGrid_PreviewKeyDown"
+                              HorizontalScrollBarVisibility="Auto"
+                              VerticalScrollBarVisibility="Auto"
+                              MinHeight="200"
+                              Style="{StaticResource MinimalDataGrid}">
 
                         <DataGrid.Columns>
 
                             <!-- Product Name -->
-                            <DataGridTextColumn Header="المنتج" Width="180"
+                            <DataGridTextColumn Header="المنتج" Width="180" IsReadOnly="True"
                             Binding="{Binding ProductName}" ElementStyle="{StaticResource ProductValueTextStyle}" />
 
                             <!-- Unit -->
-                            <DataGridTextColumn Header="الوحدة" Width="100"
+                            <DataGridTextColumn Header="الوحدة" Width="100" IsReadOnly="True"
                             Binding="{Binding UnitName}" />
 
-                            <!-- Qty -->
+                            <!-- Qty (editable) -->
                             <DataGridTextColumn Header="الكمية" Width="70"
-                            Binding="{Binding Quantity}" />
+                            Binding="{Binding Quantity, StringFormat=0.######, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
 
-                            <!-- Purchase Price -->
+                            <!-- Purchase Price (editable) -->
                             <DataGridTextColumn Header="سعر الشراء" Width="100"
-                            Binding="{Binding PurchasePrice}" />
+                            Binding="{Binding PurchasePrice, StringFormat=0.000, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
 
                             <!-- Sale Price -->
-                            <DataGridTextColumn Header="سعر البيع" Width="100"
+                            <DataGridTextColumn Header="سعر البيع" Width="100" IsReadOnly="True"
                             Binding="{Binding SalePrice}" />
 
-                            <!-- Expiry -->
-                            <DataGridTextColumn Header="تاريخ الانتهاء" Width="150"
+                            <!-- Expiry (read-only: lots are picked by FEFO when saving) -->
+                            <DataGridTextColumn Header="تاريخ الانتهاء" Width="150" IsReadOnly="True"
                             Binding="{Binding ExpiryDate, StringFormat=yyyy-MM-dd}" />
 
                             <!-- Delete Button -->
-                            <DataGridTemplateColumn Header="حذف" Width="60">
+                            <DataGridTemplateColumn Header="حذف" Width="60" IsReadOnly="True">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <Button Content="🗑"
@@ -490,101 +431,103 @@
                         </DataGrid.Columns>
 
                     </DataGrid>
+                </Grid>
+            </Border>
 
-
-
-
+            <!-- ====== NOTES ====== -->
+            <Border Grid.Row="2" Style="{StaticResource CardBorder}">
+                <StackPanel>
+                    <TextBlock Text="ملاحظات / Notes" Style="{StaticResource FieldLabel}"/>
+                    <TextBox x:Name="NotesTxt"
+                             Style="{StaticResource InputBoxStyle}"
+                             Height="56"
+                             VerticalContentAlignment="Top"
+                             TextWrapping="Wrap"
+                             AcceptsReturn="True"/>
                 </StackPanel>
+            </Border>
+        </Grid>
 
-                <!-- ملاحظات -->
-                <StackPanel Margin="10,10,10,0">
-                    <TextBlock Text="ملاحظات" Style="{StaticResource HeaderText}"/>
-                    <TextBox x:Name="NotesTxt" Style="{StaticResource InputBoxStyle}"
-                         Height="70" Width="800"
-                         TextWrapping="Wrap" AcceptsReturn="True"/>
-
-                </StackPanel>
-
-                <!-- ACTION BUTTONS -->
-                <StackPanel Orientation="Horizontal"
-                            HorizontalAlignment="Center"
-                            Margin="0,24,0,0">
-                    <Button x:Name="BackBtn"
-                            Style="{StaticResource SecondaryButtonStyle}"
-                            Width="150"
-                         FontSize="14"
-                         Padding="8,4"
-                            Click="BackBtn_Click"
-                            Margin="0,0,12,0">
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                            <fa:ImageAwesome Icon="ArrowLeft" Width="18" Height="18"
-                                             Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
-                            <TextBlock Text="رجوع" Margin="8,0,0,0"/>
-                        </StackPanel>
-                    </Button>
-
+        <!-- ====== ACTION BAR (always visible) ====== -->
+        <Border Grid.Row="2"
+                Background="White"
+                BorderBrush="#E1E8EF"
+                BorderThickness="0,1,0,0"
+                Padding="24,12">
+            <Grid FlowDirection="RightToLeft">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
                     <Button x:Name="SaveStockOutBtn"
                             Style="{StaticResource PrimaryButtonStyle}"
                             Width="150"
-                            FontSize="14"
-                            Padding="8,4"
-                            Click="SaveStockOutBtn_Click"
-                            Margin="0,0,12,0">
+                            FontSize="15"
+                            Padding="8,8"
+                            Click="SaveStockOutBtn_Click">
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                            <fa:ImageAwesome Icon="Save" Width="18" Height="18"
+                            <fa:ImageAwesome Icon="Save" Width="16" Height="16"
                                              Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
                             <TextBlock Text="حفظ" Margin="8,0,0,0"/>
                         </StackPanel>
                     </Button>
+
                     <Button x:Name="SearchStockBtn"
-                         Style="{StaticResource SecondaryButtonStyle}"
-                         Width="180"
-                         Click="SearchStockBtn_Click"    
-                         Margin="0,0,15,0">
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Width="150"
+                            FontSize="15"
+                            Padding="8,8"
+                            Margin="12,0,0,0"
+                            Click="SearchStockBtn_Click">
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                            <fa:ImageAwesome Icon="Search" Width="18" Height="18"
-                                Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                            <fa:ImageAwesome Icon="Search" Width="16" Height="16"
+                                             Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
                             <TextBlock Text="استعلام" Margin="8,0,0,0"/>
                         </StackPanel>
                     </Button>
+
                     <Button x:Name="PrintBtn"
-                        Style="{StaticResource SecondaryButtonStyle}"
-                        Width="180"
-                        Margin="0,0,15,0"
-                        Visibility="Collapsed" 
-                        Click="PrintBtn_Click">
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Width="150"
+                            FontSize="15"
+                            Padding="8,8"
+                            Margin="12,0,0,0"
+                            Visibility="Collapsed"
+                            Click="PrintBtn_Click">
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                            <fa:ImageAwesome Icon="Print" Width="18" Height="18"
-                         Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"/>
+                            <fa:ImageAwesome Icon="Print" Width="16" Height="16"
+                                             Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"/>
                             <TextBlock Text="طباعة" Margin="8,0,0,0"/>
                         </StackPanel>
                     </Button>
 
                     <Button x:Name="NewStockOutBtn"
-                        Style="{StaticResource SecondaryButtonStyle}"
-                        Width="180"
-                        Click="NewStockOutBtn_Click"
-                        Margin="0,0,15,0"
-                        Visibility="Collapsed">
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Width="150"
+                            FontSize="15"
+                            Padding="8,8"
+                            Margin="12,0,0,0"
+                            Visibility="Collapsed"
+                            Click="NewStockOutBtn_Click">
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                            <fa:ImageAwesome Icon="Plus" Width="18" Height="18"
-                         Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                            <fa:ImageAwesome Icon="Plus" Width="16" Height="16"
+                                             Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
                             <TextBlock Text="سند جديد" Margin="8,0,0,0"/>
                         </StackPanel>
                     </Button>
                 </StackPanel>
 
-            </StackPanel>
-        </ScrollViewer>
-
-        <!-- FOOTER -->
-        <Border Background="#E7F4F7" Grid.Row="2">
-            <TextBlock Text="© 2025 The System"
-                       VerticalAlignment="Center"
-                       HorizontalAlignment="Center"
-                       Foreground="#3396D3"
-                       FontSize="14"
-                       FontWeight="SemiBold"/>
+                <Button x:Name="BackBtn"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        Width="130"
+                        FontSize="15"
+                        Padding="8,8"
+                        HorizontalAlignment="Right"
+                        Click="BackBtn_Click">
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                        <fa:ImageAwesome Icon="ArrowLeft" Width="16" Height="16"
+                                         Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                        <TextBlock Text="رجوع" Margin="8,0,0,0"/>
+                    </StackPanel>
+                </Button>
+            </Grid>
         </Border>
     </Grid>
 </Window>

@@ -1,6 +1,8 @@
 using AutoMapper;
 using Microsoft.EntityFrameworkCore;
+using RaccoonWarehouse.Application.Service.Permissions;
 using RaccoonWarehouse.Application.Service.Users;
+using RaccoonWarehouse.Core.Permissions;
 using RaccoonWarehouse.Core.Common;
 using RaccoonWarehouse.Core.Interface;
 using RaccoonWarehouse.Data;
@@ -31,12 +33,16 @@ public sealed class PurchaseRequestService : IPurchaseRequestService
     private readonly ApplicationDbContext _db;
     private readonly IMapper _mapper;
     private readonly IUserSession _userSession;
+    private readonly IPermissionService? _permissions;
+    private const string RequestsArea = "Purchasing.PurchaseRequests";
 
     public PurchaseRequestService(
         ApplicationDbContext db,
         IMapper mapper,
-        IUserSession userSession)
+        IUserSession userSession,
+        IPermissionService? permissions = null)
     {
+        _permissions = permissions;
         _db = db;
         _mapper = mapper;
         _userSession = userSession;
@@ -44,6 +50,7 @@ public sealed class PurchaseRequestService : IPurchaseRequestService
 
     public async Task<Result<PurchaseRequestWriteDto>> CreateAsync(PurchaseRequestWriteDto dto)
     {
+        if (!PermissionGuard.Allows(_permissions, RequestsArea, PermissionOperation.Create)) return Result<PurchaseRequestWriteDto>.Fail(PermissionGuard.DeniedMessage);
 if (dto.Lines == null || dto.Lines.Count == 0)
             return Result<PurchaseRequestWriteDto>.Fail("A purchase request must contain at least one line.");
         if (dto.Lines.Any(line => string.IsNullOrWhiteSpace(line.ItemName) || line.RequestedQuantity <= 0 || line.UnitPrice < 0))
@@ -130,6 +137,7 @@ if (dto.Lines == null || dto.Lines.Count == 0)
 
     public async Task<Result<PurchaseRequestWriteDto>> UpdateAsync(PurchaseRequestWriteDto dto)
     {
+        if (!PermissionGuard.Allows(_permissions, RequestsArea, PermissionOperation.Edit)) return Result<PurchaseRequestWriteDto>.Fail(PermissionGuard.DeniedMessage);
 if (dto.Id <= 0)
             return Result<PurchaseRequestWriteDto>.Fail("A valid purchase request is required.");
         if (dto.Lines == null || dto.Lines.Count == 0)
@@ -224,8 +232,13 @@ if (dto.Id <= 0)
 
     public async Task<Result<List<PurchaseRequestReadDto>>> GetAllAsync()
     {
-var requests = await _db.PurchaseRequests
-            .AsNoTracking()
+        var requestsQuery = _db.PurchaseRequests.AsNoTracking();
+        if (!PermissionGuard.Allows(_permissions, RequestsArea, PermissionOperation.ViewAll))
+        {
+            var currentUserId = _userSession.CurrentUser?.Id;
+            requestsQuery = requestsQuery.Where(x => x.RequesterId != null && x.RequesterId == currentUserId);
+        }
+        var requests = await requestsQuery
             .Include(x => x.Lines)
             .OrderByDescending(x => x.RequestDate)
             .ToListAsync();
@@ -269,6 +282,7 @@ var request = await _db.PurchaseRequests
 
     public async Task<Result<bool>> DeleteAsync(int id)
     {
+        if (!PermissionGuard.Allows(_permissions, RequestsArea, PermissionOperation.Delete)) return Result<bool>.Fail(PermissionGuard.DeniedMessage);
 var request = await _db.PurchaseRequests
             .Include(x => x.Lines)
             .FirstOrDefaultAsync(x => x.Id == id);
@@ -285,6 +299,7 @@ var request = await _db.PurchaseRequests
 
     public async Task<Result<PurchaseRequestWriteDto>> SubmitAsync(int id)
     {
+        if (!PermissionGuard.Allows(_permissions, RequestsArea, PermissionOperation.Create, PermissionOperation.Edit)) return Result<PurchaseRequestWriteDto>.Fail(PermissionGuard.DeniedMessage);
 var request = await _db.PurchaseRequests.Include(x => x.Lines).FirstOrDefaultAsync(x => x.Id == id);
         if (request == null) return Result<PurchaseRequestWriteDto>.Fail("Purchase request was not found.");
         if (request.Status != PurchaseRequestStatus.Draft)
@@ -299,6 +314,7 @@ var request = await _db.PurchaseRequests.Include(x => x.Lines).FirstOrDefaultAsy
 
     public async Task<Result<PurchaseRequestWriteDto>> ApproveAsync(int id)
     {
+        if (!PermissionGuard.Allows(_permissions, RequestsArea, PermissionOperation.Post)) return Result<PurchaseRequestWriteDto>.Fail(PermissionGuard.DeniedMessage);
 var request = await _db.PurchaseRequests.Include(x => x.Lines).FirstOrDefaultAsync(x => x.Id == id);
         if (request == null) return Result<PurchaseRequestWriteDto>.Fail("Purchase request was not found.");
         if (request.Status != PurchaseRequestStatus.Submitted)
@@ -318,6 +334,7 @@ var request = await _db.PurchaseRequests.Include(x => x.Lines).FirstOrDefaultAsy
 
     public async Task<Result<PurchaseRequestWriteDto>> ReviewAsync(PurchaseRequestApprovalDto dto)
     {
+        if (!PermissionGuard.Allows(_permissions, RequestsArea, PermissionOperation.Post)) return Result<PurchaseRequestWriteDto>.Fail(PermissionGuard.DeniedMessage);
 if (dto.RequestId <= 0)
             return Result<PurchaseRequestWriteDto>.Fail("A valid purchase request is required.");
         if (dto.Lines == null || dto.Lines.Count == 0)
@@ -393,8 +410,7 @@ if (dto.RequestId <= 0)
 
     public async Task<Result<PurchaseRequestWriteDto>> RejectAsync(int id, string reason)
     {
-        if (_userSession.CurrentRole != UserRole.Admin)
-            return Result<PurchaseRequestWriteDto>.Fail("Only administrators can reject purchase requests.");
+        if (!PermissionGuard.Allows(_permissions, RequestsArea, PermissionOperation.Post)) return Result<PurchaseRequestWriteDto>.Fail(PermissionGuard.DeniedMessage);
 if (string.IsNullOrWhiteSpace(reason))
             return Result<PurchaseRequestWriteDto>.Fail("A rejection reason is required.");
         var request = await _db.PurchaseRequests.FirstOrDefaultAsync(x => x.Id == id);

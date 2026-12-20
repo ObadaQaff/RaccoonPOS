@@ -47,7 +47,7 @@ namespace RaccoonWarehouse.Helpers.Pdf.Reports
             _rows.Select(x => new List<string>
             {
                 x.CurrentQuantity.ToString("N2"),
-                x.Date.ToString("yyyy/MM/dd HH:mm"),
+                x.Date.ToString("yyyy/MM/dd hh:mm tt", System.Globalization.CultureInfo.InvariantCulture),
                 x.DocumentNumber ?? "-",
                 x.DocumentType ?? "-",
                 x.ProductName ?? "-",

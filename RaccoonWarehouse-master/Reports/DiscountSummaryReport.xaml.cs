@@ -4,6 +4,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
+using RaccoonWarehouse.Helpers.Localization;
+using RaccoonWarehouse.Helpers.Reports;
 
 namespace RaccoonWarehouse.Reports
 {
@@ -51,6 +53,16 @@ namespace RaccoonWarehouse.Reports
             TotalLinesText.Text = rows.Count.ToString();
             TotalDiscountText.Text = rows.Sum(x => x.TotalDiscount).ToString("N2");
         }
+
+        private void ExportBtn_Click(object sender, RoutedEventArgs e) => AccountingReportExporter.Run(sender, BuildReport, this);
+
+        private ReportData BuildReport()
+            => new ReportData { Title = UiText.T("ملخص الخصومات", "Discount summary"), FileName = "DiscountSummary" }
+                .AddInfo(UiText.T("من تاريخ", "From date"), FromDatePicker.SelectedDate?.ToString("dd/MM/yyyy"))
+                .AddInfo(UiText.T("إلى تاريخ", "To date"), ToDatePicker.SelectedDate?.ToString("dd/MM/yyyy"))
+                .AddInfo(UiText.T("عدد الأسطر", "Lines"), TotalLinesText.Text)
+                .AddInfo(UiText.T("إجمالي الخصم", "Total discount"), TotalDiscountText.Text)
+                .AddSection(AccountingReportExporter.FromDataGrid(DiscountSummaryGrid));
 
         private void BackBtn_Click(object sender, RoutedEventArgs e)
         {

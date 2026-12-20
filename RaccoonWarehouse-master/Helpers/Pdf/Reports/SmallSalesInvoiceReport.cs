@@ -42,7 +42,7 @@ namespace RaccoonWarehouse.Helpers.Pdf.Reports
 
                     column.Item().LineHorizontal(1);
                     column.Item().Text(UiText.T("رقم الفاتورة", "Invoice") + $": {_invoice.InvoiceNumber}");
-                    column.Item().Text(UiText.T("التاريخ", "Date") + $": {_invoice.CreatedDate:yyyy/MM/dd HH:mm}");
+                    column.Item().Text(UiText.T("التاريخ", "Date") + $": {_invoice.CreatedDate.ToString("yyyy/MM/dd hh:mm tt", System.Globalization.CultureInfo.InvariantCulture)}");
                     column.Item().Text(UiText.T("العميل", "Customer") + $": {_invoice.Customer?.Name ?? "-"}");
                     column.Item().Text(UiText.T("الدفع", "Payment") + $": {_invoice.PaymentType?.ToString() ?? "-"}");
                     column.Item().LineHorizontal(1);

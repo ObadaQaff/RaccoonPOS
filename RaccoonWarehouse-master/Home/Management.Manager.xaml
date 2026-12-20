@@ -1,0 +1,135 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:RaccoonWarehouse">
+ <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="ManagementWorkspace.Shared.xaml"/></ResourceDictionary.MergedDictionaries>
+<DataTemplate x:Key="Management.Manager">
+ <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Background="#FCFEFE"
+  FlowDirection="{DynamicResource CurrentFlowDirection}" FontFamily="{StaticResource Workspace.FontFamily}" HorizontalContentAlignment="Stretch">
+  <StackPanel>
+   <Border Background="White" BorderBrush="#E6EEF1" BorderThickness="0,0,0,1" Padding="26,16">
+    <DockPanel>
+     <Button DockPanel.Dock="Right" Command="{Binding RefreshCommand}" ToolTip="{Binding RefreshText}" AutomationProperties.Name="{Binding RefreshText}"
+        Style="{StaticResource Workspace.Action}" BorderThickness="0" Padding="6" MinHeight="26" Margin="8,0,0,0"
+        FontFamily="Segoe MDL2 Assets" Content="&#xE72C;" Foreground="#087E72"/>
+     <TextBlock DockPanel.Dock="Right" Text="{Binding Branch}" VerticalAlignment="Center" FontSize="11" Foreground="#007CA9"/>
+     <TextBlock Text="{Binding Breadcrumb}" FontSize="11" Foreground="#60747C" VerticalAlignment="Center"/>
+    </DockPanel>
+   </Border>
+   <StackPanel Margin="28,24,28,24"><Grid x:Name="IntroGrid" Margin="0,0,0,20">
+     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+     <StackPanel x:Name="WelcomePanel" VerticalAlignment="Center" FlowDirection="{DynamicResource CurrentFlowDirection}">
+      <TextBlock Text="{Binding Eyebrow}" Style="{StaticResource Workspace.MutedText}" Margin="0,0,0,12"/>
+      <TextBlock Text="{Binding HeadingTitle}" FontSize="31" FontWeight="Bold" TextWrapping="Wrap" Foreground="{StaticResource Workspace.Ink}"/>
+      <TextBlock Text="{Binding HeadingSubtitle}" Style="{StaticResource Workspace.MutedText}" Margin="0,12,0,0"/>
+      <Border Background="{StaticResource Workspace.TurquoiseSoft}" CornerRadius="8" Padding="11,8" HorizontalAlignment="Left" Margin="0,10,0,0">
+       <WrapPanel><TextBlock Text="{Binding ShiftLabel}" Foreground="{StaticResource Workspace.TurquoiseText}" FontSize="13"/>
+        <TextBlock Text="{Binding Hours}" Foreground="{StaticResource Workspace.TurquoiseText}" FontSize="13" FlowDirection="LeftToRight" Margin="18,0,0,0"/>
+       </WrapPanel>
+      </Border>
+     </StackPanel>
+     <Border x:Name="TimePanel" Grid.Column="1" BorderBrush="{StaticResource Workspace.Line}" BorderThickness="1,0,0,0" Padding="28,0" Margin="24,0,0,0" VerticalAlignment="Center">
+      <StackPanel FlowDirection="{DynamicResource CurrentFlowDirection}"><TextBlock Text="{Binding LocalTimeLabel}" Style="{StaticResource Workspace.MutedText}"/>
+       <StackPanel Orientation="Horizontal" Margin="0,4,0,6"><TextBlock Text="{Binding Clock.Time, RelativeSource={RelativeSource AncestorType=local:ManagerWorkspacePanel}}" FontFamily="Segoe UI" FontSize="48" FlowDirection="LeftToRight" Foreground="{StaticResource Workspace.Ink}"/>
+        <TextBlock Text="{Binding Clock.Period, RelativeSource={RelativeSource AncestorType=local:ManagerWorkspacePanel}}" Style="{StaticResource Workspace.MutedText}" VerticalAlignment="Bottom" Margin="10,0,0,10"/>
+       </StackPanel><TextBlock Text="{Binding Clock.Date, RelativeSource={RelativeSource AncestorType=local:ManagerWorkspacePanel}}" Style="{StaticResource Workspace.MutedText}"/>
+      </StackPanel>
+     </Border>
+     <Button x:Name="AssignButton" Grid.Column="2" HorizontalAlignment="Left" Margin="0,0,0,12" FontWeight="Bold" FontSize="12" Padding="14,11" Content="{Binding PrimaryActionTitle}" Command="{Binding PrimaryActionCommand}"
+  Style="{StaticResource Workspace.PrimaryAction}" Background="{StaticResource Workspace.BrandGradient}" Foreground="{StaticResource Workspace.BrandButtonText}" VerticalAlignment="Center"/>
+    </Grid>
+<Grid Margin="0,0,0,20">
+ <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+ <Grid.ColumnDefinitions><ColumnDefinition Width="55*"/><ColumnDefinition Width="45*"/></Grid.ColumnDefinitions>
+<Button x:Name="SaleCard" Command="{Binding PosCommand}" Visibility="{Binding PosVisibility}" AutomationProperties.Name="{Binding PosOpenText}"
+ Style="{StaticResource Workspace.RefinedButton}" BorderBrush="#BFEAF3" Padding="18" Margin="0,0,20,0" MinHeight="180">
+ <Button.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="White" Offset="0.35"/><GradientStop Color="#E9FBF7" Offset="1"/></LinearGradientBrush></Button.Background>
+ <StackPanel>
+  <Border Width="44" Height="44" CornerRadius="13" Background="{StaticResource Workspace.BlueSoft}" HorizontalAlignment="Left" Margin="0,0,0,12"><TextBlock Text="&#xE7F4;" FontFamily="Segoe MDL2 Assets" Foreground="{StaticResource Workspace.BlueText}" FontSize="23" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+  <TextBlock Text="{Binding PosTitle}" FontSize="24" FontWeight="Bold" Foreground="#126080"/>
+  <TextBlock Text="{Binding PosSubtitle}" Style="{StaticResource Workspace.MutedText}" Margin="0,9,0,16" TextWrapping="Wrap"/>
+  <Border Background="{StaticResource Workspace.BrandGradient}" CornerRadius="10" Padding="16,12" HorizontalAlignment="Left"><TextBlock Text="{Binding PosOpenText}" Foreground="{StaticResource Workspace.BrandButtonText}" FontWeight="Bold" FontSize="15"/></Border>
+ </StackPanel>
+</Button>
+<Border x:Name="LinksCard" Grid.Column="1" Background="White" BorderBrush="{StaticResource Workspace.Line}" BorderThickness="1" CornerRadius="18" Padding="12">
+ <StackPanel><TextBlock Text="{Binding SectionBHeading}" Style="{StaticResource Workspace.Heading}" FontSize="15" Margin="0,0,0,10"/>
+  <ItemsControl ItemsSource="{Binding QuickActions}" ItemTemplate="{StaticResource Manager.Shortcut}">
+   <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+   </ItemsControl>
+ </StackPanel>
+</Border>
+</Grid>
+<ItemsControl ItemsSource="{Binding Metrics}" ItemTemplate="{StaticResource Manager.Summary}" Margin="-10,0,-10,20">
+ <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid><UniformGrid.Style><Style TargetType="UniformGrid">
+   <Setter Property="Columns" Value="3"/>
+   <Style.Triggers><DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=local:ManagerWorkspacePanel}}" Value="True"><Setter Property="Columns" Value="1"/></DataTrigger></Style.Triggers>
+  </Style></UniformGrid.Style></UniformGrid></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+</ItemsControl>
+<Grid Margin="0,0,0,20"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions><Grid.ColumnDefinitions><ColumnDefinition x:Name="PriorityColumn" Width="*"/><ColumnDefinition x:Name="GapColumn" Width="20"/><ColumnDefinition x:Name="ActionsColumn" Width="*"/></Grid.ColumnDefinitions>
+ <Border x:Name="TasksCard" Grid.Column="0" Background="White" BorderBrush="{StaticResource Workspace.Line}" BorderThickness="1" CornerRadius="18" Padding="18">
+  <StackPanel><DockPanel Margin="0,0,0,12">
+   <Button DockPanel.Dock="Right" Command="{Binding RefreshCommand}" ToolTip="{Binding RefreshText}" AutomationProperties.Name="{Binding RefreshText}"
+           Style="{StaticResource Workspace.Action}" BorderThickness="0" Padding="10" FontFamily="Segoe MDL2 Assets" Content="&#xE72C;" Foreground="{StaticResource Workspace.BlueText}"/>
+   <TextBlock Text="{Binding MyTasksHeading}" Style="{StaticResource Workspace.Heading}" VerticalAlignment="Center"/>
+  </DockPanel>
+   <ItemsControl ItemsSource="{Binding MyTasks}"><ItemsControl.ItemTemplate><DataTemplate>
+    <StackPanel><ContentControl Content="{Binding}" ContentTemplate="{StaticResource Management.Priority}"/>
+     <StackPanel Orientation="Horizontal" Visibility="{Binding CounterVisibility}">
+      <Button Content="−" Command="{Binding Decrease}" Style="{StaticResource Workspace.Action}"/>
+      <Button Content="{Binding CounterText}" Command="{Binding EditCounter}" Style="{StaticResource Workspace.Action}" Margin="10,0"/>
+      <Button Content="+" Command="{Binding Increase}" Style="{StaticResource Workspace.Action}"/>
+     </StackPanel>
+    </StackPanel>
+   </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+   <TextBlock Text="{Binding MyTasksEmptyText}" Style="{StaticResource Workspace.MutedText}"/>
+  </StackPanel>
+ </Border>
+ <Border x:Name="PriorityCard" Grid.Column="2" Background="White" BorderBrush="{StaticResource Workspace.Line}" BorderThickness="1" CornerRadius="18" Padding="18">
+ <StackPanel><DockPanel Margin="0,0,0,12">
+   <Button DockPanel.Dock="Right" Content="{Binding AllText}" Command="{Binding AllCommand}" Foreground="#007CA9" Padding="0,6" MinHeight="28" BorderThickness="0" Margin="0" Style="{StaticResource Workspace.Action}" FontSize="11"/>
+   <TextBlock Text="{Binding SectionAHeading}" Style="{StaticResource Workspace.Heading}" VerticalAlignment="Center"/>
+   <Border HorizontalAlignment="Left" VerticalAlignment="Center" Background="#E9FBF7" Padding="6,4" CornerRadius="5" Margin="8,0">
+    <TextBlock Text="{Binding CountText}" Foreground="#087E72" FontFamily="Segoe UI" FontSize="11"/>
+   </Border>
+  </DockPanel>
+ <ItemsControl ItemsSource="{Binding PriorityItems}" ItemTemplate="{StaticResource Management.Priority}"/><TextBlock Text="{Binding PriorityEmptyText}" Style="{StaticResource Workspace.MutedText}"/></StackPanel></Border></Grid>
+<Border Grid.Column="0" Background="White" BorderBrush="{StaticResource Workspace.Line}" BorderThickness="1" CornerRadius="18" Padding="18">
+ <StackPanel><DockPanel Margin="0,0,0,12"><TextBlock Text="&#xE823;" FontFamily="Segoe MDL2 Assets" Foreground="#007CA9" FontSize="16" Margin="0,0,8,0" VerticalAlignment="Center"/><TextBlock Text="{Binding ActivityHeading}" Style="{StaticResource Workspace.Heading}" FontSize="15"/></DockPanel>
+ <ItemsControl ItemsSource="{Binding ActivityItems}">
+  <ItemsControl.ItemTemplate><DataTemplate>
+   <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+    <Border Width="2" Background="#CDEBE8" HorizontalAlignment="Center"/>
+    <Ellipse Width="8" Height="8" Fill="{StaticResource Workspace.BrandTurquoise}" VerticalAlignment="Top" Margin="0,5,0,0"/>
+    <StackPanel Grid.Column="1" Margin="8,0,8,12">
+     <TextBlock Text="{Binding Title}" Style="{StaticResource Workspace.Body}"/>
+     <TextBlock Text="{Binding Context}" Style="{StaticResource Workspace.MutedText}" Margin="0,4,0,0"/>
+    </StackPanel>
+   </Grid>
+  </DataTemplate></ItemsControl.ItemTemplate>
+ </ItemsControl><TextBlock Text="{Binding ActivityEmptyText}" Style="{StaticResource Workspace.MutedText}"/></StackPanel></Border></StackPanel>
+ </StackPanel></ScrollViewer>
+ <DataTemplate.Triggers>
+  <DataTrigger Binding="{Binding QuickActions.Count}" Value="0">
+   <Setter TargetName="LinksCard" Property="Visibility" Value="Collapsed"/>
+   <Setter TargetName="SaleCard" Property="Grid.ColumnSpan" Value="2"/>
+   <Setter TargetName="SaleCard" Property="Margin" Value="0"/>
+  </DataTrigger>
+  <DataTrigger Binding="{Binding PosVisibility}" Value="Collapsed">
+   <Setter TargetName="LinksCard" Property="Grid.Column" Value="0"/>
+   <Setter TargetName="LinksCard" Property="Grid.ColumnSpan" Value="2"/>
+  </DataTrigger>
+  <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=local:ManagerWorkspacePanel}}" Value="True">
+   <Setter TargetName="WelcomePanel" Property="Grid.ColumnSpan" Value="3"/>
+   <Setter TargetName="AssignButton" Property="Grid.Row" Value="1"/>
+   <Setter TargetName="SaleCard" Property="Grid.ColumnSpan" Value="2"/>
+   <Setter TargetName="SaleCard" Property="Margin" Value="0,0,0,12"/>
+   <Setter TargetName="LinksCard" Property="Grid.Column" Value="0"/>
+   <Setter TargetName="LinksCard" Property="Grid.ColumnSpan" Value="2"/>
+   <Setter TargetName="LinksCard" Property="Grid.Row" Value="1"/>
+   <Setter TargetName="TimePanel" Property="Grid.Row" Value="1"/><Setter TargetName="TimePanel" Property="Grid.Column" Value="0"/><Setter TargetName="TimePanel" Property="Margin" Value="0,16,0,0"/><Setter TargetName="PriorityColumn" Property="Width" Value="*"/>
+   <Setter TargetName="GapColumn" Property="Width" Value="0"/>
+   <Setter TargetName="ActionsColumn" Property="Width" Value="0"/>
+   <Setter TargetName="PriorityCard" Property="Grid.Column" Value="0"/>
+   <Setter TargetName="PriorityCard" Property="Grid.Row" Value="1"/>
+   <Setter TargetName="PriorityCard" Property="Margin" Value="0,16,0,0"/>
+  </DataTrigger>
+ </DataTemplate.Triggers>
+</DataTemplate></ResourceDictionary>

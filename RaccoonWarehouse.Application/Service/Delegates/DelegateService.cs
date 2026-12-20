@@ -6,8 +6,11 @@ using RaccoonWarehouse.Core.Interface;
 using RaccoonWarehouse.Data;
 using RaccoonWarehouse.Domain.Delegates;
 using RaccoonWarehouse.Domain.Delegates.DTOs;
+using RaccoonWarehouse.Domain.Employees;
 using RaccoonWarehouse.Domain.Enums;
 using RaccoonWarehouse.Domain.Invoices;
+using RaccoonWarehouse.Domain.Users;
+using RaccoonWarehouse.Domain.Warehouses;
 using RaccoonWarehouse.Domain.Reports.Delegates.Dtos;
 using RaccoonWarehouse.Domain.Reports.Delegates.Filters;
 using DelegateEntity = RaccoonWarehouse.Domain.Delegates.Delegate;
@@ -46,7 +49,8 @@ namespace RaccoonWarehouse.Application.Service.Delegates
 
         public async Task<Result<DelegateCreateDto>> CreateAsync(DelegateCreateDto dto)
         {
-            var validation = await ValidateAsync(dto.Id, dto.Code, dto.FullName, dto.PhoneNumber, dto.UserId);
+            await NormalizeAsync(dto);
+            var validation = await ValidateAsync(dto);
             if (!validation.Success)
                 return Result<DelegateCreateDto>.Fail(validation.Message);
 
@@ -56,6 +60,7 @@ namespace RaccoonWarehouse.Application.Service.Delegates
 
             await _uow.GetRepository<DelegateEntity>().AddAsync(entity);
             await _uow.CommitAsync();
+            await SyncRegionsAsync(entity.Id, dto.RegionIds ?? (dto.RegionId is int single ? new List<int> { single } : new List<int>()));
 
             dto.Id = entity.Id;
             return Result<DelegateCreateDto>.Ok(dto, "Delegate created successfully.");
@@ -67,7 +72,8 @@ namespace RaccoonWarehouse.Application.Service.Delegates
             if (entity == null)
                 return Result<DelegateUpdateDto>.Fail("Delegate not found.");
 
-            var validation = await ValidateAsync(dto.Id, dto.Code, dto.FullName, dto.PhoneNumber, dto.UserId);
+            await NormalizeAsync(dto);
+            var validation = await ValidateAsync(dto);
             if (!validation.Success)
                 return Result<DelegateUpdateDto>.Fail(validation.Message);
 
@@ -78,6 +84,8 @@ namespace RaccoonWarehouse.Application.Service.Delegates
 
             await _uow.GetRepository<DelegateEntity>().UpdateAsync(entity);
             await _uow.CommitAsync();
+            if (dto.RegionIds != null)   // null = the caller did not send the list: keep the links as they are
+                await SyncRegionsAsync(entity.Id, dto.RegionIds);
             return Result<DelegateUpdateDto>.Ok(dto, "Delegate updated successfully.");
         }
 
@@ -95,9 +103,7 @@ namespace RaccoonWarehouse.Application.Service.Delegates
 
         public async Task<Result<List<DelegateReadDto>>> GetListAsync(DelegateListFilterDto? filter = null)
         {
-            var query = _dbContext.Set<DelegateEntity>()
-                .Include(x => x.User)
-                .Include(x => x.Invoices)
+            var query = WithDetails(_dbContext.Set<DelegateEntity>())
                 .AsNoTracking()
                 .AsQueryable();
 
@@ -119,7 +125,7 @@ namespace RaccoonWarehouse.Application.Service.Delegates
                     query = query.Where(x => x.DelegateType == filter.DelegateType.Value);
 
                 if (filter.RegionId.HasValue)
-                    query = query.Where(x => x.RegionId == filter.RegionId.Value);
+                    query = InRegion(query, filter.RegionId.Value);
 
                 if (filter.OnlyActive)
                     query = query.Where(x => x.Status == DelegateStatus.Active);
@@ -131,9 +137,7 @@ namespace RaccoonWarehouse.Application.Service.Delegates
 
         public async Task<Result<DelegateReadDto>> GetByIdAsync(int id)
         {
-            var entity = await _dbContext.Set<DelegateEntity>()
-                .Include(x => x.User)
-                .Include(x => x.Invoices)
+            var entity = await WithDetails(_dbContext.Set<DelegateEntity>())
                 .AsNoTracking()
                 .FirstOrDefaultAsync(x => x.Id == id);
 
@@ -227,7 +231,7 @@ namespace RaccoonWarehouse.Application.Service.Delegates
                 query = query.Where(x => x.Id == filter.DelegateId.Value);
 
             if (filter.RegionId.HasValue)
-                query = query.Where(x => x.RegionId == filter.RegionId.Value);
+                query = InRegion(query, filter.RegionId.Value);
 
             var delegates = await query.ToListAsync();
 
@@ -283,7 +287,122 @@ namespace RaccoonWarehouse.Application.Service.Delegates
             return Result<bool>.Ok(true, "Delegate deleted successfully.");
         }
 
-        private async Task<Result<bool>> ValidateAsync(int id, string code, string fullName, string? phoneNumber, int? userId)
+        private static IQueryable<DelegateEntity> WithDetails(IQueryable<DelegateEntity> query) =>
+            query
+                .Include(x => x.User)
+                .Include(x => x.Invoices)
+                .Include(x => x.Employee)
+                .Include(x => x.Region)
+                .Include(x => x.Profile)
+                .Include(x => x.VanWarehouse)
+                .Include(x => x.ExternalParty)
+                .Include(x => x.Customers)
+                .Include(x => x.Regions)
+                .Include(x => x.CommissionPlan)
+                .AsSplitQuery();
+
+        /// <summary>
+        /// Delegates working on a region: linked to it, to its zone, or (when it is a zone) to one of its regions.
+        /// The old single RegionId is still honoured for rows saved before DelegateRegions existed.
+        /// </summary>
+        private IQueryable<DelegateEntity> InRegion(IQueryable<DelegateEntity> query, int regionId) =>
+            query.Where(x => x.RegionId == regionId
+                          || x.Regions.Any(g => g.RegionId == regionId
+                                             || g.Region!.ParentId == regionId
+                                             || _dbContext.Set<SalesRegion>().Any(r => r.Id == regionId && r.ParentId == g.RegionId)));
+
+        /// <summary>Makes the delegate's region links equal to the given list.</summary>
+        private async Task SyncRegionsAsync(int delegateId, List<int> regionIds)
+        {
+            var existing = await _dbContext.Set<DelegateRegion>().Where(x => x.DelegateId == delegateId).ToListAsync();
+            _dbContext.Set<DelegateRegion>().RemoveRange(existing.Where(x => !regionIds.Contains(x.RegionId)));
+            foreach (var id in regionIds.Distinct().Where(id => existing.All(x => x.RegionId != id)))
+            {
+                _dbContext.Set<DelegateRegion>().Add(new DelegateRegion
+                {
+                    DelegateId = delegateId,
+                    RegionId = id,
+                    CreatedDate = DateTime.Now,
+                    UpdatedDate = DateTime.Now
+                });
+            }
+            await _dbContext.SaveChangesAsync();
+        }
+
+        private async Task NormalizeAsync(DelegateCreateDto dto)
+        {
+            if (dto.IsExternal) dto.EmployeeId = null; else dto.ExternalPartyId = null;
+
+            // Employee linked and no user chosen -> take the employee's user (same login on the phone).
+            if (dto.EmployeeId is int employeeId && dto.UserId is null)
+                dto.UserId = await _dbContext.Set<Employee>().Where(x => x.Id == employeeId).Select(x => x.UserId).FirstOrDefaultAsync();
+
+            if (dto.RegionIds != null)
+            {
+                // Several regions/zones: the first is kept as the main region, AreaName shows them all.
+                dto.RegionIds = dto.RegionIds.Distinct().ToList();
+                dto.RegionId = dto.RegionIds.Count > 0 ? dto.RegionIds[0] : null;
+                var names = await _dbContext.Set<SalesRegion>().Where(x => dto.RegionIds.Contains(x.Id))
+                    .Select(x => new { x.Id, x.Name }).ToListAsync();
+                dto.AreaName = DelegateRegionRules.AreaText(dto.RegionIds.Select(id => names.FirstOrDefault(n => n.Id == id)?.Name ?? string.Empty));
+            }
+            else if (dto.RegionId is int regionId)
+            {
+                dto.AreaName = await _dbContext.Set<SalesRegion>().Where(x => x.Id == regionId).Select(x => x.Name).FirstOrDefaultAsync();
+            }
+
+            dto.VehiclePlate = string.IsNullOrWhiteSpace(dto.VehiclePlate) ? null : dto.VehiclePlate.Trim();
+            dto.DelegateType = DelegateCapabilities.PrimaryType(dto);
+        }
+
+        private async Task<Result<bool>> ValidateAsync(DelegateCreateDto dto)
+        {
+            var basic = await ValidateBasicAsync(dto.Id, dto.Code, dto.FullName, dto.PhoneNumber, dto.UserId);
+            if (!basic.Success)
+                return basic;
+
+            if (!DelegateCapabilities.HasAny(dto))
+                return Result<bool>.Fail("اختر صلاحية واحدة على الأقل للمندوب.");
+
+            if (dto.CanVanSell && dto.VanWarehouseId is null)
+                return Result<bool>.Fail("البيع من السيارة يحتاج تحديد مستودع السيارة.");
+
+            if (dto.VanWarehouseId is int warehouseId && !await _dbContext.Set<Warehouse>().AnyAsync(x => x.Id == warehouseId))
+                return Result<bool>.Fail("مستودع السيارة غير موجود.");
+
+            if (dto.MaxDiscountPercent is < 0 or > 100)
+                return Result<bool>.Fail("نسبة الخصم يجب أن تكون بين 0 و 100.");
+
+            if (dto.CashCustodyLimit is < 0)
+                return Result<bool>.Fail("سقف العهدة لا يمكن أن يكون سالباً.");
+
+            if (dto.EmployeeId is int employeeId)
+            {
+                if (!await _dbContext.Set<Employee>().AnyAsync(x => x.Id == employeeId))
+                    return Result<bool>.Fail("الموظف غير موجود.");
+                if (await _dbContext.Set<DelegateEntity>().IgnoreQueryFilters().AnyAsync(x => x.Id != dto.Id && x.EmployeeId == employeeId))
+                    return Result<bool>.Fail("هذا الموظف مربوط بمندوب آخر.");
+            }
+
+            if (dto.ExternalPartyId is int partyId &&
+                !await _dbContext.Set<User>().AnyAsync(x => x.Id == partyId && (x.Role == UserRole.Customer || x.Role == UserRole.Supplier)))
+                return Result<bool>.Fail("حساب الجهة الخارجية يجب أن يكون عميلاً أو مورداً.");
+
+            if (dto.RegionId is int regionId && !await _dbContext.Set<SalesRegion>().AnyAsync(x => x.Id == regionId))
+                return Result<bool>.Fail("المنطقة غير موجودة.");
+            if (dto.RegionIds is { Count: > 0 } regionIds
+                && await _dbContext.Set<SalesRegion>().CountAsync(x => regionIds.Contains(x.Id)) != regionIds.Count)
+                return Result<bool>.Fail("إحدى المناطق المختارة غير موجودة.");
+
+            if (dto.ProfileId is int profileId && !await _dbContext.Set<DelegateProfile>().AnyAsync(x => x.Id == profileId))
+                return Result<bool>.Fail("القالب غير موجود.");
+            if (dto.CommissionPlanId is int planId && !await _dbContext.Set<DelegateCommissionPlan>().AnyAsync(x => x.Id == planId))
+                return Result<bool>.Fail("خطة العمولة غير موجودة.");
+
+            return Result<bool>.Ok(true);
+        }
+
+        private async Task<Result<bool>> ValidateBasicAsync(int id, string code, string fullName, string? phoneNumber, int? userId)
         {
             if (string.IsNullOrWhiteSpace(fullName))
                 return Result<bool>.Fail("Full name is required.");

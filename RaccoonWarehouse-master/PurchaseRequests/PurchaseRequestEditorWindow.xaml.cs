@@ -15,6 +15,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using PurchasingText = RaccoonWarehouse.Localization.PurchasingText;
 
 namespace RaccoonWarehouse.PurchaseRequests;
 
@@ -77,14 +78,14 @@ public partial class PurchaseRequestEditorWindow : Window
         {
             var result = await _userService.GetAllAsync();
             var suppliers = result.Data?.Where(x => x.Role == UserRole.Supplier).OrderBy(x => x.Name).ToList() ?? new();
-            suppliers.Insert(0, new UserReadDto { Id = 0, Name = "All suppliers" });
+            suppliers.Insert(0, new UserReadDto { Id = 0, Name = UiText.T("كل الموردين", "All suppliers") });
             SupplierFilterComboBox.ItemsSource = suppliers;
             SupplierFilterComboBox.SelectedIndex = 0;
             _suppliersLoaded = true;
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"Could not load suppliers: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(UiText.T($"تعذر تحميل الموردين: {ex.Message}", $"Could not load suppliers: {ex.Message}"), UiText.T("خطأ", "Error"), MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
@@ -96,7 +97,7 @@ public partial class PurchaseRequestEditorWindow : Window
             var result = await _service.GetByIdAsync(requestId);
             if (!result.Success || result.Data == null)
             {
-                MessageBox.Show(result.Message, "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(PurchasingText.Message(result.Message), UiText.T("خطأ", "Error"), MessageBoxButton.OK, MessageBoxImage.Error);
                 Close();
                 return;
             }
@@ -113,7 +114,7 @@ public partial class PurchaseRequestEditorWindow : Window
                 _ => 1
             };
             CategoryComboBox.SelectedIndex = request.Category == PurchaseRequestCategory.Other ? 1 : 0;
-            StatusText.Text = request.Status.ToString();
+            StatusText.Text = PurchasingText.Label(request.Status);
 
             _lines.Clear();
             foreach (var line in request.Lines ?? new List<PurchaseRequestLineWriteDto>())
@@ -121,7 +122,7 @@ public partial class PurchaseRequestEditorWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"Could not load the purchase request: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(UiText.T($"تعذر تحميل طلب الشراء: {ex.Message}", $"Could not load the purchase request: {ex.Message}"), UiText.T("خطأ", "Error"), MessageBoxButton.OK, MessageBoxImage.Error);
             Close();
         }
         finally
@@ -133,13 +134,13 @@ public partial class PurchaseRequestEditorWindow : Window
     private void ResetForNewRequest()
     {
         _editingId = null;
-        RequestNumberTextBox.Text = "Generated on save";
+        RequestNumberTextBox.Text = UiText.T("يُولَّد عند الحفظ", "Generated on save");
         RequestDatePicker.SelectedDate = DateTime.Today;
         RequesterTextBox.Text = _userSession.CurrentUser?.Name ?? string.Empty;
         DepartmentTextBox.Clear();
         PriorityComboBox.SelectedIndex = 1;
         CategoryComboBox.SelectedIndex = 0;
-        StatusText.Text = "Draft";
+        StatusText.Text = PurchasingText.Label(PurchaseRequestStatus.Draft);
         _lines.Clear();
         UpdateTotalAmount();
     }
@@ -155,8 +156,8 @@ public partial class PurchaseRequestEditorWindow : Window
         OtherLineEditor.Visibility = drugs ? Visibility.Collapsed : Visibility.Visible;
         AddOtherLineButton.Visibility = drugs ? Visibility.Collapsed : Visibility.Visible;
         ModeHintText.Text = drugs
-            ? "Drugs mode: choose products from the catalog. Filter by supplier, name, or barcode."
-            : "Other mode: enter free-text request lines without linking them to the product catalog.";
+            ? UiText.T("وضع الأدوية: اختر الأصناف من الكتالوج. فلترة حسب المورد أو الاسم أو الباركود.", "Drugs mode: choose products from the catalog. Filter by supplier, name, or barcode.")
+            : UiText.T("وضع «أخرى»: أدخل أسطراً نصية حرة بدون ربطها بكتالوج الأصناف.", "Other mode: enter free-text request lines without linking them to the product catalog.");
     }
 
     private PurchaseRequestCategory GetSelectedCategory()
@@ -185,7 +186,7 @@ public partial class PurchaseRequestEditorWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"Could not open the product selector: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(UiText.T($"تعذر فتح شاشة اختيار الأصناف: {ex.Message}", $"Could not open the product selector: {ex.Message}"), UiText.T("خطأ", "Error"), MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
@@ -193,7 +194,7 @@ public partial class PurchaseRequestEditorWindow : Window
     {
         if (row.ProductUnitId <= 0)
         {
-            MessageBox.Show("The selected product has no purchase unit.", "Notice", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(UiText.T("الصنف المختار ليس له وحدة شراء.", "The selected product has no purchase unit."), UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
             return Task.FromResult(false);
         }
 
@@ -228,13 +229,13 @@ public partial class PurchaseRequestEditorWindow : Window
         var itemName = OtherNameTextBox.Text.Trim();
         if (string.IsNullOrWhiteSpace(itemName) || !TryParseDecimal(OtherQuantityTextBox.Text, out var quantity) || quantity <= 0)
         {
-            MessageBox.Show("Enter an item name and a positive quantity.", "Notice", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(UiText.T("أدخل اسم الصنف وكمية أكبر من صفر.", "Enter an item name and a positive quantity."), UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
         if (!TryParseDecimal(OtherPriceTextBox.Text, out var price) || price < 0)
         {
-            MessageBox.Show("Enter a valid non-negative unit price.", "Notice", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(UiText.T("أدخل سعر وحدة صحيحاً غير سالب.", "Enter a valid non-negative unit price."), UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
@@ -281,7 +282,7 @@ public partial class PurchaseRequestEditorWindow : Window
             return;
         if (_lines.Count == 0)
         {
-            MessageBox.Show("Add at least one request line first.", "Notice", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(UiText.T("أضف صنفاً واحداً على الأقل أولاً.", "Add at least one request line first."), UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
@@ -296,7 +297,7 @@ public partial class PurchaseRequestEditorWindow : Window
                 RequestDate = RequestDatePicker.SelectedDate ?? DateTime.Today,
                 RequesterId = _userSession.CurrentUser?.Id,
                 RequesterName = _userSession.CurrentUser?.Name,
-                Priority = (PriorityComboBox.SelectedItem as ComboBoxItem)?.Content?.ToString(),
+                Priority = (PriorityComboBox.SelectedItem as ComboBoxItem)?.Tag?.ToString(),
                 Department = DepartmentTextBox.Text.Trim(),
                 Lines = _lines.Select(x => x.ToDto()).ToList()
             };
@@ -308,7 +309,7 @@ public partial class PurchaseRequestEditorWindow : Window
             if (!result.Success)
             {
                 _loading.Hide();
-                MessageBox.Show(result.Message, "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(PurchasingText.Message(result.Message), UiText.T("خطأ", "Error"), MessageBoxButton.OK, MessageBoxImage.Error);
                 return;
             }
 
@@ -320,24 +321,24 @@ public partial class PurchaseRequestEditorWindow : Window
                 var submitResult = await _service.SubmitAsync(_editingId.Value);
                 if (!submitResult.Success)
                 {
-                    MessageBox.Show(submitResult.Message, "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                    MessageBox.Show(PurchasingText.Message(submitResult.Message), UiText.T("خطأ", "Error"), MessageBoxButton.OK, MessageBoxImage.Error);
                     return;
                 }
 
-                StatusText.Text = "Submitted";
+                StatusText.Text = PurchasingText.Label(PurchaseRequestStatus.Submitted);
                 _loading.Hide();
-                MessageBox.Show(submitResult.Message, "Submitted", MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show(PurchasingText.Message(submitResult.Message), UiText.T("تم الإرسال", "Submitted"), MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
 
-            StatusText.Text = "Draft";
+            StatusText.Text = PurchasingText.Label(PurchaseRequestStatus.Draft);
             _loading.Hide();
-            MessageBox.Show(result.Message, "Saved", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(PurchasingText.Message(result.Message), UiText.T("تم الحفظ", "Saved"), MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex)
         {
             _loading.Hide();
-            MessageBox.Show($"Could not save the purchase request: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(UiText.T($"تعذر حفظ طلب الشراء: {ex.Message}", $"Could not save the purchase request: {ex.Message}"), UiText.T("خطأ", "Error"), MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
         {

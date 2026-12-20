@@ -30,7 +30,7 @@ internal static class GoalsTasksDemoData
 
         var manager = Staff(T("ريم سالم", "Reem Salem"), T("مديرة الفرع", "Branch manager"), 1);
         var pharmacist = Staff(T("د. سارة علي", "Dr Sara Ali"), T("صيدلانية", "Pharmacist"), 2);
-        var cashier = Staff(T("عمر حسن", "Omar Hasan"), T("كاشير", "Cashier"), 3);
+        var cashier = Staff(T("عمر حسن", "Omar Hasan"), T("صيدلي", "Pharmacist"), 3);
         var warehouse = Staff(T("ليلى يوسف", "Leila Yousef"), T("أمينة المستودع", "Storekeeper"), 4);
         var buyer = Staff(T("رامي خالد", "Rami Khaled"), T("مسؤول مشتريات", "Purchasing officer"), 5);
         var assistant = Staff(T("نور أحمد", "Noor Ahmad"), T("خدمة العملاء", "Customer service"), 6);

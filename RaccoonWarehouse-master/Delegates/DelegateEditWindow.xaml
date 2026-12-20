@@ -1,0 +1,138 @@
+<Window x:Class="RaccoonWarehouse.Delegates.DelegateEditWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:help="clr-namespace:RaccoonWarehouse.Helpers"
+        Title="مندوب"
+        Width="1000" Height="780"
+        WindowStartupLocation="CenterScreen"
+        FlowDirection="RightToLeft"
+        Background="{StaticResource AppPageBackgroundBrush}">
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <TextBlock x:Name="HeaderText" Text="مندوب جديد" FontSize="26" FontWeight="Bold" Foreground="{StaticResource AppTextBrush}"/>
+
+        <ScrollViewer Grid.Row="1" Margin="0,14,0,0" VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+
+                <!-- 1) Basic data -->
+                <Border Style="{StaticResource AppCardBorderStyle}" Padding="18" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock Text="البيانات الأساسية" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,10" Foreground="{StaticResource AppTextBrush}"/>
+                        <UniformGrid Columns="3">
+                            <StackPanel Margin="0,0,12,10"><TextBlock Text="الكود *" Style="{StaticResource AppFieldLabelStyle}"/><TextBox x:Name="CodeTextBox" Style="{StaticResource AppTextInputStyle}"/></StackPanel>
+                            <StackPanel Margin="0,0,12,10"><TextBlock Text="الاسم الكامل *" Style="{StaticResource AppFieldLabelStyle}"/><TextBox x:Name="FullNameTextBox" Style="{StaticResource AppTextInputStyle}"/></StackPanel>
+                            <StackPanel Margin="0,0,0,10"><TextBlock Text="الحالة" Style="{StaticResource AppFieldLabelStyle}"/><ComboBox x:Name="StatusComboBox" DisplayMemberPath="Name" SelectedValuePath="Id" Style="{StaticResource AppComboBoxStyle}"/></StackPanel>
+                            <StackPanel Margin="0,0,12,10"><TextBlock Text="الهاتف" Style="{StaticResource AppFieldLabelStyle}"/><TextBox x:Name="PhoneTextBox" Style="{StaticResource AppTextInputStyle}"/></StackPanel>
+                            <StackPanel Margin="0,0,12,10"><TextBlock Text="هاتف إضافي" Style="{StaticResource AppFieldLabelStyle}"/><TextBox x:Name="AltPhoneTextBox" Style="{StaticResource AppTextInputStyle}"/></StackPanel>
+                            <StackPanel Margin="0,0,0,10"><TextBlock Text="تاريخ التعيين" Style="{StaticResource AppFieldLabelStyle}"/><DatePicker x:Name="HireDatePicker"/></StackPanel>
+                        </UniformGrid>
+                        <TextBlock Text="ملاحظات" Style="{StaticResource AppFieldLabelStyle}"/>
+                        <TextBox x:Name="NotesTextBox" Height="60" TextWrapping="Wrap" AcceptsReturn="True" Style="{StaticResource AppTextInputStyle}"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- 2) Who is the delegate -->
+                <Border Style="{StaticResource AppCardBorderStyle}" Padding="18" Margin="0,0,0,12">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                            <TextBlock Text="الارتباط" FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource AppTextBrush}"/>
+                            <Button help:HelpIcon.Text="مستخدم النظام: حساب الدخول الذي يستخدمه المندوب في بوابة التلفون. بدون ربطه لا يستطيع المندوب الدخول.&#x0a;الموظف: يربط المندوب بملفه في الموظفين. مندوب خارجي: شخص ليس موظفاً ويُربط بحساب طرف خارجي."/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                            <RadioButton x:Name="InternalRadio" GroupName="Kind" Content="موظف داخلي" Margin="0,0,24,0" Checked="Kind_Checked"/>
+                            <RadioButton x:Name="ExternalRadio" GroupName="Kind" Content="جهة خارجية (موزع أو شركة توزيع)" Checked="Kind_Checked"/>
+                        </StackPanel>
+                        <UniformGrid Columns="3">
+                            <StackPanel x:Name="EmployeePanel" Margin="0,0,12,10">
+                                <TextBlock Text="الموظف" Style="{StaticResource AppFieldLabelStyle}"/>
+                                <ComboBox x:Name="EmployeeComboBox" DisplayMemberPath="Name" SelectedValuePath="Id" IsEditable="True" IsTextSearchEnabled="True" Style="{StaticResource AppComboBoxStyle}"/>
+                            </StackPanel>
+                            <StackPanel x:Name="ExternalPartyPanel" Margin="0,0,12,10">
+                                <TextBlock Text="حساب الجهة (عميل أو مورد)" Style="{StaticResource AppFieldLabelStyle}"/>
+                                <ComboBox x:Name="ExternalPartyComboBox" DisplayMemberPath="Name" SelectedValuePath="Id" IsEditable="True" IsTextSearchEnabled="True" Style="{StaticResource AppComboBoxStyle}"/>
+                            </StackPanel>
+                            <StackPanel Margin="0,0,12,10">
+                                <TextBlock Text="مستخدم الدخول (للتلفون)" Style="{StaticResource AppFieldLabelStyle}"/>
+                                <ComboBox x:Name="UserComboBox" DisplayMemberPath="Name" SelectedValuePath="Id" IsEditable="True" IsTextSearchEnabled="True" Style="{StaticResource AppComboBoxStyle}"/>
+                                <Button Content="إنشاء حساب دخول" Width="150" Margin="0,6,0,0" HorizontalAlignment="Left" Style="{StaticResource AppSecondaryButtonStyle}" Click="CreateLoginUser_Click"/>
+                            </StackPanel>
+                        </UniformGrid>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="المناطق والزونات" Style="{StaticResource AppFieldLabelStyle}"/>
+                            <Button help:HelpIcon.Text="علّم كل منطقة أو زون يعمل عليه المندوب؛ يمكن اختيار أكثر من واحدة، والمنطقة نفسها يعمل عليها أكثر من مندوب.&#x0a;تعليم زون يشمل كل مناطقه، حتى التي تُضاف لاحقاً.&#x0a;عملاء المناطق المختارة يظهرون للمندوب تلقائياً على التلفون وفي شاشة توزيع العملاء، بدون ربط يدوي."/>
+                        </StackPanel>
+                        <Border BorderBrush="{StaticResource AppBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="10,8" Margin="0,0,0,10">
+                            <Grid>
+                                <TextBlock x:Name="NoRegionsText" Visibility="Collapsed" Foreground="{StaticResource AppMutedTextBrush}" Text="لا توجد مناطق بعد. أضفها من شاشة الزونات والمناطق."/>
+                                <ScrollViewer MaxHeight="130" VerticalScrollBarVisibility="Auto">
+                                    <ItemsControl x:Name="RegionsList">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <CheckBox Content="{Binding Name}" IsChecked="{Binding IsChecked, Mode=TwoWay}" Margin="0,4,18,4"/>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </Grid>
+                        </Border>
+                        <TextBlock Text="إذا اخترت موظفاً ولم تختر مستخدماً، يُربط تلقائياً بمستخدم الموظف." FontSize="12" Foreground="{StaticResource AppMutedTextBrush}"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- 3) Capabilities -->
+                <Border Style="{StaticResource AppCardBorderStyle}" Padding="18" Margin="0,0,0,12">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                            <TextBlock Text="الصلاحيات (أي مجموعة مسموحة)" FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource AppTextBrush}"/>
+                            <Button help:HelpIcon.Text="تحدد ما يظهر للمندوب على التلفون، ويمكن جمع أي صلاحيات معاً:&#x0a;طلبيات مسبقة: يرسل طلبية تُعتمد وتُوصَّل لاحقاً. بيع من السيارة: يبيع مباشرة من رصيد سيارته.&#x0a;توصيل: تُعيَّن له طلبيات ليوصلها ويبلّغ بالتسليم. تحصيل: يقبض نقداً أو شيكات من العملاء.&#x0a;مرتجعات: يرسل طلب إرجاع. إضافة عملاء: يسجّل عميلاً جديداً.&#x0a;اختيار قالب يملأ هذه الخانات ويمكنك تغييرها بعده."/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                            <ComboBox x:Name="ProfileComboBox" Width="280" DisplayMemberPath="Name" SelectedValuePath="Id" Style="{StaticResource AppComboBoxStyle}"/>
+                            <Button Content="تعبئة من القالب" Width="150" Margin="10,0,0,0" Style="{StaticResource AppSecondaryButtonStyle}" Click="ApplyProfile_Click"/>
+                        </StackPanel>
+                        <UniformGrid Columns="3">
+                            <CheckBox x:Name="CanPreSellCheck"      Content="طلبيات مسبقة"   Margin="0,0,0,8" Checked="Capability_Changed" Unchecked="Capability_Changed"/>
+                            <CheckBox x:Name="CanVanSellCheck"      Content="بيع من السيارة"  Margin="0,0,0,8" Checked="Capability_Changed" Unchecked="Capability_Changed"/>
+                            <CheckBox x:Name="CanDeliverCheck"      Content="توصيل"           Margin="0,0,0,8" Checked="Capability_Changed" Unchecked="Capability_Changed"/>
+                            <CheckBox x:Name="CanCollectCheck"      Content="تحصيل"           Margin="0,0,0,8" Checked="Capability_Changed" Unchecked="Capability_Changed"/>
+                            <CheckBox x:Name="CanReturnCheck"       Content="مرتجعات"         Margin="0,0,0,8" Checked="Capability_Changed" Unchecked="Capability_Changed"/>
+                            <CheckBox x:Name="CanAddCustomersCheck" Content="إضافة عملاء جدد" Margin="0,0,0,8" Checked="Capability_Changed" Unchecked="Capability_Changed"/>
+                        </UniformGrid>
+                        <TextBlock x:Name="CapabilityWarningText" Foreground="#C0392B" TextWrapping="Wrap" Visibility="Collapsed" Margin="0,6,0,0"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- 4) Vehicle and limits -->
+                <Border Style="{StaticResource AppCardBorderStyle}" Padding="18">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                            <TextBlock Text="السيارة والحدود" FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource AppTextBrush}"/>
+                            <Button help:HelpIcon.Text="مستودع السيارة: مطلوب لمن يبيع من السيارة، وعليه يُسجَّل رصيد ما يحمله.&#x0a;أقصى خصم %: أعلى خصم يستطيع المندوب إعطاءه في الطلبية. سقف العهدة النقدية: الحد الذي يظهر بعده المندوب بالأحمر في لوحة المتابعة (تنبيه فقط).&#x0a;ترك الخانتين فارغتين يعني استخدام الحدود الافتراضية من إعدادات المندوبين.&#x0a;خطة العمولة: تحدد كيف تُحسب عمولته في تقرير الأداء."/>
+                        </StackPanel>
+                        <UniformGrid Columns="4">
+                            <StackPanel Margin="0,0,12,10"><TextBlock Text="مستودع السيارة" Style="{StaticResource AppFieldLabelStyle}"/><ComboBox x:Name="VanWarehouseComboBox" DisplayMemberPath="Name" SelectedValuePath="Id" SelectionChanged="VanWarehouse_Changed" Style="{StaticResource AppComboBoxStyle}"/></StackPanel>
+                            <StackPanel Margin="0,0,12,10"><TextBlock Text="رقم اللوحة" Style="{StaticResource AppFieldLabelStyle}"/><TextBox x:Name="VehiclePlateTextBox" Style="{StaticResource AppTextInputStyle}"/></StackPanel>
+                            <StackPanel Margin="0,0,12,10"><TextBlock Text="أقصى خصم %" Style="{StaticResource AppFieldLabelStyle}"/><TextBox x:Name="MaxDiscountTextBox" Style="{StaticResource AppTextInputStyle}"/></StackPanel>
+                            <StackPanel Margin="0,0,0,10"><TextBlock Text="سقف العهدة النقدية" Style="{StaticResource AppFieldLabelStyle}"/><TextBox x:Name="CustodyLimitTextBox" Style="{StaticResource AppTextInputStyle}"/></StackPanel>
+                        </UniformGrid>
+                        <TextBlock x:Name="DefaultsHintText" FontSize="12" Foreground="{StaticResource AppMutedTextBrush}" TextWrapping="Wrap"/>
+                        <StackPanel Margin="0,10,0,0" Width="320" HorizontalAlignment="Left"><TextBlock Text="خطة العمولة" Style="{StaticResource AppFieldLabelStyle}"/><ComboBox x:Name="CommissionPlanComboBox" DisplayMemberPath="Name" SelectedValuePath="Id" Style="{StaticResource AppComboBoxStyle}"/></StackPanel>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,14,0,0">
+            <Button x:Name="SaveButton" Content="حفظ" Width="120" Margin="6" Style="{StaticResource AppHeroButtonStyle}" Click="Save_Click"/>
+            <Button Content="إغلاق" Width="120" Margin="6" Style="{StaticResource AppSecondaryButtonStyle}" Click="Close_Click"/>
+        </StackPanel>
+    </Grid>
+</Window>

@@ -108,15 +108,75 @@ namespace RaccoonWarehouse.Application.Service.ProductUnits
             try
             {
                 var packages = decimal.Truncate(input);
-                // Partial quantities use three decimal places as the piece
-                // count: 0.001 = 1 piece, 0.010 = 10 pieces.
-                var partCount = (input - packages) * 1000m;
+                // The fractional digits represent the piece count. The
+                // decimal scale is significant: 0.4 = 4 pieces, 0.010 = 10
+                // pieces. This also lets the normalized remainder 0.001 mean
+                // exactly one piece.
+                var scale = (decimal.GetBits(input)[3] >> 16) & 0x7F;
+                var scaleFactor = Pow10(scale);
+                var partCount = decimal.Truncate((input - packages) * scaleFactor);
                 if (partCount == 0m || partCount != decimal.Truncate(partCount))
                     return false;
                 tapes = checked(packages * partsPerPackage + partCount);
                 return tapes > 0m;
             }
             catch (OverflowException) { return false; }
+        }
+
+        public static bool TrySplitPartialQuantity(
+            decimal input,
+            decimal partsPerPackage,
+            out decimal fullPackages,
+            out decimal remainderPieces)
+        {
+            fullPackages = 0m;
+            remainderPieces = 0m;
+            if (!TryConvertPartialQuantity(input, partsPerPackage, out var pieces))
+                return false;
+
+            fullPackages = decimal.Truncate(pieces / partsPerPackage);
+            remainderPieces = pieces % partsPerPackage;
+            return fullPackages > 0m || remainderPieces > 0m;
+        }
+
+        public static bool TrySplitNormalizedRetailQuantity(
+            decimal quantity, decimal partsPerUnit, out decimal wholeUnits, out decimal remainderPieces)
+        {
+            wholeUnits = 0m;
+            remainderPieces = 0m;
+            if (quantity <= 0m || partsPerUnit < 2m || partsPerUnit != decimal.Truncate(partsPerUnit))
+                return false;
+
+            // A normalized line encodes pieces in thousandths, including after SQL pads its scale.
+            var completeUnits = decimal.Truncate(quantity);
+            var pieces = (quantity - completeUnits) * 1000m;
+            if (pieces != decimal.Truncate(pieces) || pieces >= partsPerUnit)
+                return false;
+
+            wholeUnits = completeUnits;
+            remainderPieces = pieces;
+            return true;
+        }
+
+        public static bool TryConvertNormalizedRetailQuantityToBaseQuantity(
+            decimal quantity, decimal partsPerUnit, decimal quantityPerUnit, out decimal baseQuantity)
+        {
+            baseQuantity = 0m;
+            if (quantityPerUnit <= 0m || !TrySplitNormalizedRetailQuantity(
+                    quantity, partsPerUnit, out var wholeUnits, out var remainderPieces))
+                return false;
+
+            baseQuantity = Math.Round((wholeUnits + remainderPieces / partsPerUnit) * quantityPerUnit,
+                6, MidpointRounding.AwayFromZero);
+            return baseQuantity > 0m;
+        }
+
+        private static decimal Pow10(int scale)
+        {
+            var result = 1m;
+            for (var index = 0; index < scale; index++)
+                result *= 10m;
+            return result;
         }
 
         public static bool TryConvertPartialQuantityToBaseQuantity(

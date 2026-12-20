@@ -126,6 +126,7 @@ namespace RaccoonWarehouse.Application.Service.Sales
                         invoice.Id = existingDraft.Id;
                 }
 
+                TraceInvoiceQuantities("checkout.before_invoice_save", invoice);
                 var invoiceResult = invoice.Id > 0
                     ? await _invoiceService.UpdateAsync(invoice)
                     : await _invoiceService.CreateAsync(invoice);
@@ -140,6 +141,8 @@ namespace RaccoonWarehouse.Application.Service.Sales
 
                 var savedInvoice = invoiceResult.Data;
                 var savedInvoiceId = savedInvoice.Id > 0 ? savedInvoice.Id : invoice.Id;
+                TraceInvoiceQuantities("checkout.after_invoice_save_input", invoice, savedInvoiceId);
+                TraceInvoiceQuantities("checkout.saved_invoice", savedInvoice, savedInvoiceId);
                 if (insuranceSnapshot != null)
                 {
                     if (_immediateAccounting == null)
@@ -197,6 +200,7 @@ namespace RaccoonWarehouse.Application.Service.Sales
                 if (insuranceSnapshot != null)
                     await _uow.CommitAsync();
                 await transaction.CommitAsync();
+                TraceInvoiceQuantities("checkout.committed", savedInvoice, savedInvoiceId);
                 LogTiming("checkout transaction commit", timing, stepTiming);
                 PosPerformanceLogger.Write("checkout total", timing.ElapsedMilliseconds, timing.ElapsedMilliseconds);
                 await _auditLogService.WriteAsync(new AuditEvent(
@@ -283,6 +287,20 @@ namespace RaccoonWarehouse.Application.Service.Sales
                 PaymentType.InsuranceReceivable => PaymentMethod.Credit,
                 _ => PaymentMethod.Cash
             };
+        }
+
+        [Conditional("DEBUG")]
+        private static void TraceInvoiceQuantities(string stage, InvoiceWriteDto invoice, int? invoiceId = null)
+        {
+            if (invoice.IsPOS != true || invoice.InvoiceLines == null)
+                return;
+
+            foreach (var line in invoice.InvoiceLines)
+            {
+                PosPerformanceLogger.WriteQuantityTrace(stage, line.ProductId, line.ProductUnitId,
+                    line.Quantity, line.BaseQuantity, line.QuantityPerUnitSnapshot,
+                    $"invoice_number={invoice.InvoiceNumber}\tinvoice_id={invoiceId ?? invoice.Id}\tpartial_resolved={line.PartialSaleResolved}\tparts_per_unit={line.ProductUnit?.FractionalPartsPerUnit}\tlot_id={line.PreferredStockLotId}");
+            }
         }
 
         private static void LogTiming(string step, Stopwatch totalTiming, Stopwatch stepTiming)

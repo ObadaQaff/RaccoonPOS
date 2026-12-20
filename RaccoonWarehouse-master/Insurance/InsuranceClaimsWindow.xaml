@@ -15,7 +15,11 @@
                     <TextBlock Text="Insurance Claims" Foreground="White" Opacity="0.88" FontSize="14" Margin="0,4,0,0"/>
                     <TextBlock Text="مراجعة المطالبات وتسجيل قرارات شركات التأمين" Foreground="White" Opacity="0.78" FontSize="13" Margin="0,12,0,0"/>
                 </StackPanel>
-                <Button x:Name="RefreshButton" Content="تحديث / Refresh" HorizontalAlignment="Left" VerticalAlignment="Center" Padding="18,10" Style="{StaticResource AppSecondaryButtonStyle}" Click="Refresh_Click"/>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
+                    <Button x:Name="RefreshButton" Content="تحديث / Refresh" VerticalAlignment="Center" Padding="18,10" Style="{StaticResource AppSecondaryButtonStyle}" Click="Refresh_Click"/>
+                    <Button x:Name="PrintClaimButton" Content="طباعة المطالبة / Print claim" Margin="10,0,0,0" Padding="18,10" Style="{StaticResource AppSecondaryButtonStyle}" Click="PrintClaim_Click"/>
+                    <Button Content="طباعة / تصدير" Tag="print" Margin="10,0,0,0" Padding="18,10" Style="{StaticResource AppSecondaryButtonStyle}" Click="ExportBtn_Click"/>
+                </StackPanel>
             </Grid>
         </Border>
         <Border Grid.Row="1" Style="{StaticResource AppCardBorderStyle}" Padding="16">

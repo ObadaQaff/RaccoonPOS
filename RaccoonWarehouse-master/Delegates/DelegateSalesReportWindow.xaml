@@ -1,0 +1,43 @@
+<Window x:Class="RaccoonWarehouse.Delegates.DelegateSalesReportWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:help="clr-namespace:RaccoonWarehouse.Helpers"
+        Title="مبيعات المندوبين التفصيلية" Width="1200" Height="720"
+        WindowStartupLocation="CenterScreen" FlowDirection="RightToLeft"
+        Background="{StaticResource AppPageBackgroundBrush}">
+    <Grid Margin="20">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+
+        <StackPanel Margin="0,0,0,12">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="مبيعات المندوبين التفصيلية" FontSize="26" FontWeight="Bold" Foreground="{StaticResource AppTextBrush}"/>
+                <Button help:HelpIcon.Text="يعرض كل فاتورة بيع أو مرتجع مسجّلة باسم مندوب خلال الفترة، سواء صدرت من طلبية تلفون أو من نقطة البيع مباشرة.&#x0a;المرتجعات تظهر بقيمة سالبة، والصافي في الأسفل = المبيعات ناقص المرتجعات.&#x0a;هذا الصافي هو نفسه الذي يُحسب عليه تحقيق الهدف وعمولة المبيعات في شاشة الأداء والعمولات.&#x0a;فواتير المندوبين من التلفون تكون آجلة دائماً؛ النقد يدخل كتحصيل ويظهر في شاشة التحصيلات والعهدة. التقرير للعرض فقط."/>
+            </StackPanel>
+            <TextBlock Margin="0,4,0,0" Foreground="{StaticResource AppMutedTextBrush}" TextWrapping="Wrap" Text="فواتير البيع والمرتجع المسجّلة على المندوبين خلال الفترة. للعرض فقط."/>
+        </StackPanel>
+
+        <WrapPanel Grid.Row="1" Margin="0,0,0,10">
+            <StackPanel Margin="0,0,10,0"><TextBlock Text="المندوب" Style="{StaticResource AppFieldLabelStyle}"/><ComboBox x:Name="DelegateCombo" Width="240" DisplayMemberPath="Name" Style="{StaticResource AppComboBoxStyle}"/></StackPanel>
+            <StackPanel Margin="0,0,10,0"><TextBlock Text="من تاريخ" Style="{StaticResource AppFieldLabelStyle}"/><DatePicker x:Name="FromPicker" Width="150"/></StackPanel>
+            <StackPanel Margin="0,0,10,0"><TextBlock Text="إلى تاريخ" Style="{StaticResource AppFieldLabelStyle}"/><DatePicker x:Name="ToPicker" Width="150"/></StackPanel>
+            <Button Content="عرض" Width="100" VerticalAlignment="Bottom" Style="{StaticResource AppHeroButtonStyle}" Click="Show_Click"/>
+            <Button Content="طباعة / تصدير" Width="140" Margin="10,0,0,0" VerticalAlignment="Bottom" Style="{StaticResource AppSecondaryButtonStyle}" Tag="print" Click="ExportBtn_Click"/>
+        </WrapPanel>
+
+        <Border Grid.Row="2" Style="{StaticResource AppCardBorderStyle}" Padding="10">
+            <DataGrid x:Name="ReportGrid" AutoGenerateColumns="False" IsReadOnly="True" Style="{StaticResource AppModernDataGridStyle}">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="التاريخ" Binding="{Binding CreatedDate, StringFormat='yyyy-MM-dd hh:mm tt'}" Width="1.3*"/>
+                    <DataGridTextColumn Header="رقم الفاتورة" Binding="{Binding InvoiceNumber}" Width="*"/>
+                    <DataGridTextColumn Header="المندوب" Binding="{Binding DelegateName}" Width="1.5*"/>
+                    <DataGridTextColumn Header="العميل" Binding="{Binding CustomerName}" Width="1.8*"/>
+                    <DataGridTextColumn Header="النوع" Binding="{Binding TypeText}" Width="0.7*"/>
+                    <DataGridTextColumn Header="الدفع" Binding="{Binding PaymentText}" Width="0.7*"/>
+                    <DataGridTextColumn Header="الإجمالي" Binding="{Binding Total, StringFormat=0.000}" Width="*"/>
+                </DataGrid.Columns>
+            </DataGrid>
+        </Border>
+
+        <TextBlock x:Name="SummaryText" Grid.Row="3" Margin="0,10,0,0" FontWeight="SemiBold" Foreground="{StaticResource AppTextBrush}"/>
+    </Grid>
+</Window>

@@ -168,7 +168,7 @@ namespace RaccoonWarehouse.Helpers.Pdf
             if(!string.IsNullOrWhiteSpace(branding.TaxNumber))Text(UiText.T("الرقم الضريبي: ","Tax number: ")+branding.TaxNumber,false,true);
             Text(UiText.T("فاتورة مبيعات","Sales Invoice"),true,true);
             Text(UiText.T("رقم الفاتورة: ","Invoice: ")+invoice.InvoiceNumber);
-            Text(invoice.CreatedDate.ToString("yyyy/MM/dd HH:mm"));
+            Text(invoice.CreatedDate.ToString("yyyy/MM/dd hh:mm tt", System.Globalization.CultureInfo.InvariantCulture));
             Text(UiText.T("العميل: ","Customer: ")+(invoice.Customer?.Name??"—"));
             Text(UiText.T("الدفع: ","Payment: ")+UiText.Translate(invoice.PaymentType?.ToString()??"—"));
             foreach(var line in invoice.InvoiceLines??Enumerable.Empty<InvoiceLineReadDto>())

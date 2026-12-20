@@ -8,6 +8,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using RaccoonWarehouse.Helpers.Reports;
 
 namespace RaccoonWarehouse.Reports
 {
@@ -63,6 +64,20 @@ namespace RaccoonWarehouse.Reports
 
             await LoadReportAsync();
         }
+
+        private void ExportBtn_Click(object sender, RoutedEventArgs e) => AccountingReportExporter.Run(sender, BuildReport, this);
+
+        private ReportData BuildReport()
+            => new ReportData { Title = UiText.T("تقرير مبيعات الآجل", "Credit sales"), FileName = "CreditSales" }
+                .AddInfo(UiText.T("من تاريخ", "From date"), FromDatePicker.SelectedDate?.ToString("dd/MM/yyyy"))
+                .AddInfo(UiText.T("إلى تاريخ", "To date"), ToDatePicker.SelectedDate?.ToString("dd/MM/yyyy"))
+                .AddInfo(UiText.T("الزبون", "Customer"), CustomerComboBox.Text)
+                .AddInfo(UiText.T("حالة المديونية", "Debt status"), StatusComboBox.Text)
+                .AddInfo(UiText.T("عدد الفواتير", "Invoices"), TotalInvoicesText.Text)
+                .AddInfo(UiText.T("إجمالي الفواتير", "Invoices total"), TotalDueText.Text)
+                .AddInfo(UiText.T("المحصل", "Collected"), TotalPaidText.Text)
+                .AddInfo(UiText.T("المتبقي", "Remaining"), TotalRemainingText.Text)
+                .AddSection(AccountingReportExporter.FromDataGrid(CreditSalesReportGrid));
 
         private void BackBtn_Click(object sender, RoutedEventArgs e)
         {

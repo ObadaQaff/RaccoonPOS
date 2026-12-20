@@ -72,8 +72,8 @@
                         <DataGridTextColumn Header="الوصف" Binding="{Binding Description}" Width="300"/>
                         <DataGridTextColumn Header="رقم الهاتف" Binding="{Binding PhoneNumber}" Width="150"/>
                         <DataGridTextColumn Header="الحالة" Binding="{Binding Status}" Width="150"/>
-                        <DataGridTextColumn Header="تاريخ الإنشاء" Binding="{Binding CreatedDate}" Width="200"/>
-                        <DataGridTextColumn Header="تاريخ التعديل" Binding="{Binding UpdatedDate}" Width="200"/>
+                        <DataGridTextColumn Header="تاريخ الإنشاء" Binding="{Binding CreatedDate, StringFormat='dd/MM/yyyy hh:mm tt', ConverterCulture=en-US}" Width="200"/>
+                        <DataGridTextColumn Header="تاريخ التعديل" Binding="{Binding UpdatedDate, StringFormat='dd/MM/yyyy hh:mm tt', ConverterCulture=en-US}" Width="200"/>
                     </DataGrid.Columns>
                 </DataGrid>
             </Border>

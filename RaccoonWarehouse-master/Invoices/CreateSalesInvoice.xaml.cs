@@ -11,6 +11,7 @@ using RaccoonWarehouse.Application.Service.Accounting;
 using RaccoonWarehouse.Common;
 using RaccoonWarehouse.Common.Loading;
 using RaccoonWarehouse.Core.Common;
+using RaccoonWarehouse.Core.Permissions;
 using RaccoonWarehouse.Domain.Cashiers.DTOs;
 using RaccoonWarehouse.Domain.Checks.DTOs;
 using RaccoonWarehouse.Domain.Delegates.DTOs;
@@ -78,6 +79,8 @@ namespace RaccoonWarehouse.Invoices
         private readonly IUserSession _userSession; // لو عندك جلسة مستخدم
         private readonly ILoadingService _loadingService;
         private readonly IUserStatementService _userStatementService;
+        private readonly IPermissionService _permissions;
+        private const string SalesInvoicesArea = "Sales.SalesInvoices";
 
         private bool _isLoadingUnits = false;
         private bool _isApplyingProductSelection = false;
@@ -104,8 +107,10 @@ namespace RaccoonWarehouse.Invoices
             IFinancialTransactionService
             financialService,
             IUserStatementService userStatementService,
-            ILoadingService loadingService)
+            ILoadingService loadingService,
+            IPermissionService permissions)
         {
+            _permissions = permissions;
             _stockService = stockService;
             _productService = productService;
             _delegateService = delegateService;
@@ -168,6 +173,7 @@ namespace RaccoonWarehouse.Invoices
 
                 await LoadProductsAsync();
                 UiText.ApplyTranslations(this);
+                ApplySalesPermissions();
             }
             catch (Exception ex)
             {
@@ -390,7 +396,7 @@ namespace RaccoonWarehouse.Invoices
             if (session?.Status == SessionStatus.Open)
                 return true;
 
-            MessageBox.Show(UiText.T("لا توجد جلسة كاشير مفتوحة. الرجاء فتح جلسة أولاً.", "There is no open cashier session. Please open a session first."), UiText.T("خطأ", "Error"));
+            MessageBox.Show(UiText.T("لا توجد جلسة الصيدلي مفتوحة. الرجاء فتح جلسة أولاً.", "There is no open pharmacist session. Please open a session first."), UiText.T("خطأ", "Error"));
             return false;
         }
         private IEnumerable<StockMovementPostDto> BuildInvoiceStockMovements(
@@ -407,7 +413,7 @@ namespace RaccoonWarehouse.Invoices
                 .Select(line =>
                 {
                     var quantityPerUnit = line.QuantityPerUnitSnapshot > 0 ? line.QuantityPerUnitSnapshot : 1m;
-                    var baseQuantity = line.BaseQuantity != 0 ? line.BaseQuantity : line.Quantity * quantityPerUnit;
+                    var baseQuantity = GetAuthoritativeBaseQuantity(line, quantityPerUnit);
 
                     return new StockMovementPostDto
                     {
@@ -428,6 +434,25 @@ namespace RaccoonWarehouse.Invoices
                         Notes = notes
                     };
                 });
+        }
+
+        private static decimal GetAuthoritativeBaseQuantity(InvoiceLineWriteDto line, decimal quantityPerUnit)
+        {
+            var unit = line.ProductUnit;
+            if (unit?.AllowFractionalSale == true &&
+                unit.FractionalPartsPerUnit >= 2m &&
+                unit.FractionalPartsPerUnit == decimal.Truncate(unit.FractionalPartsPerUnit) &&
+                line.Quantity != decimal.Truncate(line.Quantity) &&
+                ProductUnitService.TryConvertPartialQuantityToBaseQuantity(
+                    Math.Abs(line.Quantity),
+                    unit.FractionalPartsPerUnit,
+                    quantityPerUnit,
+                    out var fractionalBaseQuantity))
+            {
+                return line.Quantity < 0m ? -fractionalBaseQuantity : fractionalBaseQuantity;
+            }
+
+            return line.BaseQuantity != 0 ? line.BaseQuantity : line.Quantity * quantityPerUnit;
         }
 
 
@@ -1378,6 +1403,8 @@ namespace RaccoonWarehouse.Invoices
         {
             if (_isSaving)
                 return;
+            if (!EnsureCanSaveSale())
+                return;
 
             var loadingShown = false;
 
@@ -1738,6 +1765,7 @@ namespace RaccoonWarehouse.Invoices
                 HideLoadingIfShown();
                 SaveReceiptBtn.IsEnabled = true;
                 _isSaving = false;
+                ApplySalesPermissions();
             }
         }
         private void CreateSalesInvoice_PreviewKeyDown(object sender, KeyEventArgs e)
@@ -1942,6 +1970,7 @@ namespace RaccoonWarehouse.Invoices
         }
         private async void PrintBtn_Click(object sender, RoutedEventArgs e)
         {
+            if (!_permissions.Can(SalesInvoicesArea, PermissionOperation.Print)) return;
             if (_currentInvoiceId == null)
             {
                 MessageBox.Show(UiText.T("لا توجد فاتورة للطباعة.", "There is no invoice to print."));
@@ -1962,28 +1991,7 @@ namespace RaccoonWarehouse.Invoices
 
 
         private void SaveSalesInvoicePdf(InvoiceReadDto invoice)
-        {
-            var dialog = new Microsoft.Win32.SaveFileDialog
-            {
-                Filter = "PDF File (*.pdf)|*.pdf",
-                FileName = $"Invoice_{invoice.InvoiceNumber}.pdf"
-            };
-
-            if (dialog.ShowDialog() == true)
-            {
-                var path = dialog.FileName;
-
-                PdfGenerator.SalesInvoice(invoice, path);
-
-                MessageBox.Show(UiText.T("تم حفظ ملف PDF بنجاح.", "The PDF file was saved successfully."), UiText.T("تم الحفظ", "Saved"), MessageBoxButton.OK, MessageBoxImage.Information);
-
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-                {
-                    FileName = path,
-                    UseShellExecute = true
-                });
-            }
-        }
+            => RaccoonWarehouse.Helpers.Pdf.DocumentPrintRuntime.Preview(new RaccoonWarehouse.Helpers.Pdf.SalesInvoiceReport(invoice), this);
 
 
         private async void SearchInvoiceBtn_Click(object sender, RoutedEventArgs e)
@@ -2075,6 +2083,7 @@ namespace RaccoonWarehouse.Invoices
             UpdateChecksButtonVisibility();
 
             PrintBtn.Visibility = Visibility.Visible;
+            ApplySalesPermissions();
         }
 
         private void NewInvoiceBtn_Click(object sender, RoutedEventArgs e)
@@ -2097,6 +2106,36 @@ namespace RaccoonWarehouse.Invoices
             DiscountTextBox.Text = "0";
             PrintBtn.Visibility = Visibility.Collapsed;
             NewInvoiceBtn.Visibility = Visibility.Collapsed;
+            ApplySalesPermissions();
+        }
+
+        private bool CanWriteCurrentSale =>
+            _permissions.Can(SalesInvoicesArea, _currentInvoiceId.HasValue ? PermissionOperation.Edit : PermissionOperation.Create);
+
+        // Nothing else in this window toggles these controls, so the permission state is applied both ways.
+        private void ApplySalesPermissions()
+        {
+            var canWrite = CanWriteCurrentSale;
+            InvoiceNumberTextBox.IsReadOnly = !canWrite;
+            FalconInvoiceNumberTextBox.IsReadOnly = !canWrite;
+            InvoiceDatePicker.IsEnabled = canWrite;
+            CustomerComboBox.IsEnabled = canWrite;
+            DelegateComboBox.IsEnabled = canWrite;
+            PaymentMethodComboBox.IsEnabled = canWrite;
+            DiscountTextBox.IsReadOnly = !canWrite;
+            ProductBox.IsEnabled = canWrite;
+            ProductsGrid.IsReadOnly = !canWrite;
+            SaveReceiptBtn.Visibility = canWrite ? Visibility.Visible : Visibility.Collapsed;
+            if (!_permissions.Can(SalesInvoicesArea, PermissionOperation.Print)) PrintBtn.Visibility = Visibility.Collapsed;
+        }
+
+        private bool EnsureCanSaveSale()
+        {
+            if (CanWriteCurrentSale) return true;
+            MessageBox.Show(
+                UiText.T("ليس لديك صلاحية لتنفيذ هذه العملية على هذا المستند.", "You do not have permission to perform this operation on this document."),
+                UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
         }
 
 

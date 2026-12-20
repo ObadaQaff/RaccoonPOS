@@ -1,0 +1,54 @@
+<UserControl x:Class="RaccoonWarehouse.ChatAssistant.ChatAssistantView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Name="Root">
+    <UserControl.Resources>
+        <ResourceDictionary Source="/ChatAssistant/Themes/ChatStyles.xaml"/>
+    </UserControl.Resources>
+    <Grid Margin="12">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+
+        <Border Background="{StaticResource AppSidebarBrush}" CornerRadius="16" Padding="14,12" Margin="0,0,0,10">
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Text="{Binding TitleText}" Foreground="{StaticResource AppSidebarTextBrush}" FontSize="18" FontWeight="Bold"/>
+                    <TextBlock Text="{Binding DescriptionText}" Foreground="{StaticResource AppAccentBrush}" Margin="0,4,0,0" TextWrapping="Wrap" FontSize="12"/>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
+                    <Button Content="{Binding ClearText}" Command="{Binding ClearCommand}" Style="{StaticResource ChatLinkButton}" Margin="6,0,0,0"/>
+                    <!-- Docked mode only. -->
+                    <Button x:Name="PopOutButton" Content="⧉" ToolTip="{Binding PopOutText}" Click="PopOutButton_Click" Style="{StaticResource ChatLinkButton}" Margin="6,0,0,0"/>
+                    <Button x:Name="CloseButton" Content="✕" ToolTip="{Binding CloseText}" Click="CloseButton_Click" Style="{StaticResource ChatLinkButton}" Margin="6,0,0,0"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <Border Grid.Row="1" Style="{StaticResource AppCardBorderStyle}" Padding="10" Margin="0,0,0,10">
+            <ScrollViewer x:Name="MessagesScrollViewer" VerticalScrollBarVisibility="Auto">
+                <ItemsControl ItemsSource="{Binding Messages}" ItemTemplateSelector="{StaticResource ChatMessageTemplateSelector}"/>
+            </ScrollViewer>
+        </Border>
+
+        <!-- Quick chips by current screen / role; hidden while the assistant is answering. -->
+        <ItemsControl Grid.Row="2" ItemsSource="{Binding QuickSuggestions}" ItemTemplate="{StaticResource ChatChipTemplate}" Margin="0,-4,0,8">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.Style>
+                <Style TargetType="ItemsControl">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsBusy}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                        <DataTrigger Binding="{Binding QuickSuggestions.Count}" Value="0"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </ItemsControl.Style>
+        </ItemsControl>
+
+        <Grid Grid.Row="3">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBox x:Name="MessageTextBox" Text="{Binding InputText, UpdateSourceTrigger=PropertyChanged}" MinHeight="44" Padding="12,8" FontSize="15" VerticalContentAlignment="Center">
+                <TextBox.InputBindings><KeyBinding Key="Enter" Command="{Binding SendCommand}"/></TextBox.InputBindings>
+            </TextBox>
+            <Button Grid.Column="1" Content="{Binding SendText}" Command="{Binding SendCommand}" Style="{StaticResource ChatPrimaryButton}" MinWidth="84" Margin="8,0,0,0"/>
+        </Grid>
+    </Grid>
+</UserControl>

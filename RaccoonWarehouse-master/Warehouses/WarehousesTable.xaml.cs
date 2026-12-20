@@ -1,5 +1,7 @@
 using RaccoonWarehouse.Application.Service.Warehouses;
 using RaccoonWarehouse.Domain.Warehouses.DTOs;
+using RaccoonWarehouse.Core.Permissions;
+using PermissionOperation = RaccoonWarehouse.Domain.Enums.PermissionOperation;
 using RaccoonWarehouse.Helpers.Localization;
 using Microsoft.Extensions.DependencyInjection;
 using System.Linq;
@@ -12,8 +14,12 @@ namespace RaccoonWarehouse.Warehouses
     {
         private readonly IWarehouseService _warehouseService;
 
-        public WarehousesTable(IWarehouseService warehouseService)
+        private const string PermissionArea = "Inventory.Warehouses";
+        private readonly IPermissionService _permissions;
+
+        public WarehousesTable(IWarehouseService warehouseService, IPermissionService permissions)
         {
+            _permissions = permissions;
             _warehouseService = warehouseService;
 
             InitializeComponent();
@@ -73,14 +79,24 @@ namespace RaccoonWarehouse.Warehouses
                 return;
             }
 
-            var window = ((global::RaccoonWarehouse.App)System.Windows.Application.Current).ServiceProvider.GetRequiredService<CreateWarehouse>();
+            var window = global::RaccoonWarehouse.Navigation.ScopedWindowFactory.Create<CreateWarehouse>();
             window.InitializeForEdit(selected.Data);
             window.ShowDialog();
             LoadData();
         }
 
+        private bool EnsureAllowed(PermissionOperation operation)
+        {
+            if (_permissions.Can(PermissionArea, operation)) return true;
+            MessageBox.Show(
+                UiText.T("ليس لديك صلاحية لتنفيذ هذه العملية.", "You do not have permission to perform this operation."),
+                UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+
         private async void DeleteWarehouseMenuItem_Click(object sender, RoutedEventArgs e)
         {
+            if (!EnsureAllowed(PermissionOperation.Delete)) return;
             if ((sender as FrameworkElement)?.DataContext is not WarehouseReadDto warehouse)
                 return;
 

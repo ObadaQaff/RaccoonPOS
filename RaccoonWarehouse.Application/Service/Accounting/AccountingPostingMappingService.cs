@@ -78,8 +78,8 @@ public sealed class AccountingPostingMappingService : IAccountingPostingMappingS
         new("Checks.Issued", "شيكات صادرة", "Issued checks payable", "السندات والمشتريات", "الالتزام الناتج عن دفع المورد بشيك.", AccountingService.IssuedChecksPayableAccountCodeKey, "2140000000", AccountType.Liability),
         new("Expenses.General", "المصروفات العامة", "General expenses", "السندات والمالية", "المصروفات العامة والسندات غير المرتبطة بمورد.", AccountingService.GeneralExpenseAccountCodeKey, "5130000000", AccountType.Expense),
         new("Payables.Other", "التزامات أخرى", "Other payables", "العمليات المالية", "التزامات غير مرتبطة مباشرة بمورد.", AccountingService.OtherPayablesAccountCodeKey, "2130000000", AccountType.Liability),
-        new("Cashier.Opening", "مقابل افتتاح جلسة الكاشير", "Cashier session opening counterpart", "جلسات الكاشير", "الحساب المقابل عند افتتاح جلسة POS.", AccountingService.OtherPayablesAccountCodeKey, "2130000000", AccountType.Liability),
-        new("Cashier.Closing", "مقابل إغلاق جلسة الكاشير", "Cashier session closing counterpart", "جلسات الكاشير", "الحساب المقابل عند إغلاق جلسة POS.", AccountingService.OtherPayablesAccountCodeKey, "2130000000", AccountType.Liability),
+        new("Cashier.Opening", "مقابل افتتاح جلسة الصيدلي", "Pharmacist session opening counterpart", "جلسات الصيدلي", "الحساب المقابل عند افتتاح جلسة POS.", AccountingService.OtherPayablesAccountCodeKey, "2130000000", AccountType.Liability),
+        new("Cashier.Closing", "مقابل إغلاق جلسة الصيدلي", "Pharmacist session closing counterpart", "جلسات الصيدلي", "الحساب المقابل عند إغلاق جلسة POS.", AccountingService.OtherPayablesAccountCodeKey, "2130000000", AccountType.Liability),
         new("Payroll.Expense", "مصروف الرواتب", "Payroll expense", "الرواتب", "مصروف الرواتب والضمان على المنشأة.", AccountingService.GeneralExpenseAccountCodeKey, "5130000000", AccountType.Expense),
         new("Payroll.Payable", "رواتب مستحقة", "Payroll payable", "الرواتب", "صافي الرواتب المستحقة للموظفين.", AccountingService.AccountsPayableAccountCodeKey, "2110000000", AccountType.Liability),
         new("Insurance.Receipt", "تحصيل شركات التأمين", "Insurance company receipt", "التأمين", "الحساب المقابل لتحصيل مستحقات شركة التأمين.", AccountingService.BankAccountCodeKey, "1130000000", AccountType.Asset),
@@ -98,6 +98,14 @@ public sealed class AccountingPostingMappingService : IAccountingPostingMappingS
             .ToDictionaryAsync(x => x.OperationKey, StringComparer.OrdinalIgnoreCase);
 
         var accounts = await _db.Accounts.AsNoTracking().Where(x => x.IsActive && x.IsPosting).ToDictionaryAsync(x => x.Id);
+        // One query for all fallback settings; fallbacks are resolved in memory (was ~100 round trips).
+        var settingKeys = Definitions.Select(x => x.FallbackSettingKey).Distinct().ToList();
+        var settings = (await _db.AppSettings.AsNoTracking()
+                .Where(x => settingKeys.Contains(x.Key))
+                .Select(x => new { x.Key, x.Value })
+                .ToListAsync())
+            .GroupBy(x => x.Key, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => (string?)g.First().Value, StringComparer.OrdinalIgnoreCase);
         var result = new List<AccountingPostingMappingRow>();
         foreach (var definition in Definitions)
         {
@@ -108,7 +116,7 @@ public sealed class AccountingPostingMappingService : IAccountingPostingMappingS
                 continue;
             }
 
-            var fallback = await ResolveFallbackAccountAsync(definition);
+            var fallback = ResolveFallbackAccount(definition, settings, accounts.Values);
             result.Add(new(definition.Key, definition.ArabicName, definition.EnglishName, definition.Area, definition.Description, fallback?.Id,
                 fallback?.Code ?? string.Empty, fallback?.ArabicName ?? fallback?.Name ?? string.Empty, true));
         }
@@ -180,10 +188,24 @@ public sealed class AccountingPostingMappingService : IAccountingPostingMappingS
 
     public void ClearCache() => _cache.Clear();
 
-    private async Task<Account?> ResolveFallbackAccountAsync(AccountingPostingMappingDefinition definition)
+    // Same rule as ResolveConfiguredAccountIdAsync, in memory: configured code, else the default code.
+    // A missing account shows as an empty choice instead of failing the whole screen.
+    private static Account? ResolveFallbackAccount(
+        AccountingPostingMappingDefinition definition,
+        IReadOnlyDictionary<string, string?> settings,
+        IEnumerable<Account> postingAccounts)
     {
-        var id = await ResolveConfiguredAccountIdAsync(definition.FallbackSettingKey, definition.FallbackCode);
-        return await _db.Accounts.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
+        settings.TryGetValue(definition.FallbackSettingKey, out var configured);
+        var code = string.IsNullOrWhiteSpace(configured) ? definition.FallbackCode : configured!.Trim();
+
+        Account? Find(string accountCode) => postingAccounts
+            .Where(x => x.Code == accountCode || x.AccountCode == accountCode)
+            .OrderBy(x => x.Id)
+            .FirstOrDefault();
+
+        return Find(code) ?? (string.Equals(code, definition.FallbackCode, StringComparison.OrdinalIgnoreCase)
+            ? null
+            : Find(definition.FallbackCode));
     }
 
     private async Task<int> ResolveConfiguredAccountIdAsync(string settingKey, string fallbackCode)

@@ -18,10 +18,12 @@ namespace RaccoonWarehouse.Navigation.Modules
                         UiText.T("المشتريات", "Purchasing"),
                         new[]
                         {
-                            new ModuleActionDefinition("PurchaseRequests.List", UiText.T("طلبات الشراء — PR List", "PR List")),
-                            new ModuleActionDefinition("PurchaseOrders.Create", UiText.T("إنشاء أمر شراء — Create PO", "Create PO")),
-                            new ModuleActionDefinition("PurchaseOrders.List", UiText.T("أوامر الشراء والاعتماد — PO List", "PO List")),
-                            new ModuleActionDefinition("Invoices.Purchase", UiText.T("إنشاء فاتورة مشتريات — Create PI", "Create PI")),
+                            new ModuleActionDefinition("Invoices.PurchaseReturn", UiText.T("مرتجع المشتريات", "Purchase Return")),
+                            new ModuleActionDefinition("PurchaseRequests.List", UiText.T("طلبات الشراء", "PR List")),
+                            new ModuleActionDefinition("PurchaseOrders.Create", UiText.T("إنشاء أمر شراء", "Create PO")),
+                            new ModuleActionDefinition("PurchaseOrders.List", UiText.T("أوامر الشراء والاعتماد", "PO List")),
+                            new ModuleActionDefinition("GoodsReceipts.List", UiText.T("استلام البضاعة", "Goods Receipts")),
+                            new ModuleActionDefinition("Invoices.Purchase", UiText.T("إنشاء فاتورة مشتريات", "Create PI")),
                             new ModuleActionDefinition("CustomerRequests.List", UiText.T("إدارة طلبات العملاء", "Customer Requests")),
                             new ModuleActionDefinition("LostCustomers.List", UiText.T("إدارة العملاء المفقودين", "Lost Customers"))
                         }),
@@ -29,6 +31,7 @@ namespace RaccoonWarehouse.Navigation.Modules
                         UiText.T("التقارير", "Reports"),
                         new[]
                         {
+                            new ModuleActionDefinition("Reports.Purchase", UiText.T("تقرير المشتريات", "Purchase Report")),
                             new ModuleActionDefinition("product-sales-average", UiText.T("متوسط مبيعات الأصناف", "Product Sales Average")),
                             new ModuleActionDefinition("below-min-stock", UiText.T("بضائع تحت الحد الأدنى", "Below minimum stock")),
                             new ModuleActionDefinition("customer-requests-report", UiText.T("تقرير طلبات العملاء", "Customer Requests"))

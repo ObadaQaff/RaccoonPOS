@@ -1,4 +1,5 @@
 using RaccoonWarehouse.Application.Service.Purchases;
+using RaccoonWarehouse.Application.Service.ProductUnits;
 using AutoMapper;
 using Microsoft.EntityFrameworkCore;
 using RaccoonWarehouse.Application.Service.Accounting;
@@ -750,6 +751,21 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                 }
 
                 var requestedFactor = selectedUnit.QuantityPerUnit > 0 ? selectedUnit.QuantityPerUnit : 1m;
+                var requestedBaseQuantity = 0m;
+                if (request.UsesNormalizedRetailQuantity)
+                {
+                    if (!selectedUnit.AllowFractionalSale ||
+                        !ProductUnitService.TryConvertNormalizedRetailQuantityToBaseQuantity(
+                            request.Quantity, selectedUnit.FractionalPartsPerUnit, requestedFactor, out requestedBaseQuantity))
+                        return Result<List<StockLotAllocationDto>>.Fail("Invalid normalized retail stock quantity.");
+                }
+                else
+                {
+                    requestedBaseQuantity = GetRequestedBaseQuantity(request.Quantity, selectedUnit, requestedFactor);
+                }
+                PosPerformanceLogger.WriteQuantityTrace("stock.fefo_request", request.ProductId, request.ProductUnitId,
+                    request.Quantity, requestedBaseQuantity, requestedFactor,
+                    $"request_index={request.RequestIndex}\tallows_fractional_sale={selectedUnit.AllowFractionalSale}\tparts_per_unit={selectedUnit.FractionalPartsPerUnit}\tpreferred_lot_id={request.PreferredStockLotId}");
                 if (!orderedLotsByProduct.TryGetValue(request.ProductId, out var lots))
                 {
                     var productLots = lotsByProduct.TryGetValue(request.ProductId, out var availableProductLots)
@@ -772,11 +788,11 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                 }
                 var totalAvailableBaseQuantity = lots.Sum(GetEffectiveRemainingBaseQuantity);
                 var availableQuantityAfterAllocation = Math.Max(
-                    totalAvailableBaseQuantity - (request.Quantity * requestedFactor),
+                    totalAvailableBaseQuantity - requestedBaseQuantity,
                     0m) / requestedFactor;
                 var averagePurchasePrice = CalculateWeightedAverageUnitCost(lots, requestedFactor);
 
-                var remainingRequiredBase = request.Quantity * requestedFactor;
+                var remainingRequiredBase = requestedBaseQuantity;
                 foreach (var lot in lots)
                 {
                     var availableBase = simulatedRemaining.TryGetValue(lot.Id, out var cachedRemaining)
@@ -790,7 +806,14 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                     if (allocatedBaseQuantity <= 0)
                         continue;
 
-                    var allocatedQuantity = allocatedBaseQuantity / requestedFactor;
+                    var allocatedQuantity = GetAllocatedQuantity(
+                        allocatedBaseQuantity,
+                        selectedUnit,
+                        requestedFactor,
+                        request.Quantity);
+                    PosPerformanceLogger.WriteQuantityTrace("stock.fefo_allocation", request.ProductId, request.ProductUnitId,
+                        allocatedQuantity, allocatedBaseQuantity, requestedFactor,
+                        $"request_index={request.RequestIndex}\trequested_quantity={request.Quantity}\tparts_per_unit={selectedUnit.FractionalPartsPerUnit}\tlot_id={lot.Id}");
                     var purchasePrice = !lot.PurchaseAcquisitionCost.HasValue && costingMethod == InventoryCostingMethod.WeightedAverage
                         ? averagePurchasePrice
                         : ConvertLotCostToRequestedUnit(lot, requestedFactor);
@@ -863,6 +886,56 @@ namespace RaccoonWarehouse.Application.Service.Stocks
 
             var lotFactor = lot.QuantityPerUnitSnapshot > 0 ? lot.QuantityPerUnitSnapshot : 1m;
             return lot.RemainingQuantity * lotFactor;
+        }
+
+        private static decimal GetRequestedBaseQuantity(
+            decimal requestedQuantity,
+            ProductUnit selectedUnit,
+            decimal quantityPerUnit)
+        {
+            var absoluteQuantity = Math.Abs(requestedQuantity);
+            var partsPerUnit = selectedUnit.FractionalPartsPerUnit;
+            var isFractionalNotation = selectedUnit.AllowFractionalSale &&
+                partsPerUnit >= 2m &&
+                partsPerUnit == decimal.Truncate(partsPerUnit) &&
+                absoluteQuantity != decimal.Truncate(absoluteQuantity);
+
+            if (isFractionalNotation &&
+                ProductUnitService.TryConvertPartialQuantityToBaseQuantity(
+                    absoluteQuantity,
+                    partsPerUnit,
+                    quantityPerUnit,
+                    out var convertedBaseQuantity))
+            {
+                return convertedBaseQuantity;
+            }
+
+            return absoluteQuantity * quantityPerUnit;
+        }
+
+        private static decimal GetAllocatedQuantity(
+            decimal allocatedBaseQuantity,
+            ProductUnit selectedUnit,
+            decimal quantityPerUnit,
+            decimal requestedQuantity)
+        {
+            var partsPerUnit = selectedUnit.FractionalPartsPerUnit;
+            var isFractionalNotation = selectedUnit.AllowFractionalSale &&
+                partsPerUnit >= 2m &&
+                partsPerUnit == decimal.Truncate(partsPerUnit) &&
+                requestedQuantity != decimal.Truncate(requestedQuantity);
+
+            if (!isFractionalNotation || quantityPerUnit <= 0m)
+                return allocatedBaseQuantity / quantityPerUnit;
+
+            var pieces = allocatedBaseQuantity / quantityPerUnit * partsPerUnit;
+            var roundedPieces = decimal.Round(pieces, 0, MidpointRounding.AwayFromZero);
+            if (Math.Abs(pieces - roundedPieces) > 0.000001m)
+                return allocatedBaseQuantity / quantityPerUnit;
+
+            var completeUnits = decimal.Truncate(roundedPieces / partsPerUnit);
+            var remainderPieces = roundedPieces - completeUnits * partsPerUnit;
+            return completeUnits + remainderPieces / 1000m;
         }
 
         private static decimal CalculateWeightedAverageUnitCost(
@@ -1417,6 +1490,106 @@ namespace RaccoonWarehouse.Application.Service.Stocks
             var productRepo = _uow.GetRepository<Product>();
             var productUnitRepo = _uow.GetRepository<ProductUnit>();
             var unitRepo = _uow.GetRepository<Unit>();
+            var unitsById = await productUnitRepo.GetAllAsQueryable()
+                .Where(unit => items.Select(item => item.ProductUnitId).Contains(unit.Id))
+                .ToDictionaryAsync(unit => unit.Id);
+
+            // Keep mixed fractional notation out of the stock boundary. A value
+            // such as 2.001 is represented as two movements: two complete units
+            // and one 0.001 remainder. This prevents any downstream decimal
+            // formatting or allocation code from treating the shorthand as 2.
+            var expandedItems = new List<StockMovementPostDto>();
+            foreach (var item in items)
+            {
+                TraceSaleMovement("stock.movement_input", item, item.Quantity, item.BaseQuantity,
+                    $"lot_id={item.StockLotId}");
+                var isNormalizedRetailSale = item.UsesNormalizedRetailQuantity && item.TransactionType == TransactionType.Sale;
+                var fullPackages = 0m;
+                var remainderPieces = 0m;
+                if (item.Quantity < 0m &&
+                    unitsById.TryGetValue(item.ProductUnitId, out var itemUnit) &&
+                    itemUnit.AllowFractionalSale &&
+                    itemUnit.FractionalPartsPerUnit >= 2m &&
+                    itemUnit.FractionalPartsPerUnit == decimal.Truncate(itemUnit.FractionalPartsPerUnit) &&
+                    item.Quantity != decimal.Truncate(item.Quantity) &&
+                    (item.UsesNormalizedRetailQuantity
+                        ? ProductUnitService.TrySplitNormalizedRetailQuantity(
+                            Math.Abs(item.Quantity), itemUnit.FractionalPartsPerUnit, out fullPackages, out remainderPieces)
+                        : ProductUnitService.TrySplitPartialQuantity(
+                            Math.Abs(item.Quantity), itemUnit.FractionalPartsPerUnit, out fullPackages, out remainderPieces)) &&
+                    (fullPackages > 0m || isNormalizedRetailSale) &&
+                    remainderPieces > 0m)
+                {
+                    var factor = item.QuantityPerUnitSnapshot > 0m ? item.QuantityPerUnitSnapshot : 1m;
+                    var remainderQuantity = remainderPieces / 1000m;
+                    var remainderBaseQuantity = item.UsesNormalizedRetailQuantity
+                        ? Math.Round(remainderPieces / itemUnit.FractionalPartsPerUnit * factor, 6, MidpointRounding.AwayFromZero)
+                        : ProductUnitService.TryConvertPartialQuantityToBaseQuantity(
+                            remainderQuantity, itemUnit.FractionalPartsPerUnit, factor, out var convertedRemainderBaseQuantity)
+                            ? convertedRemainderBaseQuantity
+                            : remainderQuantity * factor;
+
+                    var wholeUnitPrice = item.UnitPrice;
+                    var piecePrice = item.UnitPrice;
+                    if (isNormalizedRetailSale && item.UnitPrice > 0m)
+                    {
+                        // Checkout carries an equivalent price against the normalized invoice
+                        // quantity. Store each component's price on its own stock movement.
+                        var grossAmount = Math.Abs(item.Quantity) * item.UnitPrice;
+                        if (fullPackages == 0m)
+                        {
+                            piecePrice = Math.Round(grossAmount / remainderPieces, 6, MidpointRounding.AwayFromZero);
+                        }
+                        else if (itemUnit.FractionalSalePrice is > 0m &&
+                            grossAmount > itemUnit.FractionalSalePrice.Value * remainderPieces)
+                        {
+                            piecePrice = itemUnit.FractionalSalePrice.Value;
+                            wholeUnitPrice = Math.Round((grossAmount - piecePrice * remainderPieces) / fullPackages,
+                                6, MidpointRounding.AwayFromZero);
+                        }
+                    }
+
+                    StockMovementPostDto CopyMovement(decimal quantity, decimal baseQuantity, decimal unitPrice)
+                        => new()
+                        {
+                            ProductId = item.ProductId,
+                            ProductUnitId = item.ProductUnitId,
+                            StockLotId = item.StockLotId,
+                            Quantity = quantity,
+                            UsesNormalizedRetailQuantity = item.UsesNormalizedRetailQuantity,
+                            QuantityPerUnitSnapshot = item.QuantityPerUnitSnapshot,
+                            BaseQuantity = baseQuantity,
+                            UnitPrice = unitPrice,
+                            PurchasePrice = item.PurchasePrice,
+                            SalePrice = item.SalePrice,
+                            ExpiryDate = item.ExpiryDate,
+                            TransactionType = item.TransactionType,
+                            InvoiceId = item.InvoiceId,
+                            VoucherId = item.VoucherId,
+                            CasherId = item.CasherId,
+                            CashierSessionId = item.CashierSessionId,
+                            CustomerId = item.CustomerId,
+                            TransactionDate = item.TransactionDate,
+                            Notes = item.Notes,
+                            ReferenceNumber = item.ReferenceNumber,
+                            PurchaseAcquisitionCost = item.PurchaseAcquisitionCost,
+                            SourcePurchaseLineId = item.SourcePurchaseLineId,
+                            UpdateCatalogAverageCost = item.UpdateCatalogAverageCost
+                        };
+
+                    if (fullPackages > 0m)
+                        expandedItems.Add(CopyMovement(-fullPackages, -fullPackages * factor, wholeUnitPrice));
+                    expandedItems.Add(CopyMovement(-remainderQuantity, -remainderBaseQuantity, piecePrice));
+                    TraceSaleMovement("stock.movement_split", item, item.Quantity,
+                        -(fullPackages * factor + remainderBaseQuantity),
+                        $"whole={fullPackages}\twhole_unit_price={wholeUnitPrice}\tremainder_quantity={remainderQuantity}\tremainder_base_quantity={remainderBaseQuantity}\tpiece_price={piecePrice}\tparts_per_unit={itemUnit.FractionalPartsPerUnit}");
+                    continue;
+                }
+
+                expandedItems.Add(item);
+            }
+
+            items = expandedItems;
             var now = NowInJordan();
             var includeExpiredLots = await IncludeExpiredLotsForLegacyClearanceAsync();
             var touchedKeys = new HashSet<(int ProductId, int ProductUnitId)>();
@@ -1497,6 +1670,7 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                         TransactionDate = dto.TransactionDate == default ? now : dto.TransactionDate,
                         Notes = dto.Notes,
                         ReferenceNumber = dto.ReferenceNumber,
+                        StockDocumentId = dto.StockDocumentId,
                         CreatedDate = now,
                         UpdatedDate = now
                     });
@@ -1504,13 +1678,39 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                 else
                 {
                     var requestedFactor = dto.QuantityPerUnitSnapshot > 0 ? dto.QuantityPerUnitSnapshot : 1m;
-                    // BaseQuantity is authoritative for lines that are entered as fractional
-                    // parts (for example, 0.1 with 3 parts per unit means 1/3 of a base unit).
-                    // For ordinary sales it is still Quantity * requestedFactor, so this does
-                    // not change the existing base-unit behavior.
-                    var remainingToConsumeBase = dto.BaseQuantity != 0
-                        ? Math.Abs(dto.BaseQuantity)
-                        : Math.Abs(dto.Quantity) * requestedFactor;
+                    var selectedUnit = unitsById.TryGetValue(dto.ProductUnitId, out var loadedUnit)
+                        ? loadedUnit
+                        : new ProductUnit { QuantityPerUnit = requestedFactor };
+                    // Recalculate fractional notation from the persisted unit definition at
+                    // the final stock boundary. For example, 2.001 with two parts per unit
+                    // means five pieces, so the physical stock deduction is 2.5 base units.
+                    // Ordinary whole-quantity movements keep their existing BaseQuantity.
+                    var isFractionalNotation = selectedUnit.AllowFractionalSale &&
+                        selectedUnit.FractionalPartsPerUnit >= 2m &&
+                        selectedUnit.FractionalPartsPerUnit == decimal.Truncate(selectedUnit.FractionalPartsPerUnit) &&
+                        dto.Quantity != decimal.Truncate(dto.Quantity);
+                    decimal remainingToConsumeBase;
+                    if (dto.UsesNormalizedRetailQuantity)
+                    {
+                        if (!selectedUnit.AllowFractionalSale ||
+                            !ProductUnitService.TryConvertNormalizedRetailQuantityToBaseQuantity(
+                                Math.Abs(dto.Quantity), selectedUnit.FractionalPartsPerUnit, requestedFactor,
+                                out remainingToConsumeBase))
+                            return Result.Fail("Invalid normalized retail stock quantity.");
+                    }
+                    else
+                    {
+                        remainingToConsumeBase = isFractionalNotation &&
+                            ProductUnitService.TryConvertPartialQuantityToBaseQuantity(
+                                Math.Abs(dto.Quantity), selectedUnit.FractionalPartsPerUnit, requestedFactor,
+                                out var convertedFractionalBaseQuantity)
+                            ? convertedFractionalBaseQuantity
+                            : dto.BaseQuantity != 0
+                                ? Math.Abs(dto.BaseQuantity)
+                                : Math.Abs(dto.Quantity) * requestedFactor;
+                    }
+                    TraceSaleMovement("stock.deduction_request", dto, dto.Quantity, -remainingToConsumeBase,
+                        $"input_base_quantity={dto.BaseQuantity}\tallows_fractional_sale={selectedUnit.AllowFractionalSale}\tparts_per_unit={selectedUnit.FractionalPartsPerUnit}\tis_fractional_notation={isFractionalNotation}");
                     outgoingLotsByProduct.TryGetValue(dto.ProductId, out var availableLots);
                     var candidates = OrderAvailableLots(
                         GetAvailableLots(availableLots ?? Enumerable.Empty<StockLot>(), dto, includeExpiredLots),
@@ -1546,7 +1746,14 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                         if (consumedBaseQuantity <= 0)
                             continue;
 
-                        var consumedQuantity = consumedBaseQuantity / requestedFactor;
+                        // Keep the movement quantity in the same normalized notation
+                        // shown on the POS line (for example 2.001), while
+                        // BaseQuantity remains the physical stock quantity (2.5).
+                        var consumedQuantity = GetAllocatedQuantity(
+                            consumedBaseQuantity,
+                            selectedUnit,
+                            requestedFactor,
+                            dto.Quantity);
 
                         lot.RemainingBaseQuantity = availableBase - consumedBaseQuantity;
                         lot.RemainingQuantity = lot.RemainingBaseQuantity / (lot.QuantityPerUnitSnapshot > 0 ? lot.QuantityPerUnitSnapshot : 1m);
@@ -1564,6 +1771,11 @@ namespace RaccoonWarehouse.Application.Service.Stocks
 
                         lot.UpdatedDate = now;
 
+                        var transactionUnitPrice = dto.SourcePurchaseLineId.HasValue || dto.UnitPrice != 0m
+                            ? dto.UnitPrice
+                            : lot.SalePrice;
+                        TraceSaleMovement("stock.transaction", dto, -consumedQuantity, -consumedBaseQuantity,
+                            $"lot_id={lot.Id}\tunit_price={transactionUnitPrice}\tremaining_lot_base_before={availableBase}\tremaining_lot_base_after={lot.RemainingBaseQuantity}");
                         await transactionRepo.AddAsync(new StockTransaction
                         {
                             ProductId = dto.ProductId,
@@ -1572,7 +1784,7 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                             Quantity = -consumedQuantity,
                             QuantityPerUnitSnapshot = requestedFactor,
                             BaseQuantity = -consumedBaseQuantity,
-                            UnitPrice = dto.SourcePurchaseLineId.HasValue ? dto.UnitPrice : dto.UnitPrice != 0 ? dto.UnitPrice : lot.SalePrice,
+                            UnitPrice = transactionUnitPrice,
                             ExpiryDate = lot.ExpiryDate,
                             TransactionType = dto.TransactionType,
                             InvoiceId = dto.InvoiceId,
@@ -1583,6 +1795,7 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                             TransactionDate = dto.TransactionDate == default ? now : dto.TransactionDate,
                             Notes = dto.Notes,
                             ReferenceNumber = dto.ReferenceNumber,
+                            StockDocumentId = dto.StockDocumentId,
                             CreatedDate = now,
                             UpdatedDate = now
                         });
@@ -1712,6 +1925,18 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                 keys,
                 now);
             await _uow.CommitAsync();
+        }
+
+        [Conditional("DEBUG")]
+        private static void TraceSaleMovement(string stage, StockMovementPostDto movement,
+            decimal quantity, decimal baseQuantity, FormattableString details)
+        {
+            if (movement.TransactionType != TransactionType.Sale || !movement.InvoiceId.HasValue)
+                return;
+
+            PosPerformanceLogger.WriteQuantityTrace(stage, movement.ProductId, movement.ProductUnitId,
+                quantity, baseQuantity, movement.QuantityPerUnitSnapshot,
+                $"invoice_id={movement.InvoiceId}\t{FormattableString.Invariant(details)}");
         }
 
         private static void LogStockTiming(string step, Stopwatch totalTiming, Stopwatch stepTiming)
@@ -2280,6 +2505,7 @@ namespace RaccoonWarehouse.Application.Service.Stocks
         public int ProductUnitId { get; set; }
         public int? StockLotId { get; set; }
         public decimal Quantity { get; set; }
+        public bool UsesNormalizedRetailQuantity { get; set; }
         public decimal QuantityPerUnitSnapshot { get; set; }
         public decimal BaseQuantity { get; set; }
         public decimal UnitPrice { get; set; }
@@ -2295,6 +2521,8 @@ namespace RaccoonWarehouse.Application.Service.Stocks
         public DateTime TransactionDate { get; set; }
         public string? Notes { get; set; }
         public string? ReferenceNumber { get; set; }
+        // Stock document (stock in / stock out) that created this movement.
+        public int? StockDocumentId { get; set; }
         public decimal? PurchaseAcquisitionCost { get; set; }
         public int? SourcePurchaseLineId { get; set; }
         public bool UpdateCatalogAverageCost { get; set; }
@@ -2306,6 +2534,7 @@ namespace RaccoonWarehouse.Application.Service.Stocks
         public int ProductId { get; set; }
         public int ProductUnitId { get; set; }
         public decimal Quantity { get; set; }
+        public bool UsesNormalizedRetailQuantity { get; set; }
         public int? PreferredStockLotId { get; set; }
     }
 

@@ -1,6 +1,7 @@
 <Window x:Class="RaccoonWarehouse.Accounting.AccountsTable"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:help="clr-namespace:RaccoonWarehouse.Helpers"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:fa="http://schemas.fontawesome.io/icons/"
@@ -26,7 +27,10 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <StackPanel VerticalAlignment="Center">
-                    <TextBlock Text="شجرة الحسابات" FontSize="34" FontWeight="Bold" Foreground="White"/>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="شجرة الحسابات" FontSize="34" FontWeight="Bold" Foreground="White"/>
+                        <Button help:HelpIcon.Text="شجرة الحسابات هي دليل كل حسابات المنشأة بشكل هرمي: مجموعات رئيسية (أصول، التزامات، حقوق ملكية، إيرادات، مصاريف) وتحتها مجموعات فرعية وحسابات.&#x0a;رصيد المجموعة = مجموع أرصدة الحسابات التابعة لها.&#x0a;ابحث بالاسم أو الرمز، و(إظهار الحسابات المعطلة) يعرض الحسابات الموقوفة أيضاً.&#x0a;كليك يمين على أي حساب لإضافة حساب أو مجموعة فرعية، تعطيله، أو عرض رصيده وحركاته."/>
+                    </StackPanel>
                     <TextBlock Text="عرض هرمي للحسابات مع تفاصيل الحساب المحدد" Margin="0,8,0,0" FontSize="16" Foreground="#D6E7E2"/>
                 </StackPanel>
                 <Border Grid.Column="1" Padding="18,12" CornerRadius="20" Background="#1FFFFFFF" VerticalAlignment="Center">
@@ -62,6 +66,13 @@
                             </StackPanel>
                         </Button>
                     </StackPanel>
+                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" FlowDirection="RightToLeft" VerticalAlignment="Center">
+                        <TextBlock Text="بحث بالرمز أو الاسم" VerticalAlignment="Center" Margin="0,0,10,0" FontWeight="SemiBold"/>
+                        <TextBox Width="320" Height="36" VerticalContentAlignment="Center"
+                                 Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=250}"/>
+                        <CheckBox Content="إظهار الحسابات المعطلة" Margin="18,0,0,0" VerticalAlignment="Center"
+                                  IsChecked="{Binding ShowInactive}"/>
+                    </StackPanel>
                 </DockPanel>
             </Border>
 
@@ -89,43 +100,14 @@
 
                                     <TextBlock Grid.Column="0" Text="{Binding PostingIcon}" Margin="0,0,6,0" Foreground="{Binding StatusBrush}" VerticalAlignment="Center"/>
 
-                                    <Grid Grid.Column="1">
-                                        <TextBlock Text="{Binding DisplayText}" Foreground="{Binding CategoryBrush}" TextDecorations="{Binding TextDecoration}">
-                                            <TextBlock.Style>
-                                                <Style TargetType="TextBlock">
-                                                    <Setter Property="Visibility" Value="Visible"/>
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding IsEditing}" Value="True">
-                                                            <Setter Property="Visibility" Value="Collapsed"/>
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </TextBlock.Style>
-                                        </TextBlock>
-
-                                        <TextBox Text="{Binding EditName, UpdateSourceTrigger=PropertyChanged}" MinWidth="220" VerticalContentAlignment="Center">
-                                            <TextBox.Style>
-                                                <Style TargetType="TextBox">
-                                                    <Setter Property="Visibility" Value="Collapsed"/>
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding IsEditing}" Value="True">
-                                                            <Setter Property="Visibility" Value="Visible"/>
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </TextBox.Style>
-                                        </TextBox>
-                                    </Grid>
-
-                                    <Grid.InputBindings>
-                                        <MouseBinding MouseAction="LeftDoubleClick" Command="{Binding DataContext.RenameCommand, RelativeSource={RelativeSource AncestorType=TreeView}}" CommandParameter="{Binding}"/>
-                                        <KeyBinding Key="Enter" Command="{Binding DataContext.SaveCommand, RelativeSource={RelativeSource AncestorType=TreeView}}" CommandParameter="{Binding}"/>
-                                    </Grid.InputBindings>
+                                    <TextBlock Grid.Column="1" Text="{Binding DisplayText}" Foreground="{Binding CategoryBrush}" TextDecorations="{Binding TextDecoration}"/>
 
                                     <Grid.ContextMenu>
                                         <ContextMenu>
                                             <MenuItem Header="إضافة حساب فرعي" Command="{Binding DataContext.AddChildCommand, RelativeSource={RelativeSource AncestorType=TreeView}}" CommandParameter="{Binding}"/>
+                                            <MenuItem Header="إضافة مجموعة فرعية" Command="{Binding DataContext.AddSubgroupCommand, RelativeSource={RelativeSource AncestorType=TreeView}}" CommandParameter="{Binding}"/>
                                             <MenuItem Header="تعطيل الحساب" Command="{Binding DataContext.DeactivateCommand, RelativeSource={RelativeSource AncestorType=TreeView}}" CommandParameter="{Binding}"/>
+                                            <MenuItem Header="إعادة تفعيل الحساب" Command="{Binding DataContext.ReactivateCommand, RelativeSource={RelativeSource AncestorType=TreeView}}" CommandParameter="{Binding}"/>
                                             <MenuItem Header="عرض الرصيد" Command="{Binding DataContext.ViewBalanceCommand, RelativeSource={RelativeSource AncestorType=TreeView}}" CommandParameter="{Binding}"/>
                                             <MenuItem Header="عرض الحركات" Command="{Binding DataContext.OpenTransactionsCommand, RelativeSource={RelativeSource AncestorType=TreeView}}" CommandParameter="{Binding}"/>
                                         </ContextMenu>
@@ -138,29 +120,47 @@
                             <Style TargetType="TreeViewItem">
                                 <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
                                 <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}"/>
+                                <Setter Property="Visibility" Value="{Binding IsVisible, Converter={StaticResource BoolToVisibilityConverter}}"/>
                             </Style>
                         </TreeView.ItemContainerStyle>
                         </TreeView>
                     </Border>
 
                     <Border Grid.Column="2" Padding="16" CornerRadius="12" Background="#F7FAFC" BorderBrush="#D9E0E6" BorderThickness="1">
-                        <StackPanel>
-                            <TextBlock Text="تفاصيل الحساب" FontWeight="Bold" FontSize="18"/>
-                            <TextBlock Text="{Binding SelectedAccount.DisplayText, FallbackValue=لم يتم تحديد حساب}" Margin="0,8,0,8" FontSize="16"/>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel FlowDirection="RightToLeft">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="تفاصيل الحساب" FontWeight="Bold" FontSize="18"/>
+                                <Button help:HelpIcon.Text="تعديل اسم ووصف الحساب المختار ثم (حفظ التعديلات).&#x0a;(حساب ترحيل): يقبل القيود مباشرة. المجموعات ليست حسابات ترحيل، فالقيود تكون على الحسابات التي تحتها.&#x0a;(يسمح بالقيد اليدوي): يسمح باستخدامه في شاشة القيد اليدوي.&#x0a;(إضافة حساب فرعي/مجموعة فرعية): الرمز يُقترح تلقائياً حسب رمز الأب.&#x0a;(تعطيل): يوقف الحساب عن الاستخدام دون حذف حركاته، و(إعادة تفعيل) ترجعه."/>
+                            </StackPanel>
+                            <TextBlock Text="{Binding SelectedAccount.DisplayText, FallbackValue=لم يتم تحديد حساب}" Margin="0,8,0,8" FontSize="16" TextWrapping="Wrap"/>
                             <TextBlock Text="{Binding SelectedAccount.AccountCategory, StringFormat=التصنيف: {0}}" Margin="0,2,0,0"/>
                             <TextBlock Text="{Binding SelectedAccount.AccountNature, StringFormat=الطبيعة: {0}}" Margin="0,2,0,0"/>
                             <TextBlock Text="{Binding SelectedAccount.AccountLevel, StringFormat=المستوى: {0}}" Margin="0,2,0,0"/>
-                            <TextBlock Text="{Binding SelectedAccount.IsPosting, StringFormat=ترحيل: {0}}" Margin="0,2,0,0"/>
-                            <TextBlock Text="{Binding SelectedAccount.IsActive, StringFormat=نشط: {0}}" Margin="0,2,0,0"/>
-                            <TextBlock Text="{Binding SelectedBalanceText, FallbackValue=الرصيد: -}" Margin="0,14,0,0" FontWeight="SemiBold"/>
+                            <TextBlock Text="{Binding SelectedAccount.PostingText}" Margin="0,2,0,0"/>
+                            <TextBlock Text="{Binding SelectedAccount.StatusText}" Margin="0,2,0,0"/>
+                            <TextBlock Text="{Binding SelectedBalanceText, FallbackValue=الرصيد: -}" Margin="0,10,0,0" FontWeight="SemiBold"/>
 
-                            <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
-                                <Button Width="130" Margin="0,0,8,0" Style="{StaticResource AppHeroButtonStyle}" Command="{Binding AddChildCommand}" CommandParameter="{Binding SelectedAccount}" Content="إضافة فرعي"/>
-                                <Button Width="110" Margin="0,0,8,0" Style="{StaticResource AppSecondaryButtonStyle}" Command="{Binding SaveCommand}" CommandParameter="{Binding SelectedAccount}" Content="حفظ"/>
-                                <Button Width="120" Style="{StaticResource AppSecondaryButtonStyle}" Command="{Binding DeactivateCommand}" CommandParameter="{Binding SelectedAccount}" Content="تعطيل"/>
-                            </StackPanel>
-                            <Button Width="170" Margin="0,12,0,0" Style="{StaticResource AppHeroButtonStyle}" Command="{Binding OpenTransactionsCommand}" CommandParameter="{Binding SelectedAccount}" Content="عرض الحركات"/>
+                            <TextBlock Text="اسم الحساب" Margin="0,16,0,4" FontWeight="SemiBold"/>
+                            <TextBox Height="36" VerticalContentAlignment="Center" MaxLength="100"
+                                     Text="{Binding EditName, UpdateSourceTrigger=PropertyChanged}"/>
+                            <TextBlock Text="الوصف" Margin="0,10,0,4" FontWeight="SemiBold"/>
+                            <TextBox Height="70" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+                                     Text="{Binding EditDescription, UpdateSourceTrigger=PropertyChanged}"/>
+                            <CheckBox Content="حساب ترحيل (يقبل قيود)" Margin="0,12,0,0" IsChecked="{Binding EditIsPosting}"/>
+                            <CheckBox Content="يسمح بالقيد اليدوي" Margin="0,8,0,0" IsChecked="{Binding EditAllowManualEntry}" IsEnabled="{Binding EditIsPosting}"/>
+
+                            <WrapPanel Margin="0,16,0,0">
+                                <Button Width="140" Margin="0,0,8,8" Style="{StaticResource AppHeroButtonStyle}" Command="{Binding SaveCommand}" Content="حفظ التعديلات"/>
+                                <Button Width="140" Margin="0,0,8,8" Style="{StaticResource AppSecondaryButtonStyle}" Command="{Binding AddChildCommand}" CommandParameter="{Binding SelectedAccount}" Content="إضافة حساب فرعي"/>
+                                <Button Width="140" Margin="0,0,8,8" Style="{StaticResource AppSecondaryButtonStyle}" Command="{Binding AddSubgroupCommand}" CommandParameter="{Binding SelectedAccount}" Content="إضافة مجموعة فرعية"/>
+                                <Button Width="140" Margin="0,0,8,8" Style="{StaticResource AppSecondaryButtonStyle}" Command="{Binding DeactivateCommand}" CommandParameter="{Binding SelectedAccount}" Content="تعطيل"/>
+                                <Button Width="140" Margin="0,0,8,8" Style="{StaticResource AppSecondaryButtonStyle}" Command="{Binding ReactivateCommand}" CommandParameter="{Binding SelectedAccount}" Content="إعادة تفعيل"/>
+                                <Button Width="140" Margin="0,0,8,8" Style="{StaticResource AppSecondaryButtonStyle}" Command="{Binding ViewBalanceCommand}" CommandParameter="{Binding SelectedAccount}" Content="عرض الرصيد"/>
+                                <Button Width="140" Margin="0,0,8,8" Style="{StaticResource AppHeroButtonStyle}" Command="{Binding OpenTransactionsCommand}" CommandParameter="{Binding SelectedAccount}" Content="عرض الحركات"/>
+                            </WrapPanel>
                         </StackPanel>
+                        </ScrollViewer>
                     </Border>
                 </Grid>
             </Border>

@@ -1,6 +1,7 @@
 <Window x:Class="RaccoonWarehouse.Accounting.CreateJournalEntry"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:help="clr-namespace:RaccoonWarehouse.Helpers"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:fa="http://schemas.fontawesome.io/icons/"
@@ -10,7 +11,8 @@
         Width="1400"
         WindowStartupLocation="CenterScreen"
         FlowDirection="RightToLeft"
-        Background="{StaticResource AppPageBackgroundBrush}">
+        Background="{StaticResource AppPageBackgroundBrush}"
+        PreviewKeyDown="Window_PreviewKeyDown">
     <Grid Background="{StaticResource AppPageBackgroundBrush}">
         <Grid.RowDefinitions>
             <RowDefinition Height="220"/>
@@ -24,7 +26,10 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <StackPanel VerticalAlignment="Center">
-                    <TextBlock Text="قيد يومية يدوي" FontSize="34" FontWeight="Bold" Foreground="White"/>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="قيد يومية يدوي" FontSize="34" FontWeight="Bold" Foreground="White"/>
+                        <Button help:HelpIcon.Text="القيد اليدوي لتسجيل عمليات ليس لها مستند في النظام، مثل تسويات أو مصاريف مستحقة أو تصحيحات.&#x0a;كل سطر: حساب + مدين أو دائن. لا يُرحّل القيد إلا إذا كان مجموع المدين = مجموع الدائن.&#x0a;حسابات العملاء والموردين تتطلب اختيار العميل أو المورد في عمود (المستخدم).&#x0a;(مركز التكلفة): اختياري لتوزيع الإيرادات والمصاريف على المراكز (يظهر عند وجود مراكز).&#x0a;اختصارات: Enter للانتقال، Ctrl+Enter للترحيل."/>
+                    </StackPanel>
                     <TextBlock Text="إنشاء قيد متوازن وترحيله مباشرة." Margin="0,8,0,0" FontSize="16" Foreground="#D6E7E2"/>
                 </StackPanel>
                 <Border Grid.Column="1" Padding="18,12" CornerRadius="20" Background="#1FFFFFFF" VerticalAlignment="Center">
@@ -48,11 +53,13 @@
                     </Grid.ColumnDefinitions>
                     <StackPanel Margin="0,0,18,0">
                         <TextBlock Text="الوصف" FontWeight="SemiBold"/>
-                        <TextBox x:Name="DescriptionTextBox" Margin="0,8,0,0" Height="40" Padding="12,8"/>
+                        <TextBox x:Name="DescriptionTextBox" Margin="0,8,0,0" Height="40" Padding="12,8"
+                                 PreviewKeyDown="DescriptionTextBox_PreviewKeyDown"/>
                     </StackPanel>
                     <StackPanel Grid.Column="1">
                         <TextBlock Text="تاريخ القيد" FontWeight="SemiBold"/>
-                        <DatePicker x:Name="EntryDatePicker" Margin="0,8,0,0" Height="40"/>
+                        <DatePicker x:Name="EntryDatePicker" Margin="0,8,0,0" Height="40"
+                                    PreviewKeyDown="EntryDatePicker_PreviewKeyDown"/>
                     </StackPanel>
                 </Grid>
             </Border>
@@ -113,8 +120,34 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellEditingTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTextColumn Header="مدين" Width="140" Binding="{Binding Debit, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
-                            <DataGridTextColumn Header="دائن" Width="140" Binding="{Binding Credit, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                            <DataGridTemplateColumn x:Name="CostCenterColumn" Header="مركز التكلفة" Width="200">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding CostCenterLabel, TargetNullValue=---}" VerticalAlignment="Center" Padding="6,0"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                                <DataGridTemplateColumn.CellEditingTemplate>
+                                    <DataTemplate>
+                                        <ComboBox DisplayMemberPath="DisplayLabel" SelectedValuePath="Id"
+                                                  Loaded="CostCenterComboBox_Loaded"
+                                                  SelectionChanged="CostCenterComboBox_SelectionChanged"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellEditingTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="مدين" Width="140" Binding="{Binding Debit, Mode=TwoWay, UpdateSourceTrigger=LostFocus}">
+                                <DataGridTextColumn.EditingElementStyle>
+                                    <Style TargetType="TextBox">
+                                        <EventSetter Event="PreviewTextInput" Handler="AmountTextBox_PreviewTextInput"/>
+                                    </Style>
+                                </DataGridTextColumn.EditingElementStyle>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Header="دائن" Width="140" Binding="{Binding Credit, Mode=TwoWay, UpdateSourceTrigger=LostFocus}">
+                                <DataGridTextColumn.EditingElementStyle>
+                                    <Style TargetType="TextBox">
+                                        <EventSetter Event="PreviewTextInput" Handler="AmountTextBox_PreviewTextInput"/>
+                                    </Style>
+                                </DataGridTextColumn.EditingElementStyle>
+                            </DataGridTextColumn>
                             <DataGridTextColumn Header="الوصف" Width="*" Binding="{Binding Description, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
                         </DataGrid.Columns>
                     </DataGrid>
@@ -141,13 +174,16 @@
             <DockPanel LastChildFill="False">
                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
                     <TextBlock x:Name="TotalsTextBlock" VerticalAlignment="Center" FontSize="15" FontWeight="SemiBold" Margin="0,0,24,0"/>
-                    <Button Width="170" Style="{StaticResource AppHeroButtonStyle}" Click="PostBtn_Click">
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                            <fa:ImageAwesome Icon="Check" Width="16" Height="16" Margin="0,0,8,0"
-                                             Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
-                            <TextBlock Text="ترحيل القيد"/>
-                        </StackPanel>
-                    </Button>
+                    <StackPanel Orientation="Horizontal">
+                        <Button Width="170" Style="{StaticResource AppHeroButtonStyle}" Click="PostBtn_Click">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                <fa:ImageAwesome Icon="Check" Width="16" Height="16" Margin="0,0,8,0"
+                                                 Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                                <TextBlock Text="ترحيل القيد"/>
+                            </StackPanel>
+                        </Button>
+                        <Button help:HelpIcon.Text="يرحّل القيد مباشرة ويأخذ رقماً متسلسلاً. لا يُقبل إذا كان غير متوازن، أو تاريخه في فترة أو سنة مالية مقفلة، أو فيه حساب لا يسمح بالقيد اليدوي.&#x0a;للتصحيح بعد الترحيل: اعكس القيد من (سجل القيود) وأنشئ قيداً جديداً."/>
+                    </StackPanel>
                     <Button Width="120" Style="{StaticResource AppSecondaryButtonStyle}" Click="BackBtn_Click">
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                             <fa:ImageAwesome Icon="ArrowRight" Width="16" Height="16" Margin="0,0,8,0"

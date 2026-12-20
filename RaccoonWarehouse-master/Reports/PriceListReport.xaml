@@ -7,104 +7,123 @@
         Width="1500"
         WindowStartupLocation="CenterScreen"
         WindowState="Maximized"
+        Background="{StaticResource Doc.PageBackground}"
         FlowDirection="RightToLeft">
-    <Grid Background="#EEF2F6">
+
+    <Grid>
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="64"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <Border Margin="20" Padding="26" CornerRadius="26" Background="#2F7CC1">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <StackPanel>
-                    <TextBlock Text="قائمة الأسعار" Foreground="White" FontSize="34" FontWeight="Bold"/>
-                    <TextBlock Text="عرض أسعار البيع والشراء حسب وحدات المنتج" Foreground="#D9E9F8" FontSize="16" Margin="0,8,0,0"/>
-                </StackPanel>
-                <Border Grid.Column="1" Background="#244D74" CornerRadius="18" Padding="18,10">
-                    <StackPanel>
-                        <TextBlock Text="الوحدات المعروضة" Foreground="#BFD9EF" FontSize="13" HorizontalAlignment="Center"/>
-                        <TextBlock x:Name="TotalItemsText" Text="0" Foreground="White" FontSize="28" FontWeight="Bold" HorizontalAlignment="Center"/>
+        <!-- Header -->
+        <Border Grid.Row="0" Style="{StaticResource Doc.HeaderBar}">
+            <DockPanel VerticalAlignment="Center" LastChildFill="True">
+                <Border DockPanel.Dock="Left" Style="{StaticResource Doc.ReportHeaderChip}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="الوحدات:" FontSize="13" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="TotalItemsText" Text="0" FontSize="18" FontWeight="Bold" Margin="8,0,0,0" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Border>
-            </Grid>
+                <Border DockPanel.Dock="Left" Style="{StaticResource Doc.ReportHeaderChip}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="الأصناف:" FontSize="13" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="TotalProductsText" Text="0" FontSize="18" FontWeight="Bold" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Border>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="قائمة الأسعار" Style="{StaticResource Doc.ReportHeaderTitle}"/>
+                    <TextBlock Text="أسعار البيع والشراء الحالية لكل وحدة من وحدات الأصناف. انقر مرتين على صف لفتح بطاقة الصنف."
+                               Style="{StaticResource Doc.ReportHeaderSubtitle}"/>
+                </StackPanel>
+            </DockPanel>
         </Border>
 
-        <Grid Grid.Row="1" Margin="20,0,20,20">
+        <Grid Grid.Row="1" Margin="20,16,20,0">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
-            <Border Background="White" CornerRadius="22" Padding="18" Margin="0,0,0,16">
+            <!-- Filters -->
+            <Border Grid.Row="0" Style="{StaticResource Doc.Card}">
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="280"/>
-                        <ColumnDefinition Width="180"/>
-                        <ColumnDefinition Width="180"/>
                         <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
 
-                    <StackPanel>
-                        <TextBlock Text="بحث" FontWeight="SemiBold" Foreground="#34506B"/>
-                        <TextBox x:Name="SearchTextBox" Height="38" Margin="0,8,0,0" Padding="10,6"/>
+                    <StackPanel Grid.Column="0" Margin="6,0">
+                        <TextBlock Text="اسم الصنف" Style="{StaticResource Doc.FieldLabel}"/>
+                        <TextBox x:Name="SearchTextBox" Style="{StaticResource Doc.InputBox}"
+                                 TextChanged="LocalFilter_TextChanged"/>
                     </StackPanel>
 
-                    <Border Grid.Column="1" Margin="12,0,0,0" Background="#F4F8FB" CornerRadius="16" Padding="12">
-                        <StackPanel>
-                            <TextBlock Text="عدد المنتجات" Foreground="#6B8094" FontSize="13" HorizontalAlignment="Center"/>
-                            <TextBlock x:Name="TotalProductsText" Text="0" Foreground="#1F4363" FontSize="24" FontWeight="Bold" HorizontalAlignment="Center"/>
-                        </StackPanel>
-                    </Border>
-
-                    <StackPanel Grid.Column="3" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Bottom">
-                        <Button x:Name="GenerateReportBtn" Width="170" Height="42" Margin="0,0,12,0" Click="GenerateReportBtn_Click" Background="#2F7CC1" Foreground="White" BorderBrush="Transparent" Cursor="Hand">
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                <fa:ImageAwesome Icon="Search" Width="16" Height="16" Foreground="White"/>
-                                <TextBlock Text="عرض التقرير" Margin="8,0,0,0" FontWeight="SemiBold"/>
-                            </StackPanel>
-                        </Button>
-                        <Button x:Name="BackBtn" Width="140" Height="42" Click="BackBtn_Click" Background="#E9EEF3" Foreground="#2B4A67" BorderBrush="Transparent" Cursor="Hand">
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                <fa:ImageAwesome Icon="ArrowLeft" Width="16" Height="16" Foreground="#2B4A67"/>
-                                <TextBlock Text="رجوع" Margin="8,0,0,0" FontWeight="SemiBold"/>
-                            </StackPanel>
-                        </Button>
+                    <StackPanel Grid.Column="1" Margin="6,0">
+                        <TextBlock Text="الباركود" Style="{StaticResource Doc.FieldLabel}"/>
+                        <TextBox x:Name="BarcodeTextBox" Style="{StaticResource Doc.InputBox}"
+                                 FlowDirection="LeftToRight"
+                                 TextChanged="LocalFilter_TextChanged"/>
                     </StackPanel>
+
+                    <StackPanel Grid.Column="2" Margin="6,0">
+                        <TextBlock Text="الوحدة" Style="{StaticResource Doc.FieldLabel}"/>
+                        <TextBox x:Name="UnitTextBox" Style="{StaticResource Doc.InputBox}"
+                                 TextChanged="LocalFilter_TextChanged"/>
+                    </StackPanel>
+
+                    <WrapPanel Grid.Column="3" Margin="6,0" VerticalAlignment="Bottom">
+                        <Button x:Name="GenerateReportBtn" Margin="8,0,0,0" Style="{StaticResource Doc.PrimaryButton}" Click="GenerateReportBtn_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <fa:ImageAwesome Icon="Search" Width="14" Height="14" Foreground="White"/>
+                                <TextBlock Text="عرض التقرير" Margin="8,0,0,0"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Margin="8,0,0,0" Style="{StaticResource Doc.SecondaryButton}" Tag="print" Click="ExportBtn_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <fa:ImageAwesome Icon="Print" Width="64" Height="14" Foreground="#2478D4"/>
+                                <TextBlock Text="طباعة / تصدير" Margin="8,0,0,0"/>
+                            </StackPanel>
+                        </Button>
+
+                        <Button x:Name="BackBtn" Margin="8,0,0,0" Style="{StaticResource Doc.SecondaryButton}" Click="BackBtn_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <fa:ImageAwesome Icon="ArrowLeft" Width="14" Height="14" Foreground="#2478D4"/>
+                                <TextBlock Text="رجوع" Margin="8,0,0,0"/>
+                            </StackPanel>
+                        </Button>
+                    </WrapPanel>
                 </Grid>
             </Border>
 
-            <Border Grid.Row="1" Background="White" CornerRadius="22" Padding="14">
-                <DataGrid x:Name="PriceListGrid"
-                          AutoGenerateColumns="False"
-                          CanUserAddRows="False"
-                          IsReadOnly="True"
-                          HeadersVisibility="Column"
-                          GridLinesVisibility="Horizontal"
-                          MouseDoubleClick="PriceListGrid_MouseDoubleClick"
-                          RowBackground="#FFFFFF"
-                          AlternatingRowBackground="#F6F9FC"
-                          BorderThickness="0">
-                    <DataGrid.Columns>
-                        <DataGridTextColumn Header="كود الصنف" Binding="{Binding ItemID}" Width="110"/>
-                        <DataGridTextColumn Header="اسم الصنف" Binding="{Binding ItemName}" Width="2*"/>
-                        <DataGridTextColumn Header="الوحدة" Binding="{Binding UnitName}" Width="*"/>
-                        <DataGridTextColumn Header="سعر الشراء" Binding="{Binding PurchasePrice, StringFormat=N2}" Width="*"/>
-                        <DataGridTextColumn Header="سعر البيع" Binding="{Binding SalePrice, StringFormat=N2}" Width="*"/>
-                        <DataGridTextColumn Header="أقرب انتهاء" Binding="{Binding ExpiryDate, StringFormat=yyyy-MM-dd, TargetNullValue=-}" Width="*"/>
-                        <DataGridCheckBoxColumn Header="افتراضي بيع" Binding="{Binding IsDefaultSaleUnit}" Width="110"/>
-                        <DataGridCheckBoxColumn Header="افتراضي شراء" Binding="{Binding IsDefaultPurchaseUnit}" Width="110"/>
-                    </DataGrid.Columns>
-                </DataGrid>
+            <!-- Results -->
+            <Border Grid.Row="1" Style="{StaticResource Doc.Card}" Padding="0" ClipToBounds="True">
+                <Grid>
+                    <DataGrid x:Name="PriceListGrid"
+                              Style="{StaticResource Doc.ReportGrid}"
+                              MouseDoubleClick="PriceListGrid_MouseDoubleClick">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="الباركود" Binding="{Binding ItemID}" ElementStyle="{StaticResource Doc.CodeCell}" Width="140"/>
+                            <DataGridTextColumn Header="اسم الصنف" Binding="{Binding ItemName}" ElementStyle="{StaticResource Doc.ProductNameCell}" Width="2*" MinWidth="240"/>
+                            <DataGridTextColumn Header="الوحدة" Binding="{Binding UnitName}" ElementStyle="{StaticResource Doc.TextCell}" Width="110"/>
+                            <DataGridTextColumn x:Name="PurchasePriceColumn" Header="سعر الشراء" Binding="{Binding PurchasePrice, StringFormat={}{0:0.000}, ConverterCulture=en-US}" ElementStyle="{StaticResource Doc.NumberCell}" Width="110"/>
+                            <DataGridTextColumn Header="سعر البيع" Binding="{Binding SalePrice, StringFormat={}{0:0.000}, ConverterCulture=en-US}" ElementStyle="{StaticResource Doc.NumberCell}" Width="110"/>
+                            <DataGridTextColumn Header="أقرب انتهاء" Binding="{Binding ExpiryDate, StringFormat=yyyy-MM-dd, TargetNullValue=-}" ElementStyle="{StaticResource Doc.CodeCell}" Width="110"/>
+                            <DataGridCheckBoxColumn Header="وحدة البيع الافتراضية" Binding="{Binding IsDefaultSaleUnit}" Width="140"/>
+                            <DataGridCheckBoxColumn Header="وحدة الشراء الافتراضية" Binding="{Binding IsDefaultPurchaseUnit}" Width="140"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+
+                    <TextBlock Style="{StaticResource Doc.EmptyState}"
+                               Tag="{Binding ElementName=PriceListGrid}"
+                               Text="لا توجد أصناف مطابقة للبحث."/>
+                </Grid>
             </Border>
         </Grid>
 
-        <Border Grid.Row="2" Margin="20,0,20,20" Background="#E7DCC8" CornerRadius="18" Padding="12">
-            <TextBlock Text="The System 2025 ©" HorizontalAlignment="Center" Foreground="#365A7C" FontWeight="SemiBold"/>
-        </Border>
+        <TextBlock Grid.Row="2" Text="The System 2026 ©" Style="{StaticResource Doc.ReportFooter}"/>
     </Grid>
 </Window>

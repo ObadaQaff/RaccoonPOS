@@ -19,13 +19,25 @@ public partial class InsuranceSetupWindow : Window
     private readonly IProductService _productService;
     private readonly IStockService _stockService;
     private readonly IUserService _userService;
+    private readonly RaccoonWarehouse.Core.Permissions.IPermissionService _permissions;
+
+    // The setup forms are "save" forms without an id (create-or-update), so either operation allows them.
+    private bool CanSaveSetup()
+    {
+        if (_permissions.Can("Insurance.Management", RaccoonWarehouse.Domain.Enums.PermissionOperation.Create)
+            || _permissions.Can("Insurance.Management", RaccoonWarehouse.Domain.Enums.PermissionOperation.Edit)) return true;
+        MessageBox.Show(UiText.T("ليس لديك صلاحية لتنفيذ هذه العملية.", "You do not have permission to perform this operation."),
+            UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
+        return false;
+    }
     private readonly ObservableCollection<InsuranceContractDto> _contracts = new();
     private readonly ObservableCollection<InsurancePlanDto> _plans = new();
     private readonly ObservableCollection<InsuranceMemberPolicyDto> _members = new();
     private readonly ObservableCollection<InsuranceCoverageRuleDto> _rules = new();
 
-    public InsuranceSetupWindow(IInsuranceManagementService service, ILoadingService loading, IProductService productService, IStockService stockService, IUserService userService)
+    public InsuranceSetupWindow(IInsuranceManagementService service, ILoadingService loading, IProductService productService, IStockService stockService, IUserService userService, RaccoonWarehouse.Core.Permissions.IPermissionService permissions)
     {
+        _permissions = permissions;
         _service = service;
         _loading = loading;
         _productService = productService;
@@ -88,6 +100,7 @@ public partial class InsuranceSetupWindow : Window
 
     private async void SaveContract_Click(object sender, RoutedEventArgs e)
     {
+        if (!CanSaveSetup()) return;
         if (!int.TryParse(ContractCompanyIdTextBox.Text, out var companyId))
         {
             MessageBox.Show(UiText.T("أدخل رقم شركة صحيح.", "Enter a valid company ID."));
@@ -114,6 +127,7 @@ public partial class InsuranceSetupWindow : Window
 
     private async void SavePlan_Click(object sender, RoutedEventArgs e)
     {
+        if (!CanSaveSetup()) return;
         if (!int.TryParse(PlanContractIdTextBox.Text, out var contractId))
         {
             MessageBox.Show(UiText.T("أدخل رقم عقد صحيح.", "Enter a valid contract ID."));
@@ -130,6 +144,7 @@ public partial class InsuranceSetupWindow : Window
 
     private async void SaveMember_Click(object sender, RoutedEventArgs e)
     {
+        if (!CanSaveSetup()) return;
         if (!int.TryParse(MemberCustomerIdTextBox.Text, out var customerId)
             || !int.TryParse(MemberCompanyIdTextBox.Text, out var companyId)
             || !int.TryParse(MemberContractIdTextBox.Text, out var contractId))
@@ -149,6 +164,7 @@ public partial class InsuranceSetupWindow : Window
 
     private async void SaveRule_Click(object sender, RoutedEventArgs e)
     {
+        if (!CanSaveSetup()) return;
         if (!int.TryParse(RuleVersionIdTextBox.Text, out var versionId)
             || !int.TryParse(RuleProductIdTextBox.Text, out var productId)
             || !decimal.TryParse(RuleCoverageTextBox.Text, NumberStyles.Number, CultureInfo.CurrentCulture, out var coverage)

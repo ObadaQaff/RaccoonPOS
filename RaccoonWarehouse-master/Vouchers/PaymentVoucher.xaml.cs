@@ -4,6 +4,7 @@ using RaccoonWarehouse.Application.Service.Warehouses;
 using RaccoonWarehouse.Application.Service.Vouchers;
 using RaccoonWarehouse.Navigation;
 using RaccoonWarehouse.Common.Loading;
+using IPermissionService = RaccoonWarehouse.Core.Permissions.IPermissionService;
 using RaccoonWarehouse.Core.Common;
 using RaccoonWarehouse.Domain.Cashiers.DTOs;
 using RaccoonWarehouse.Domain.Checks.DTOs;
@@ -46,6 +47,7 @@ namespace RaccoonWarehouse.Vouchers
         private readonly IUserSession _userSession;
         private readonly ILoadingService _loadingService;
         private readonly IWarehouseService _warehouseService;
+        private readonly IPermissionService _permissions;
         private int? _initialSupplierId;
         private decimal? _maximumSupplierPaymentAmount;
         private bool _supplierPaymentMode;
@@ -59,8 +61,10 @@ namespace RaccoonWarehouse.Vouchers
             IFinancialTransactionService financialService,
             IUserSession userSession,
             IWarehouseService warehouseService,
-            ILoadingService loadingService)
+            ILoadingService loadingService,
+            IPermissionService permissions)
         {
+            _permissions = permissions;
             _voucherService = voucherService;
             _userService = userService;
             _financialService = financialService;
@@ -70,6 +74,7 @@ namespace RaccoonWarehouse.Vouchers
 
 
             InitializeComponent();
+            ApplyVoucherPermissions();
             AccountComboBox.Loaded += AccountComboBox_Loaded;
             AccountComboBox.PreviewKeyDown += AccountComboBox_PreviewKeyDown;
             AccountComboBox.PreviewTextInput += AccountComboBox_PreviewTextInput;
@@ -152,6 +157,7 @@ namespace RaccoonWarehouse.Vouchers
         }
         private async void SaveReceiptBtn_Click(object sender, RoutedEventArgs e)
         {
+            if (!EnsureCanSaveVoucher()) return;
             var loadingShown = false;
 
             void HideLoadingIfShown()
@@ -381,6 +387,28 @@ namespace RaccoonWarehouse.Vouchers
             // Hide buttons after clearing
             PrintBtn.Visibility = Visibility.Collapsed;
             NewVoucherBtn.Visibility = Visibility.Collapsed;
+            ApplyVoucherPermissions();
+        }
+
+        private const string PaymentsArea = "Accounting.Payments";
+
+        // Saving a voucher stays section-manager (Admin) only, exactly as before; the operation check
+        // lets a detailed role take create or edit away. F1 goes through the same check.
+        private bool CanWriteCurrentVoucher =>
+            _permissions.HasPermission(PaymentsArea, PermissionLevel.Admin)
+            && _permissions.Can(PaymentsArea, _currentVoucherId.HasValue ? PermissionOperation.Edit : PermissionOperation.Create);
+
+        private void ApplyVoucherPermissions()
+        {
+            SaveReceiptBtn.Visibility = CanWriteCurrentVoucher ? Visibility.Visible : Visibility.Collapsed;
+            if (!_permissions.Can(PaymentsArea, PermissionOperation.Print)) PrintBtn.Visibility = Visibility.Collapsed;
+        }
+
+        private bool EnsureCanSaveVoucher()
+        {
+            if (CanWriteCurrentVoucher) return true;
+            MessageBox.Show(UiText.T("ليس لديك صلاحية لتنفيذ هذه العملية.", "You do not have permission to perform this operation."), UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
         }
 
         private void ClearFields()
@@ -475,6 +503,7 @@ namespace RaccoonWarehouse.Vouchers
                 CheckFieldsPanel.Visibility = (paymentType == (int)PaymentType.Check)
                                               ? Visibility.Visible
                                               : Visibility.Collapsed;
+                RefreshChecksSummary();
 
             }
         }
@@ -654,6 +683,12 @@ namespace RaccoonWarehouse.Vouchers
                     return;
                 }
 
+                if (!CheckDueDatePicker.SelectedDate.HasValue)
+                {
+                    MessageBox.Show(UiText.T("يرجى اختيار تاريخ استحقاق الشيك.", "Please choose the check due date."), UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+
                 var checkNumber = CheckNumberBox.Text.Trim();
                 if (_checks.Any(c => string.Equals(c.CheckNumber, checkNumber, StringComparison.OrdinalIgnoreCase)))
                 {
@@ -687,12 +722,40 @@ namespace RaccoonWarehouse.Vouchers
                 CheckAmountBox.Text = "";
                 CheckNotesBox.Text = "";
                 CheckDueDatePicker.SelectedDate = null;
+                RefreshChecksSummary(prefillRemaining: true);
             }
             catch (Exception ex)
             {
                 MessageBox.Show($"{UiText.T("حدث خطأ أثناء إضافة الشيك", "An error occurred while adding the check")}:\n{ex.Message}", UiText.T("خطأ", "Error"), MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
+        private string? _autoAmountText;
+
+        // Shows the checks list and their total, and keeps the voucher amount in step with
+        // the checks while the amount box was left empty by the user.
+        private void RefreshChecksSummary(bool prefillRemaining = false)
+        {
+            var total = _checks.Sum(c => c.Amount);
+            var amountIsAuto = string.IsNullOrWhiteSpace(Amount.Text) || Amount.Text == _autoAmountText;
+            if (amountIsAuto)
+            {
+                Amount.Text = total > 0 ? total.ToString("0.000") : string.Empty;
+                _autoAmountText = Amount.Text;
+            }
+
+            var hasVoucherAmount = decimal.TryParse(Amount.Text, out var voucherAmount) && voucherAmount > 0;
+            var isCheckPayment = CheckFieldsPanel.Visibility == Visibility.Visible;
+
+            ChecksGrid.Visibility = isCheckPayment && _checks.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            ChecksTotalText.Visibility = ChecksGrid.Visibility;
+            ChecksTotalText.Text = hasVoucherAmount
+                ? UiText.T($"مجموع الشيكات: {total:0.000} من {voucherAmount:0.000}", $"Checks total: {total:0.000} of {voucherAmount:0.000}")
+                : UiText.T($"مجموع الشيكات: {total:0.000}", $"Checks total: {total:0.000}");
+
+            if (prefillRemaining && hasVoucherAmount && !amountIsAuto && voucherAmount > total)
+                CheckAmountBox.Text = (voucherAmount - total).ToString("0.###");
+        }
+
         private void DeleteCheck_Click(object sender, RoutedEventArgs e)
         {
             var check = (sender as Button).DataContext as CheckWriteDto;
@@ -704,8 +767,7 @@ namespace RaccoonWarehouse.Vouchers
             ChecksGrid.ItemsSource = null;
             ChecksGrid.ItemsSource = _checks;
 
-            if (_checks.Count == 0)
-                ChecksGrid.Visibility = Visibility.Collapsed;
+            RefreshChecksSummary();
         }
         #endregion
         #region Print handle 
@@ -1018,30 +1080,7 @@ namespace RaccoonWarehouse.Vouchers
 
 
         private void SavePaymentVoucherPdf(RaccoonWarehouse.Domain.Vouchers.DTOs.VoucherPrintData data)
-        {
-            var dto=data.Voucher;
-            var dlg = new Microsoft.Win32.SaveFileDialog
-            {
-                Filter = "PDF File (*.pdf)|*.pdf",
-                FileName = $"PaymentVoucher_{dto.VoucherNumber}.pdf"
-            };
-
-            if (dlg.ShowDialog() == true)
-            {
-                QuestPDF.Fluent.GenerateExtensions.GeneratePdf(new RaccoonWarehouse.Helpers.Pdf.Reports.PaymentVoucherReportDocument(data),dlg.FileName);
-
-                MessageBox.Show(UiText.T("تم حفظ ملف PDF بنجاح.", "The PDF file was saved successfully."),
-                    UiText.T("تم الحفظ", "Saved"),
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Information);
-
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-                {
-                    FileName = dlg.FileName,
-                    UseShellExecute = true
-                });
-            }
-        }
+            => RaccoonWarehouse.Helpers.Pdf.DocumentPrintRuntime.Preview(new RaccoonWarehouse.Helpers.Pdf.Reports.PaymentVoucherReportDocument(data), this);
 
 
 
@@ -1233,6 +1272,7 @@ namespace RaccoonWarehouse.Vouchers
 
         private async void PrintBtn_Click(object sender, RoutedEventArgs e)
         {
+            if (!_permissions.Can(PaymentsArea, PermissionOperation.Print)) return;
             var button=sender as System.Windows.Controls.Button;
             if(button!=null)button.IsEnabled=false;
             try
@@ -1313,10 +1353,13 @@ namespace RaccoonWarehouse.Vouchers
             ChecksGrid.Visibility = dto.PaymentType == PaymentType.Check ? Visibility.Visible : Visibility.Collapsed;
             AddCheckButton.Visibility = dto.PaymentType == PaymentType.Check ? Visibility.Visible : Visibility.Collapsed;
             CheckFieldsPanel.Visibility = dto.PaymentType == PaymentType.Check ? Visibility.Visible : Visibility.Collapsed;
+            _autoAmountText = null;
+            RefreshChecksSummary();
             UiText.ApplyTranslations(this);
 
             PrintBtn.Visibility = Visibility.Visible;
             NewVoucherBtn.Visibility = Visibility.Visible;
+            ApplyVoucherPermissions();
         }
         #endregion
         #region payment method handle 

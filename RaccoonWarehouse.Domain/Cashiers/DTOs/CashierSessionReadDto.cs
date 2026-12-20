@@ -16,6 +16,8 @@ namespace RaccoonWarehouse.Domain.Cashiers.DTOs
         public int CashierId { get; set; }
         public UserReadDto Cashier { get; set; } = null!;
         public string? CashierName {get;set;}
+        public int? EmployeeId { get; set; }
+        public string? EmployeeName { get; set; }
         public DateTime OpenedAt { get; set; }
         public DateTime? ClosedAt { get; set; }
         public decimal StatrBalance { get; set; }
@@ -37,6 +39,10 @@ namespace RaccoonWarehouse.Domain.Cashiers.DTOs
         public decimal? SettlementVisaDifference { get; set; }
         public bool SettlementLocked { get; set; }
         public SessionStatus Status { get; set; }
+        // Open/Closing longer than the forgotten limit, or already marked Forgotten (filled by the session search).
+        public bool IsForgotten { get; set; }
+        // Closed administratively and the cash/visa count was not entered yet (filled by the session search).
+        public bool NeedsLateCount { get; set; }
         public DateTime CreatedDate { get; set; }
         public DateTime UpdatedDate { get; set; }
     }

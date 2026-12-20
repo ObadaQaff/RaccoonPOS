@@ -69,14 +69,14 @@ public sealed class PurchasingDocument : IReportDocument
     }
     public static PurchasingDocument Invoice(InvoiceReadDto i,DocumentBranding branding)=>new(){
         FileName="PurchaseInvoice",Title=T("فاتورة مشتريات","Purchase Invoice"),Number=i.InvoiceNumber,Branding=branding,
-        Information=new(){T("التاريخ: ","Date: ")+i.CreatedDate.ToString("yyyy/MM/dd HH:mm"),T("المورد: ","Supplier: ")+(i.Supplier?.Name??i.SupplierId?.ToString()??"—"),T("هاتف المورد: ","Supplier phone: ")+i.Supplier?.PhoneNumber,T("الدفع: ","Payment: ")+Status(i.PaymentType?.ToString()),T("الحالة: ","Status: ")+Status(i.Status?.ToString()),i.CostPriceIncludesTax?T("السعر يشمل الضريبة","Price includes tax"):T("السعر لا يشمل الضريبة","Price excludes tax")},
+        Information=new(){T("التاريخ: ","Date: ")+i.CreatedDate.ToString("yyyy/MM/dd hh:mm tt", System.Globalization.CultureInfo.InvariantCulture),T("المورد: ","Supplier: ")+(i.Supplier?.Name??i.SupplierId?.ToString()??"—"),T("هاتف المورد: ","Supplier phone: ")+i.Supplier?.PhoneNumber,T("الدفع: ","Payment: ")+Status(i.PaymentType?.ToString()),T("الحالة: ","Status: ")+Status(i.Status?.ToString()),i.CostPriceIncludesTax?T("السعر يشمل الضريبة","Price includes tax"):T("السعر لا يشمل الضريبة","Price excludes tax")},
         Headers=new[]{T("الصنف / الباركود","Item / Barcode"),T("الوحدة","Unit"),T("مدفوع","Paid qty"),T("مجاني / عرض","Free / Offer"),T("السعر","Price"),T("الخصم","Discount"),T("الضريبة","Tax"),i.CostPriceIncludesTax?T("الإجمالي شامل*","Total incl.*"):T("الإجمالي قبل*","Total excl.*"),T("الانتهاء","Expiry")},Widths=new float[]{4,1,1,1.5f,1.3f,1.3f,1.3f,1.5f,1.6f},
         Rows=(i.InvoiceLines??new List<RaccoonWarehouse.Domain.InvoiceLines.DTOs.InvoiceLineReadDto>()).Select(l=>new[]{(string.IsNullOrWhiteSpace(l.ProductName)?l.Product?.Name:l.ProductName)+"\n"+(l.ProductUnit?.AlternateBarcode??l.Product?.ITEMCODE?.ToString()??""),l.ProductUnit?.Unit?.Name??"—",N(l.Quantity),N(l.FreeQuantity)+(string.IsNullOrWhiteSpace(l.BonusRatio)?"":"\n"+l.BonusRatio),N(l.UnitPrice),N(l.LineDiscountAmount),N(l.TaxAmount),N(l.LineTotal),l.ExpiryDate==default?"—":l.ExpiryDate.ToString("yyyy/MM/dd")}).ToList(),
         Totals=new(){T("قبل الضريبة: ","Subtotal: ")+N(i.SubTotal),T("خصم الفاتورة: ","Invoice discount: ")+N(i.DiscountAmount??0),T("الضريبة: ","Tax: ")+N(i.TotalTax),T("الإجمالي المستحق (د.أ): ","Amount due (JOD): ")+N(i.TotalAmount),T("* إجمالي السطر كما يظهر في الفاتورة؛ المجاني ليس كمية مدفوعة.","* Line total as shown on the source invoice; free units are not paid units.")},Notes=i.Notes};
     public static PurchasingDocument SalesInvoice(InvoiceReadDto i,DocumentBranding branding)=>new(){
         FileName="SalesInvoice",Title=T("فاتورة مبيعات","Sales Invoice"),Number=i.InvoiceNumber,Branding=branding,
         Information=new(){
-            T("التاريخ: ","Date: ")+i.CreatedDate.ToString("yyyy/MM/dd HH:mm"),
+            T("التاريخ: ","Date: ")+i.CreatedDate.ToString("yyyy/MM/dd hh:mm tt", System.Globalization.CultureInfo.InvariantCulture),
             T("العميل: ","Customer: ")+(i.Customer?.Name??i.User?.Name??"—"),
             T("هاتف العميل: ","Customer phone: ")+(i.Customer?.PhoneNumber??i.User?.PhoneNumber??"—"),
             T("الدفع: ","Payment: ")+Status(i.PaymentType?.ToString()),

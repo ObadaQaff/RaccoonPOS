@@ -1,5 +1,7 @@
 using AutoMapper;
 using RaccoonWarehouse.Application.Service.Users;
+using RaccoonWarehouse.Core.Permissions;
+using RaccoonWarehouse.Domain.Enums;
 using RaccoonWarehouse.Domain.Users.DTOs;
 using RaccoonWarehouse.Helpers.Localization;
 using RaccoonWarehouse.Navigation;
@@ -19,16 +21,30 @@ namespace RaccoonWarehouse
     {
         private readonly IUserService _userService;
         private readonly IUserSession _userSession;
+        private readonly IPermissionService _permissions;
         private bool _isLoaded;
         private readonly List<UserReadDto> _users = new();
         private ICollectionView? _usersView;
 
-        public UsersTable(IUserService userService, IMapper mapper, IUserSession userSession)
+        public UsersTable(IUserService userService, IMapper mapper, IUserSession userSession, IPermissionService permissions)
         {
             _userService = userService;
             _userSession = userSession;
+            _permissions = permissions;
             InitializeComponent();
             UiText.ApplyWindow(this);
+            CreateUserBtn.Visibility =
+                UserPartyPermissions.Can(_permissions, UserRole.Customer, PermissionOperation.Create)
+                || UserPartyPermissions.Can(_permissions, UserRole.Supplier, PermissionOperation.Create)
+                || UserPartyPermissions.Can(_permissions, UserRole.Admin, PermissionOperation.Create)
+                    ? Visibility.Visible : Visibility.Collapsed;
+            UsersTable1.SelectionChanged += (_, _) =>
+            {
+                // No row selected: keep the existing "select a user first" messages reachable.
+                var user = UsersTable1.SelectedItem as UserReadDto;
+                EditUserMenuItem.IsEnabled = user == null || UserPartyPermissions.Can(_permissions, user.Role, PermissionOperation.Edit);
+                DeleteUserMenuItem.IsEnabled = user == null || UserPartyPermissions.Can(_permissions, user.Role, PermissionOperation.Delete);
+            };
 
             Loaded += async (_, _) =>
             {
@@ -82,6 +98,12 @@ namespace RaccoonWarehouse
                 return;
             }
 
+            if (!UserPartyPermissions.Can(_permissions, selectedUser.Role, PermissionOperation.Edit))
+            {
+                UserPartyPermissions.ShowDenied();
+                return;
+            }
+
             WindowManager.ShowDialog<UpdateUser>(
                 WindowSizeType.SmallSquare,
                 async w => await w.Initialize(selectedUser.Id));
@@ -92,6 +114,12 @@ namespace RaccoonWarehouse
             var role = _userSession.CurrentUser?.Role;if (UsersTable1.SelectedItem is not UserReadDto selectedUser)
             {
                 MessageBox.Show(UiText.T("يجب تحديد مستخدم قبل الحذف.", "You must select a user before deleting."));
+                return;
+            }
+
+            if (!UserPartyPermissions.Can(_permissions, selectedUser.Role, PermissionOperation.Delete))
+            {
+                UserPartyPermissions.ShowDenied();
                 return;
             }
 
@@ -142,7 +170,8 @@ namespace RaccoonWarehouse
 
             return (user.Name?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false)
                 || (user.PhoneNumber?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false)
-                || user.Role.ToString().Contains(search, StringComparison.OrdinalIgnoreCase);
+                || global::RaccoonWarehouse.Localization.UserRoleDisplayConverter.GetLabel(user.Role)
+                    .Contains(search, StringComparison.OrdinalIgnoreCase);
         }
 
         private void UpdateCounters()
@@ -156,7 +185,7 @@ namespace RaccoonWarehouse
 
         private void UsersTable1_MouseDoubleClick(object sender, MouseButtonEventArgs e)
         {
-            if (UsersTable1.SelectedItem is UserReadDto)
+            if (UsersTable1.SelectedItem is UserReadDto user && UserPartyPermissions.Can(_permissions, user.Role, PermissionOperation.Edit))
                 Update_User(sender, e);
         }
     }

@@ -1,0 +1,98 @@
+<Window x:Class="RaccoonWarehouse.Delegates.DelegateCustomersWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:help="clr-namespace:RaccoonWarehouse.Helpers"
+        Title="توزيع العملاء على المندوبين" Width="1250" Height="740"
+        WindowStartupLocation="CenterScreen" FlowDirection="RightToLeft"
+        Background="{StaticResource AppPageBackgroundBrush}">
+    <Grid Margin="20">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+
+        <Grid Margin="0,0,0,14">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <StackPanel>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="توزيع العملاء على المندوبين" FontSize="26" FontWeight="Bold" Foreground="{StaticResource AppTextBrush}"/>
+                    <Button help:HelpIcon.Text="تحدد هنا عملاء كل مندوب. المندوب يرى على التلفون عملاءه فقط.&#x0a;عملاء المندوب نوعان: عملاء مناطقه (يظهرون تلقائياً، المصدر: منطقة) وعملاء مربوطون به يدوياً من هنا (المصدر: ربط يدوي).&#x0a;عميل المنطقة لا يُزال من هنا؛ غيّر منطقة العميل من شاشة الزونات والمناطق أو مناطق المندوب من بطاقته.&#x0a;اختر المندوب، ثم انقل العملاء من القائمة السفلية (غير المرتبطين) إلى قائمته.&#x0a;يمكن ربط العميل نفسه بأكثر من مندوب، مثلاً مندوب مبيعات ومحصّل."/>
+                </StackPanel>
+                <TextBlock Margin="0,4,0,0" Foreground="{StaticResource AppMutedTextBrush}"
+                           Text="عملاء مناطق المندوب يظهرون تلقائياً. الربط اليدوي هنا للاستثناءات ولخطة الزيارات. العميل يمكن أن يتبع أكثر من مندوب."/>
+            </StackPanel>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                <TextBlock Text="المندوب" Style="{StaticResource AppFieldLabelStyle}"/>
+                <ComboBox x:Name="DelegateComboBox" Width="340" DisplayMemberPath="Display" SelectedValuePath="Id"
+                          Style="{StaticResource AppComboBoxStyle}" SelectionChanged="DelegateComboBox_SelectionChanged"/>
+            </StackPanel>
+        </Grid>
+
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+
+            <Border Style="{StaticResource AppCardBorderStyle}" Padding="12" Margin="0,0,8,0">
+                <DockPanel>
+                    <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="عملاء المندوب" FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource AppTextBrush}"/>
+                            <TextBlock x:Name="AssignedCountText" Margin="10,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource AppMutedTextBrush}"/>
+                        </StackPanel>
+                        <Button Grid.Column="1" Content="إزالة المحددين" Width="140" Style="{StaticResource AppSecondaryButtonStyle}" Click="Remove_Click"/>
+                    </Grid>
+                    <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="خطة زيارة العملاء المحددين (أيام الأسبوع وترتيب الزيارة)" Style="{StaticResource AppFieldLabelStyle}"/>
+                            <Button help:HelpIcon.Text="خط السير: حدّد عميلاً أو أكثر من قائمة المندوب، علّم أيام الأسبوع التي يُزار فيها واكتب ترتيب الزيارة ثم احفظ.&#x0a;يظهر العميل للمندوب في (خط سير اليوم) على التلفون في الأيام المعلّمة مرتباً حسب الترتيب، ويُحسب ضمن الزيارات المخططة في لوحة المتابعة."/>
+                        </StackPanel>
+                        <WrapPanel x:Name="VisitDaysPanel" Margin="0,0,0,6">
+                            <CheckBox Content="أحد" Tag="1" Margin="0,0,12,0"/>
+                            <CheckBox Content="إثنين" Tag="2" Margin="0,0,12,0"/>
+                            <CheckBox Content="ثلاثاء" Tag="4" Margin="0,0,12,0"/>
+                            <CheckBox Content="أربعاء" Tag="8" Margin="0,0,12,0"/>
+                            <CheckBox Content="خميس" Tag="16" Margin="0,0,12,0"/>
+                            <CheckBox Content="جمعة" Tag="32" Margin="0,0,12,0"/>
+                            <CheckBox Content="سبت" Tag="64"/>
+                        </WrapPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="الترتيب" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{StaticResource AppTextBrush}"/>
+                            <TextBox x:Name="VisitOrderBox" Width="80" Text="0" Style="{StaticResource AppTextInputStyle}"/>
+                            <Button Content="حفظ خطة الزيارة" Width="150" Margin="10,0,0,0" Style="{StaticResource AppSecondaryButtonStyle}" Click="SaveVisitPlan_Click"/>
+                        </StackPanel>
+                    </StackPanel>
+                    <DataGrid x:Name="AssignedGrid" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Extended"
+                              Style="{StaticResource AppModernDataGridStyle}" SelectionChanged="AssignedGrid_SelectionChanged">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="العميل" Binding="{Binding CustomerName}" Width="2*"/>
+                            <DataGridTextColumn Header="الهاتف" Binding="{Binding PhoneNumber}" Width="1.2*"/>
+                            <DataGridTextColumn Header="النوع" Binding="{Binding RoleText}" Width="0.8*"/>
+                            <DataGridTextColumn Header="المصدر" Binding="{Binding SourceText}" Width="1.2*"/>
+                            <DataGridTextColumn Header="أيام الزيارة" Binding="{Binding VisitDaysText}" Width="1.6*"/>
+                            <DataGridTextColumn Header="ترتيب" Binding="{Binding VisitOrder}" Width="0.6*"/>
+                            <DataGridTextColumn Header="مندوبون آخرون" Binding="{Binding OtherDelegates}" Width="1.4*"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </Border>
+
+            <Border Grid.Column="1" Style="{StaticResource AppCardBorderStyle}" Padding="12" Margin="8,0,0,0">
+                <DockPanel>
+                    <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <TextBlock Text="عملاء ليسوا عند هذا المندوب" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{StaticResource AppTextBrush}"/>
+                        <Button Grid.Column="1" Content="إضافة المحددين" Width="140" Style="{StaticResource AppHeroButtonStyle}" Click="Add_Click"/>
+                    </Grid>
+                    <TextBox x:Name="SearchBox" DockPanel.Dock="Top" Margin="0,0,0,8" Style="{StaticResource AppSearchTextBoxStyle}"
+                             TextChanged="SearchBox_TextChanged"/>
+                    <DataGrid x:Name="AvailableGrid" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Extended"
+                              Style="{StaticResource AppModernDataGridStyle}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="العميل" Binding="{Binding CustomerName}" Width="2*"/>
+                            <DataGridTextColumn Header="الهاتف" Binding="{Binding PhoneNumber}" Width="1.2*"/>
+                            <DataGridTextColumn Header="النوع" Binding="{Binding RoleText}" Width="0.8*"/>
+                            <DataGridTextColumn Header="مرتبط يدوياً بـ" Binding="{Binding OtherDelegates}" Width="1.6*"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

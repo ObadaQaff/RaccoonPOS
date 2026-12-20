@@ -64,7 +64,7 @@
     <!-- ✅ PRIMARY BUTTON STYLE -->
     <Style x:Key="PrimaryButtonStyle" TargetType="Button">
         <Setter Property="Height" Value="52"/>
-        <Setter Property="Background" Value="{DynamicResource AppPrimaryBrush}" />
+        <Setter Property="Background" Value="#16B5E8" />
         <Setter Property="Foreground" Value="White" />
         <Setter Property="BorderBrush" Value="Transparent" />
         <Setter Property="Padding" Value="14,10" />

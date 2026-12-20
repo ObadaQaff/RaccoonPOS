@@ -1,123 +1,219 @@
-<Window x:Class="RaccoonWarehouse.Employees.HrDashboardWindow"
-        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="لوحة الموارد البشرية / HR Dashboard"
-        MinWidth="1100"
-        MinHeight="700"
-        WindowStartupLocation="CenterScreen"
-        WindowState="Maximized"
-        FlowDirection="RightToLeft"
-        Background="{StaticResource AppPageBackgroundBrush}">
-    <Grid Margin="28">
+        x:Class="RaccoonWarehouse.Employees.HrDashboardWindow"
+        Title="لوحة الموارد البشرية / HR Dashboard" MinWidth="1100" MinHeight="700"
+        WindowStartupLocation="CenterScreen" WindowState="Maximized" FlowDirection="RightToLeft"
+        Background="{StaticResource Doc.PageBackground}"
+        FontFamily="Tajawal, Segoe UI" FontSize="14">
+    <Window.Resources>
+        <Style x:Key="BoardKpiValue" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="26"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="HorizontalAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="BoardKpiLabel" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="#5B6B7A"/>
+            <Setter Property="HorizontalAlignment" Value="Center"/>
+            <Setter Property="TextAlignment" Value="Center"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+
+        <!-- Status badge: colour picked by Tone (good / warn / bad / leave / info / muted). -->
+        <DataTemplate x:Key="StatusBadgeTemplate">
+            <Border x:Name="Badge" CornerRadius="10" Padding="12,3" HorizontalAlignment="Left" VerticalAlignment="Center" Background="#EEF0F3">
+                <TextBlock x:Name="BadgeText" Text="{Binding StatusText}" FontSize="12" FontWeight="SemiBold" Foreground="#5B6472"/>
+            </Border>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Tone}" Value="good">
+                    <Setter TargetName="Badge" Property="Background" Value="#E3F4E8"/>
+                    <Setter TargetName="BadgeText" Property="Foreground" Value="#1E7B3A"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Tone}" Value="warn">
+                    <Setter TargetName="Badge" Property="Background" Value="#FDF0DC"/>
+                    <Setter TargetName="BadgeText" Property="Foreground" Value="#A8620B"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Tone}" Value="bad">
+                    <Setter TargetName="Badge" Property="Background" Value="#FBE4E4"/>
+                    <Setter TargetName="BadgeText" Property="Foreground" Value="#C62828"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Tone}" Value="leave">
+                    <Setter TargetName="Badge" Property="Background" Value="#ECE7FB"/>
+                    <Setter TargetName="BadgeText" Property="Foreground" Value="#5B3CC4"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Tone}" Value="info">
+                    <Setter TargetName="Badge" Property="Background" Value="#E1F0FA"/>
+                    <Setter TargetName="BadgeText" Property="Foreground" Value="#145477"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+    </Window.Resources>
+
+    <Grid>
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
+            <RowDefinition Height="64"/>
+            <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <Border Padding="24" Background="{StaticResource AppSurfaceBrush}" BorderBrush="{StaticResource AppBorderBrush}" BorderThickness="1" CornerRadius="18">
+        <!-- HEADER -->
+        <Border Grid.Row="0" Style="{StaticResource Doc.HeaderBar}">
             <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <StackPanel>
-                    <TextBlock x:Name="TitleText" FontSize="30" FontWeight="Bold" Foreground="{StaticResource AppTextBrush}" />
-                    <TextBlock x:Name="SubtitleText" Margin="0,7,0,0" FontSize="14" Foreground="{StaticResource AppMutedTextBrush}" />
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <TextBlock x:Name="TitleText" Style="{StaticResource Doc.HeaderTitle}"/>
+                    <TextBlock x:Name="SubtitleText" Foreground="#D9ECF8" FontSize="12" HorizontalAlignment="Center"/>
                 </StackPanel>
-                <Button x:Name="RefreshDashboardButton" Grid.Column="1" Width="150" Height="48" Margin="24,0,0,0" VerticalAlignment="Center" Style="{StaticResource AppSecondaryButtonStyle}" Click="RefreshDashboard_Click" />
+                <Button x:Name="RefreshDashboardButton" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="16,0" MinWidth="100" Style="{StaticResource Doc.SecondaryButton}" Click="RefreshDashboard_Click"/>
             </Grid>
         </Border>
 
-        <Grid Grid.Row="1" Margin="0,20,0,0">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-            <Border Grid.Column="0" Margin="0,0,8,0" Padding="18" Background="#E6F6F7" CornerRadius="14"><StackPanel><TextBlock x:Name="EmployeesKpiLabel" Foreground="#087F8C" FontSize="14" /><TextBlock x:Name="EmployeesKpiValue" Margin="0,8,0,0" FontSize="30" FontWeight="Bold" Foreground="#087F8C" /></StackPanel></Border>
-            <Border Grid.Column="1" Margin="0,0,8,0" Padding="18" Background="#FFF3DF" CornerRadius="14"><StackPanel><TextBlock x:Name="PendingKpiLabel" Foreground="#B56A00" FontSize="14" /><TextBlock x:Name="PendingKpiValue" Margin="0,8,0,0" FontSize="30" FontWeight="Bold" Foreground="#B56A00" /></StackPanel></Border>
-            <Border Grid.Column="2" Margin="0,0,8,0" Padding="18" Background="#EDE8FF" CornerRadius="14"><StackPanel><TextBlock x:Name="TodayLeaveKpiLabel" Foreground="#5D36C8" FontSize="14" /><TextBlock x:Name="TodayLeaveKpiValue" Margin="0,8,0,0" FontSize="30" FontWeight="Bold" Foreground="#5D36C8" /></StackPanel></Border>
-            <Border Grid.Column="3" Margin="0,0,8,0" Padding="18" Background="#FFE9E9" CornerRadius="14"><StackPanel><TextBlock x:Name="LateKpiLabel" Foreground="#C52626" FontSize="14" /><TextBlock x:Name="LateKpiValue" Margin="0,8,0,0" FontSize="30" FontWeight="Bold" Foreground="#C52626" /></StackPanel></Border>
-            <Border Grid.Column="4" Padding="18" Background="#E7F6EC" CornerRadius="14"><StackPanel><TextBlock x:Name="AttendanceKpiLabel" Foreground="#21864A" FontSize="14" /><TextBlock x:Name="AttendanceKpiValue" Margin="0,8,0,0" FontSize="30" FontWeight="Bold" Foreground="#21864A" /></StackPanel></Border>
-        </Grid>
+        <Grid Grid.Row="1" Margin="24,16,24,16">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
 
-        <Border Grid.Row="2" Margin="0,20,0,0" Padding="18" Style="{StaticResource AppCardBorderStyle}">
-            <Grid>
-                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                <TextBlock x:Name="ShortcutsTitle" FontSize="19" FontWeight="SemiBold" Foreground="{StaticResource AppTextBrush}" />
-                <WrapPanel Grid.Row="1" Margin="0,14,0,0" HorizontalAlignment="Right">
-                    <Button x:Name="EmployeesButton" Width="155" Margin="0,0,8,0" Style="{StaticResource AppSecondaryButtonStyle}" Click="OpenEmployees_Click" />
-                    <Button x:Name="AttendanceButton" Width="155" Margin="0,0,8,0" Style="{StaticResource AppSecondaryButtonStyle}" Click="OpenAttendance_Click" />
-                    <Button x:Name="LeavesButton" Width="155" Margin="0,0,8,0" Style="{StaticResource AppSecondaryButtonStyle}" Click="OpenLeaves_Click" />
-                    <Button x:Name="ReportsButton" Width="155" Margin="0,0,8,0" Style="{StaticResource AppHeroButtonStyle}" Click="OpenReports_Click" />
-                    <Button x:Name="PayrollButton" Width="155" Style="{StaticResource AppSecondaryButtonStyle}" Click="OpenPayroll_Click" />
+            <!-- ====== SHORTCUTS ====== -->
+            <Border Grid.Row="0" Style="{StaticResource Doc.Card}" Padding="14,10">
+                <WrapPanel>
+                    <Button x:Name="EmployeesButton" Style="{StaticResource Doc.SecondaryButton}" MinWidth="110" Margin="0,2,8,2" Click="OpenEmployees_Click"/>
+                    <Button x:Name="AttendanceButton" Style="{StaticResource Doc.SecondaryButton}" MinWidth="110" Margin="0,2,8,2" Click="OpenAttendance_Click"/>
+                    <Button x:Name="RosterButton" Style="{StaticResource Doc.SecondaryButton}" MinWidth="110" Margin="0,2,8,2" Click="OpenRoster_Click"/>
+                    <Button x:Name="ShiftsButton" Style="{StaticResource Doc.SecondaryButton}" MinWidth="110" Margin="0,2,8,2" Click="OpenShifts_Click"/>
+                    <Button x:Name="HolidaysButton" Style="{StaticResource Doc.SecondaryButton}" MinWidth="110" Margin="0,2,8,2" Click="OpenHolidays_Click"/>
+                    <Button x:Name="LeavesButton" Style="{StaticResource Doc.SecondaryButton}" MinWidth="110" Margin="0,2,8,2" Click="OpenLeaves_Click"/>
+                    <Button x:Name="PayrollButton" Style="{StaticResource Doc.SecondaryButton}" MinWidth="110" Margin="0,2,8,2" Click="OpenPayroll_Click"/>
+                    <Button x:Name="ReportsButton" Style="{StaticResource Doc.PrimaryButton}" MinWidth="110" Margin="0,2,0,2" Click="OpenReports_Click"/>
                 </WrapPanel>
-            </Grid>
-        </Border>
+            </Border>
 
-        <Border Grid.Row="3" Margin="0,20,0,0" Padding="10" Style="{StaticResource AppCardBorderStyle}">
-            <TabControl x:Name="HrTabs" SelectionChanged="HrTabs_SelectionChanged">
-                <TabItem x:Name="AttendanceTab">
-                    <Grid Margin="14">
-                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-                        <WrapPanel HorizontalAlignment="Right">
-                            <TextBox x:Name="AttendanceEmployeeId" Width="130" Style="{StaticResource AppTextInputStyle}" />
-                            <DatePicker x:Name="AttendanceFrom" Margin="8,0,0,0" />
-                            <DatePicker x:Name="AttendanceTo" Margin="8,0,0,0" />
-                            <Button x:Name="AttendanceRefreshButton" Width="100" Margin="8,0,0,0" Style="{StaticResource AppSecondaryButtonStyle}" Click="LoadAttendance_Click" />
-                        </WrapPanel>
-                        <DataGrid Grid.Row="1" x:Name="AttendanceGrid" MinHeight="260" Margin="0,16,0,0" AutoGenerateColumns="False" IsReadOnly="True" Style="{StaticResource AppModernDataGridStyle}">
-                            <DataGrid.Columns>
-                                <DataGridTextColumn x:Name="AttendanceEmployeeColumn" Binding="{Binding EmployeeName}" Width="2*" />
-                                <DataGridTextColumn x:Name="AttendanceDateColumn" Binding="{Binding WorkDate, StringFormat=d}" Width="*" />
-                                <DataGridTextColumn x:Name="CheckInColumn" Binding="{Binding CheckIn}" Width="*" />
-                                <DataGridTextColumn x:Name="CheckOutColumn" Binding="{Binding CheckOut}" Width="*" />
-                                <DataGridTextColumn x:Name="WorkedHoursColumn" Binding="{Binding WorkedHours}" Width="*" />
-                                <DataGridTextColumn x:Name="LateMinutesColumn" Binding="{Binding LateMinutes}" Width="*" />
-                            </DataGrid.Columns>
-                        </DataGrid>
-                    </Grid>
-                </TabItem>
-                <TabItem x:Name="LeavesTab">
-                    <Grid Margin="14">
-                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                            <Button x:Name="RequestLeaveButton" Width="130" Style="{StaticResource AppHeroButtonStyle}" Click="RequestLeave_Click" />
-                            <Button x:Name="LeavesRefreshButton" Width="100" Margin="8,0,0,0" Style="{StaticResource AppSecondaryButtonStyle}" Click="LoadLeaves_Click" />
-                        </StackPanel>
-                        <DataGrid Grid.Row="1" x:Name="LeavesGrid" MinHeight="260" Margin="0,16,0,0" AutoGenerateColumns="False" IsReadOnly="True" Style="{StaticResource AppModernDataGridStyle}">
-                            <DataGrid.Columns>
-                                <DataGridTextColumn x:Name="LeaveEmployeeColumn" Binding="{Binding Employee.FullName}" Width="2*" />
-                                <DataGridTextColumn x:Name="LeaveFromColumn" Binding="{Binding StartDate, StringFormat=d}" Width="*" />
-                                <DataGridTextColumn x:Name="LeaveToColumn" Binding="{Binding EndDate, StringFormat=d}" Width="*" />
-                                <DataGridTextColumn x:Name="LeaveStatusColumn" Binding="{Binding Status}" Width="*" />
-                            </DataGrid.Columns>
-                        </DataGrid>
-                    </Grid>
-                </TabItem>
-                <TabItem x:Name="PayrollTab">
-                    <Grid Margin="14">
-                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                            <DatePicker x:Name="PayrollMonth" />
-                            <Button x:Name="GeneratePayrollButton" Width="130" Margin="8,0,0,0" Style="{StaticResource AppHeroButtonStyle}" Click="GeneratePayroll_Click" />
-                            <Button x:Name="PayrollRefreshButton" Width="100" Margin="8,0,0,0" Style="{StaticResource AppSecondaryButtonStyle}" Click="LoadPayroll_Click" />
-                        </StackPanel>
-                        <DataGrid Grid.Row="1" x:Name="PayrollGrid" MinHeight="260" Margin="0,16,0,0" AutoGenerateColumns="False" IsReadOnly="True" Style="{StaticResource AppModernDataGridStyle}">
-                            <DataGrid.Columns>
-                                <DataGridTextColumn x:Name="PayrollEmployeeColumn" Binding="{Binding EmployeeName}" Width="2*" />
-                                <DataGridTextColumn x:Name="PayrollStatusColumn" Binding="{Binding Status}" Width="*" />
-                                <DataGridTextColumn x:Name="GrossColumn" Binding="{Binding GrossAmount}" Width="*" />
-                                <DataGridTextColumn x:Name="NetColumn" Binding="{Binding NetAmount}" Width="*" />
-                            </DataGrid.Columns>
-                        </DataGrid>
-                    </Grid>
-                </TabItem>
-            </TabControl>
-        </Border>
+            <!-- ====== TODAY COUNTERS ====== -->
+            <UniformGrid Grid.Row="1" Rows="1">
+                <Border Style="{StaticResource Doc.Card}" Padding="10,10" Margin="0,0,10,14" BorderBrush="#BFE3CF">
+                    <StackPanel>
+                        <TextBlock x:Name="InsideKpiValue" Text="0" Style="{StaticResource BoardKpiValue}" Foreground="#1E8A4C"/>
+                        <TextBlock x:Name="InsideKpiLabel" Style="{StaticResource BoardKpiLabel}"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Doc.Card}" Padding="10,10" Margin="0,0,10,14" BorderBrush="#F1D9A6">
+                    <StackPanel>
+                        <TextBlock x:Name="LateKpiValue" Text="0" Style="{StaticResource BoardKpiValue}" Foreground="#9A6B00"/>
+                        <TextBlock x:Name="LateKpiLabel" Style="{StaticResource BoardKpiLabel}"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Doc.Card}" Padding="10,10" Margin="0,0,10,14" BorderBrush="#F2C6C6">
+                    <StackPanel>
+                        <TextBlock x:Name="AbsentKpiValue" Text="0" Style="{StaticResource BoardKpiValue}" Foreground="#C62828"/>
+                        <TextBlock x:Name="AbsentKpiLabel" Style="{StaticResource BoardKpiLabel}"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Doc.Card}" Padding="10,10" Margin="0,0,10,14" BorderBrush="#D5CCF2">
+                    <StackPanel>
+                        <TextBlock x:Name="LeaveKpiValue" Text="0" Style="{StaticResource BoardKpiValue}" Foreground="#5B3CC4"/>
+                        <TextBlock x:Name="LeaveKpiLabel" Style="{StaticResource BoardKpiLabel}"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Doc.Card}" Padding="10,10" Margin="0,0,10,14" BorderBrush="#D5DCE4">
+                    <StackPanel>
+                        <TextBlock x:Name="UpcomingKpiValue" Text="0" Style="{StaticResource BoardKpiValue}" Foreground="#5B6B7A"/>
+                        <TextBlock x:Name="UpcomingKpiLabel" Style="{StaticResource BoardKpiLabel}"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Doc.Card}" Padding="10,10" Margin="0,0,10,14" BorderBrush="#BFD8EA">
+                    <StackPanel>
+                        <TextBlock x:Name="SessionsKpiValue" Text="0" Style="{StaticResource BoardKpiValue}" Foreground="#145477"/>
+                        <TextBlock x:Name="SessionsKpiLabel" Style="{StaticResource BoardKpiLabel}"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Doc.Card}" Padding="10,10" Margin="0,0,0,14" BorderBrush="#F1D9A6">
+                    <StackPanel>
+                        <TextBlock x:Name="PendingKpiValue" Text="0" Style="{StaticResource BoardKpiValue}" Foreground="#B26A00"/>
+                        <TextBlock x:Name="PendingKpiLabel" Style="{StaticResource BoardKpiLabel}"/>
+                    </StackPanel>
+                </Border>
+            </UniformGrid>
+
+            <!-- ====== BOARD ====== -->
+            <Grid Grid.Row="2">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.7*"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- Today's roster against attendance -->
+                <Border Grid.Column="0" Style="{StaticResource Doc.Card}" Margin="0,0,14,0" Padding="12">
+                    <DockPanel>
+                        <TextBlock x:Name="TodayTitle" DockPanel.Dock="Top" Style="{StaticResource Doc.CardTitle}"/>
+                        <Grid>
+                            <DataGrid x:Name="TodayGrid" Style="{StaticResource Doc.DataGrid}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" MouseDoubleClick="TodayGrid_DoubleClick">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn x:Name="TodayEmployeeColumn" Binding="{Binding EmployeeName}" Width="1.6*"/>
+                                    <DataGridTextColumn x:Name="TodayShiftColumn" Binding="{Binding ShiftName}" Width="*"/>
+                                    <DataGridTextColumn x:Name="TodayScheduleColumn" Binding="{Binding ScheduleText}" Width="1.6*"/>
+                                    <DataGridTextColumn x:Name="TodayInColumn" Binding="{Binding FirstInText}" Width="*"/>
+                                    <DataGridTextColumn x:Name="TodayLateColumn" Binding="{Binding LateText}" Width="0.7*"/>
+                                    <DataGridTemplateColumn x:Name="TodayStatusColumn" Width="1.3*" CellTemplate="{StaticResource StatusBadgeTemplate}"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                            <TextBlock x:Name="TodayEmptyText" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="15" Foreground="#5B6B7A" IsHitTestVisible="False"/>
+                        </Grid>
+                    </DockPanel>
+                </Border>
+
+                <Grid Grid.Column="1">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- Cashier sessions that need follow-up: open, forgotten, or closed administratively without a count -->
+                    <Border Grid.Row="0" Style="{StaticResource Doc.Card}" Padding="12">
+                        <DockPanel>
+                            <DockPanel DockPanel.Dock="Top" LastChildFill="True">
+                                <Button x:Name="AllShiftsButton" DockPanel.Dock="Right" Style="{StaticResource Doc.SecondaryButton}" Padding="12,3" FontSize="12" VerticalAlignment="Center" Click="OpenShiftSearch_Click"/>
+                                <TextBlock x:Name="SessionsTitle" Style="{StaticResource Doc.CardTitle}"/>
+                            </DockPanel>
+                            <Grid>
+                                <DataGrid x:Name="SessionsGrid" Style="{StaticResource Doc.DataGrid}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" MouseDoubleClick="SessionsGrid_DoubleClick">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn x:Name="SessionEmployeeColumn" Binding="{Binding EmployeeName}" Width="1.5*"/>
+                                        <DataGridTextColumn x:Name="SessionOpenedColumn" Binding="{Binding OpenedText}" Width="1.4*"/>
+                                        <DataGridTextColumn x:Name="SessionDurationColumn" Binding="{Binding DurationText}" Width="0.8*"/>
+                                        <DataGridTemplateColumn x:Name="SessionStatusColumn" Width="*" CellTemplate="{StaticResource StatusBadgeTemplate}"/>
+                                        <DataGridTemplateColumn x:Name="SessionActionColumn" Width="1.2*">
+                                            <DataGridTemplateColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <Button Content="{Binding ActionText}" Visibility="{Binding ActionVisibility}" Style="{StaticResource Doc.SecondaryButton}" Padding="10,2" FontSize="12" Height="30" HorizontalAlignment="Left" VerticalAlignment="Center" Click="SessionAction_Click"/>
+                                                </DataTemplate>
+                                            </DataGridTemplateColumn.CellTemplate>
+                                        </DataGridTemplateColumn>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <TextBlock x:Name="SessionsEmptyText" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="15" Foreground="#5B6B7A" IsHitTestVisible="False"/>
+                            </Grid>
+                        </DockPanel>
+                    </Border>
+
+                    <!-- Leave requests waiting for a decision -->
+                    <Border Grid.Row="1" Style="{StaticResource Doc.Card}" Margin="0" Padding="12">
+                        <DockPanel>
+                            <TextBlock x:Name="PendingTitle" DockPanel.Dock="Top" Style="{StaticResource Doc.CardTitle}"/>
+                            <Grid>
+                                <DataGrid x:Name="PendingGrid" Style="{StaticResource Doc.DataGrid}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" MouseDoubleClick="PendingGrid_DoubleClick">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn x:Name="PendingEmployeeColumn" Binding="{Binding EmployeeName}" Width="1.5*"/>
+                                        <DataGridTextColumn x:Name="PendingTypeColumn" Binding="{Binding LeaveTypeName}" Width="*"/>
+                                        <DataGridTextColumn x:Name="PendingRangeColumn" Binding="{Binding RangeText}" Width="1.5*"/>
+                                        <DataGridTextColumn x:Name="PendingDaysColumn" Binding="{Binding DaysText}" Width="0.6*"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <TextBlock x:Name="PendingEmptyText" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="15" Foreground="#5B6B7A" IsHitTestVisible="False"/>
+                            </Grid>
+                        </DockPanel>
+                    </Border>
+                </Grid>
+            </Grid>
+        </Grid>
     </Grid>
 </Window>

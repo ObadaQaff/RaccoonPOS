@@ -17,6 +17,8 @@ namespace RaccoonWarehouse.Domain.PurchaseOrders.DTOs
         public DateTime? ApprovedDate { get; set; }
         public DateTime? PaidDate { get; set; }
         public int? ConvertedInvoiceId { get; set; }
+        public PurchaseOrderReceiptProgress ReceiptProgress { get; set; }
+        public string ReceiptProgressText { get; set; } = string.Empty;
         public IReadOnlyList<PurchaseOrderFilterLineDto> FilterLines => _filterLines;
         private readonly List<PurchaseOrderFilterLineDto> _filterLines = new();
         public void SetFilterLines(IEnumerable<PurchaseOrderFilterLineDto> lines)

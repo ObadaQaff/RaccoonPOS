@@ -73,8 +73,11 @@ namespace RaccoonWarehouse.Navigation
             if (!stockDoc.Success || stockDoc.Data == null)
                 throw new InvalidOperationException("Stock document was not found.");
 
-            var window = _serviceProvider.GetRequiredService<StockIn>();
-            var method = typeof(StockIn).GetMethod("LoadSelectedStockIn", BindingFlags.Instance | BindingFlags.NonPublic);
+            // A stock-out document must open in the stock-out screen (both screens name their loader LoadSelectedStockIn).
+            Window window = stockDoc.Data.Type == RaccoonWarehouse.Domain.Enums.StockVoucherType.Out
+                ? _serviceProvider.GetRequiredService<StockOut>()
+                : _serviceProvider.GetRequiredService<StockIn>();
+            var method = window.GetType().GetMethod("LoadSelectedStockIn", BindingFlags.Instance | BindingFlags.NonPublic);
             method?.Invoke(window, new object[] { stockDoc.Data });
             window.Show();
         }

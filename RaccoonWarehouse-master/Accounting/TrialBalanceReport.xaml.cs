@@ -12,6 +12,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
+using RaccoonWarehouse.Helpers.Reports;
 
 namespace RaccoonWarehouse.Accounting
 {
@@ -97,6 +98,33 @@ namespace RaccoonWarehouse.Accounting
         private void BackBtn_Click(object sender, RoutedEventArgs e)
         {
             Close();
+        }
+
+        private void ExportBtn_Click(object sender, RoutedEventArgs e)
+            => AccountingReportExporter.Run(sender, BuildReport, this);
+
+        private ReportData BuildReport()
+        {
+            var report = new ReportData { Title = "ميزان المراجعة", FileName = "TrialBalance" }
+                .AddInfo("من تاريخ", FromDatePicker.SelectedDate?.ToString("dd/MM/yyyy"))
+                .AddInfo("إلى تاريخ", ToDatePicker.SelectedDate?.ToString("dd/MM/yyyy"))
+                .AddInfo("إجمالي المدين", TotalDebitText.Text)
+                .AddInfo("إجمالي الدائن", TotalCreditText.Text)
+                .AddInfo("الحالة", BalancedText.Text);
+            var section = new ReportSection();
+            section.Headers.AddRange(new[] { "الرمز", "الحساب", "النوع", "رصيد أول المدة", "مدين", "دائن", "الرصيد مدين", "الرصيد دائن" });
+            void Add(IEnumerable<TrialBalanceRowDto> rows, int depth)
+            {
+                foreach (var row in rows)
+                {
+                    section.Rows.Add(new object?[] { row.AccountCode, new string(' ', depth * 3) + row.AccountName, row.AccountTypeLabel,
+                        row.OpeningBalance, row.Debit, row.Credit, row.ClosingDebit, row.ClosingCredit });
+                    Add(row.Children, depth + 1);
+                }
+            }
+            Add((TrialBalanceTree.ItemsSource as IEnumerable<TrialBalanceRowDto>) ?? Enumerable.Empty<TrialBalanceRowDto>(), 0);
+            report.Sections.Add(section);
+            return report;
         }
 
         private void TrialBalancePageScrollViewer_PreviewMouseWheel(object sender, MouseWheelEventArgs e)

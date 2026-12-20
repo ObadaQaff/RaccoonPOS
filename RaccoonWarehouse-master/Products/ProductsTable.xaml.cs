@@ -12,6 +12,7 @@ using RaccoonWarehouse.Domain.Products;
 using RaccoonWarehouse.Domain.Products.DTOs;
 using RaccoonWarehouse.Domain.Enums;
 using RaccoonWarehouse.Helpers;
+using RaccoonWarehouse.Core.Permissions;
 using RaccoonWarehouse.Helpers.Localization;
 using RaccoonWarehouse.Navigation;
 using Microsoft.EntityFrameworkCore;
@@ -42,6 +43,7 @@ namespace RaccoonWarehouse.Products
 
         private string _currentNameSearch = string.Empty;
         private string _currentBarcodeSearch = string.Empty;
+        private decimal? _currentTaxRate;
         private int? _currentSupplierId;
         private int _searchVersion;
         private int _appliedSearchVersion = -1;
@@ -49,14 +51,28 @@ namespace RaccoonWarehouse.Products
         private bool _activatingSearchResult;
         private readonly SemaphoreSlim _loadSemaphore = new(1, 1);
 
+        private const string PermissionArea = "Inventory.Products";
+        private readonly IPermissionService _permissions;
+
+        private bool EnsureAllowed(PermissionOperation operation)
+        {
+            if (_permissions.Can(PermissionArea, operation)) return true;
+            MessageBox.Show(
+                UiText.T("ليس لديك صلاحية لتنفيذ هذه العملية.", "You do not have permission to perform this operation."),
+                UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+
         public ProductsTable(
             ISubCategoryService subCategoryService,
             IBrandService brandService,
             IUnitService unitService,
             IProductUnitService productUnitService,
             ILoadingService loadingService,
-            IUserService userService)
+            IUserService userService,
+            IPermissionService permissions)
         {
+            _permissions = permissions;
             _subCategoryService = subCategoryService;
             _brandService = brandService;
             _unitService = unitService;
@@ -68,6 +84,8 @@ namespace RaccoonWarehouse.Products
             InitializeComponent();
             SupplierComboBoxSearch.Attach(SupplierFilterComboBox);
             UiText.ApplyWindow(this);
+            if (!_permissions.Can(PermissionArea, PermissionOperation.Create)) CreateProductBtn.Visibility = Visibility.Collapsed;
+            if (!_permissions.Can("Inventory.Products.Cost", PermissionOperation.View)) PurchasePriceColumn.Visibility = Visibility.Collapsed;
             Loaded += async (_, _) =>
             {
                 await LoadSupplierFilterAsync();
@@ -130,6 +148,28 @@ namespace RaccoonWarehouse.Products
                 return;
 
             _currentSupplierId = supplierId;
+            QueueSearch();
+        }
+
+        private void TaxRateFilterTextBox_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            var value = TaxRateFilterTextBox.Text?.Trim();
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                _currentTaxRate = null;
+            }
+            else if (decimal.TryParse(value, System.Globalization.NumberStyles.Number,
+                         System.Globalization.CultureInfo.CurrentCulture, out var taxRate) ||
+                     decimal.TryParse(value, System.Globalization.NumberStyles.Number,
+                         System.Globalization.CultureInfo.InvariantCulture, out taxRate))
+            {
+                _currentTaxRate = taxRate;
+            }
+            else
+            {
+                _currentTaxRate = null;
+            }
+
             QueueSearch();
         }
 
@@ -284,6 +324,7 @@ namespace RaccoonWarehouse.Products
                     var searchResult = await productService.GetAllWithAdvancedIncludeAsync(
                         query => query
                             .Include(product => product.Brand)
+                            .Include(product => product.SubCategory)
                             .Include(product => product.Supplier)
                             .Include(product => product.ProductUnits!)
                             .ThenInclude(productUnit => productUnit.Unit)
@@ -303,6 +344,7 @@ namespace RaccoonWarehouse.Products
                     var filteredItems = (searchResult.Data ?? new List<ProductReadDto>())
                         .Where(product => MatchesSearch(product, nameSearchTerms))
                         .Where(product => MatchesSearch(product, barcodeSearchTerms))
+                        .Where(product => !_currentTaxRate.HasValue || product.TaxRate == _currentTaxRate.Value)
                         .OrderByDescending(product => product.CreatedDate)
                         .ThenBy(product => product.Name)
                         .ToList();
@@ -316,9 +358,7 @@ namespace RaccoonWarehouse.Products
                     _appliedSearchVersion = loadVersion;
                     _currentPage = pageNumber;
                     _totalPages = Math.Max(1, (int)Math.Ceiling((double)totalCount / PageSize));
-                    PageInfoTextBlock.Text = UiText.IsEnglish
-                        ? $"Page {_currentPage} of {_totalPages}"
-                        : $"الصفحة {_currentPage} من {_totalPages}";
+                    ShowPageInfo(totalCount);
                     PrevPageBtn.IsEnabled = _currentPage > 1;
                     NextPageBtn.IsEnabled = _currentPage < _totalPages;
                     UiText.ApplyTranslations(this);
@@ -339,6 +379,15 @@ namespace RaccoonWarehouse.Products
                         System.Linq.Expressions.Expression.Equal(
                             System.Linq.Expressions.Expression.Property(parameter, nameof(Product.SupplierId)),
                             System.Linq.Expressions.Expression.Constant(_currentSupplierId, typeof(int?))));
+                }
+
+                if (_currentTaxRate.HasValue)
+                {
+                    filterBody = System.Linq.Expressions.Expression.AndAlso(
+                        filterBody,
+                        System.Linq.Expressions.Expression.Equal(
+                            System.Linq.Expressions.Expression.Property(parameter, nameof(Product.TaxRate)),
+                            System.Linq.Expressions.Expression.Constant(_currentTaxRate, typeof(decimal?))));
                 }
 
                 var nameProperty = System.Linq.Expressions.Expression.Property(parameter, nameof(Product.Name));
@@ -378,6 +427,7 @@ namespace RaccoonWarehouse.Products
                     {
                         product => product.ProductUnits,
                         product => product.Brand,
+                        product => product.SubCategory,
                         product => product.Supplier
                     });
 
@@ -390,9 +440,7 @@ namespace RaccoonWarehouse.Products
                 _currentPage = pageNumber;
                 _totalPages = Math.Max(1, (int)Math.Ceiling((double)result.TotalCount / PageSize));
 
-                PageInfoTextBlock.Text = UiText.IsEnglish
-                    ? $"Page {_currentPage} of {_totalPages}"
-                    : $"الصفحة {_currentPage} من {_totalPages}";
+                ShowPageInfo(result.TotalCount);
 
                 PrevPageBtn.IsEnabled = _currentPage > 1;
                 NextPageBtn.IsEnabled = _currentPage < _totalPages;
@@ -404,6 +452,24 @@ namespace RaccoonWarehouse.Products
                     _loadingService.Hide();
                 _loadSemaphore.Release();
             }
+        }
+
+        private void ShowPageInfo(int totalCount)
+        {
+            PageInfoTextBlock.Text = UiText.IsEnglish
+                ? $"Page {_currentPage} of {_totalPages} · {totalCount} products"
+                : $"الصفحة {_currentPage} من {_totalPages} · {totalCount} صنف";
+            ProductsCountTitle.Text = UiText.IsEnglish
+                ? $"Products ({totalCount})"
+                : $"قائمة الأصناف ({totalCount})";
+        }
+
+        private void ProductsTable1_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+        {
+            // Only a double-click on a row opens the product (not on the header or scrollbar).
+            if (e.OriginalSource is DependencyObject source
+                && ItemsControl.ContainerFromElement(ProductsTable1, source) is DataGridRow)
+                Update_Product(this, new RoutedEventArgs());
         }
 
         private static bool MatchesSearch(ProductReadDto product, string[] searchTerms)
@@ -440,6 +506,7 @@ namespace RaccoonWarehouse.Products
 
         private async void Delete_Product(object sender, RoutedEventArgs e)
         {
+            if (!EnsureAllowed(PermissionOperation.Delete)) return;
             if (ProductsTable1.SelectedItem is not ProductReadDto selectedProduct)
             {
                 MessageBox.Show(UiText.T("يجب تحديد الصنف قبل التحديث أو الحذف.", "No product selected."));

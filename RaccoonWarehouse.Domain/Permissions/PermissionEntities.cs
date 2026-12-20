@@ -11,7 +11,17 @@ public sealed class PermissionGroup : BaseEntity
     public bool IsActive { get; set; } = true;
     public bool IsProtectedAdministrator { get; set; }
     public ICollection<PermissionGroupPermission> Permissions { get; set; } = new List<PermissionGroupPermission>();
+    public ICollection<PermissionGroupOperation> Operations { get; set; } = new List<PermissionGroupOperation>();
     public ICollection<UserPermissionGroup> Users { get; set; } = new List<UserPermissionGroup>();
+}
+
+public sealed class PermissionGroupOperation : BaseEntity
+{
+    public int PermissionGroupId { get; set; }
+    public PermissionGroup? PermissionGroup { get; set; }
+    public string AreaKey { get; set; } = string.Empty;
+    public PermissionOperation Operation { get; set; }
+    public bool IsGranted { get; set; }
 }
 
 public sealed class PermissionGroupPermission : BaseEntity

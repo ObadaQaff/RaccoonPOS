@@ -50,8 +50,15 @@ namespace RaccoonWarehouse.Auth
             CashierNameText.Text = _userSession.CurrentUser?.Name ?? "—";
         }
 
+        // Guards against a second click/Enter while the session is being opened:
+        // it would run on the same DbContext and could open two sessions.
+        private bool _startInProgress;
+
         private async void StartSession_Click(object sender, RoutedEventArgs e)
         {
+            if (_startInProgress)
+                return;
+
             ErrorText.Visibility = Visibility.Collapsed;
 
             if (_userSession.CurrentUser == null)
@@ -72,6 +79,8 @@ namespace RaccoonWarehouse.Auth
                 return;
             }
 
+            _startInProgress = true;
+            IsEnabled = false;
             try
             {
                 // 1) Create DB Session
@@ -119,6 +128,11 @@ namespace RaccoonWarehouse.Auth
             catch (Exception ex)
             {
                 ShowError(ex.Message);
+            }
+            finally
+            {
+                _startInProgress = false;
+                IsEnabled = true;
             }
         }
 

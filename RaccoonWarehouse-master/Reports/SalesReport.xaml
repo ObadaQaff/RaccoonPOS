@@ -6,455 +6,428 @@
         Height="800" Width="1400"
         WindowStartupLocation="CenterScreen"
         WindowState="Maximized"
-        Background="#F2F6FA"
+        Background="{StaticResource Doc.PageBackground}"
         FlowDirection="RightToLeft">
 
     <Window.Resources>
 
-        <!-- Primary button -->
-        <Style x:Key="PrimaryButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="#2478D4"/>
-            <Setter Property="Foreground" Value="White"/>
+        <!-- Summary stat card: white card with a coloured strip on the start side -->
+        <Style x:Key="StatCard" TargetType="Border">
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="CornerRadius" Value="12"/>
+            <Setter Property="BorderBrush" Value="#C8D3DE"/>
+            <Setter Property="BorderThickness" Value="4,1,1,1"/>
+            <Setter Property="Padding" Value="14,10"/>
+            <Setter Property="Margin" Value="6"/>
+        </Style>
+        <Style x:Key="StatCardPrimary" TargetType="Border" BasedOn="{StaticResource StatCard}">
+            <Setter Property="BorderBrush" Value="#2478D4"/>
+        </Style>
+        <Style x:Key="StatCardSuccess" TargetType="Border" BasedOn="{StaticResource StatCard}">
+            <Setter Property="BorderBrush" Value="#1E8A4C"/>
+        </Style>
+        <Style x:Key="StatCardWarning" TargetType="Border" BasedOn="{StaticResource StatCard}">
+            <Setter Property="BorderBrush" Value="#E0A100"/>
+        </Style>
+        <Style x:Key="StatCardDanger" TargetType="Border" BasedOn="{StaticResource StatCard}">
+            <Setter Property="BorderBrush" Value="#D64545"/>
+        </Style>
+
+        <Style x:Key="StatLabel" TargetType="TextBlock" BasedOn="{StaticResource Doc.FieldLabel}">
+            <Setter Property="Margin" Value="0,0,0,4"/>
+        </Style>
+        <Style x:Key="StatValue" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="20"/>
             <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Foreground" Value="#1F2D3A"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+        </Style>
+
+        <!-- Compact value inside the payments / vouchers cards -->
+        <Style x:Key="MiniValue" TargetType="TextBlock">
             <Setter Property="FontSize" Value="16"/>
-            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Foreground" Value="#1F2D3A"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+        </Style>
+        <Style x:Key="MiniItem" TargetType="StackPanel">
+            <Setter Property="Margin" Value="8,0"/>
+        </Style>
+
+        <Style x:Key="SectionIcon" TargetType="fa:ImageAwesome">
+            <Setter Property="Width" Value="20"/>
+            <Setter Property="Height" Value="20"/>
+            <Setter Property="Foreground" Value="#2478D4"/>
+            <Setter Property="Margin" Value="0,0,12,0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+
+        <Style x:Key="ReportCellStyle" TargetType="DataGridCell">
             <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Padding" Value="14,6"/>
+            <Setter Property="Padding" Value="8,0"/>
             <Setter Property="Template">
                 <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}"
-                                CornerRadius="10"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    <ControlTemplate TargetType="DataGridCell">
+                        <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter VerticalAlignment="Center"/>
                         </Border>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="#DCEBFB"/>
+                    <Setter Property="Foreground" Value="#1F2D3A"/>
+                </Trigger>
+            </Style.Triggers>
         </Style>
 
-        <!-- Secondary button -->
-        <Style x:Key="SecondaryButtonStyle" TargetType="Button" BasedOn="{StaticResource PrimaryButtonStyle}">
-            <Setter Property="Background" Value="#E3EAF0"/>
-            <Setter Property="Foreground" Value="#2478D4"/>
-        </Style>
-
-        <!-- Modern input -->
-        <Style x:Key="InputBoxStyle" TargetType="TextBox">
-            <Setter Property="Height" Value="38"/>
-            <Setter Property="FontSize" Value="15"/>
-            <Setter Property="Padding" Value="8,4"/>
-            <Setter Property="Background" Value="White"/>
-            <Setter Property="BorderBrush" Value="#CBD5DF"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-        </Style>
-
-        <Style x:Key="ComboStyle" TargetType="ComboBox">
-            <Setter Property="Height" Value="38"/>
-            <Setter Property="FontSize" Value="15"/>
-            <Setter Property="Padding" Value="6,0"/>
-            <Setter Property="Background" Value="White"/>
-            <Setter Property="BorderBrush" Value="#CBD5DF"/>
-            <Setter Property="BorderThickness" Value="1"/>
-        </Style>
-
-        <!-- Modern DataGrid -->
-        <Style x:Key="MinimalDataGrid" TargetType="DataGrid">
-            <Setter Property="RowHeight" Value="40"/>
-            <Setter Property="ColumnHeaderHeight" Value="44"/>
-            <Setter Property="GridLinesVisibility" Value="None"/>
-            <Setter Property="HeadersVisibility" Value="Column"/>
-            <Setter Property="BorderBrush" Value="#D0D7DD"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Background" Value="White"/>
-            <Setter Property="FontSize" Value="15"/>
-            <Setter Property="AlternatingRowBackground" Value="#F7FAFD"/>
-            <Setter Property="IsReadOnly" Value="True"/>
-        </Style>
-
-        <Style x:Key="SummaryCardBaseStyle" TargetType="Border">
-            <Setter Property="Background" Value="White"/>
-            <Setter Property="BorderBrush" Value="#D0D7DD"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius" Value="12"/>
-            <Setter Property="Padding" Value="10"/>
-            <Setter Property="Margin" Value="6"/>
-        </Style>
-
-        <Style x:Key="SummaryPrimaryCardStyle" TargetType="Border" BasedOn="{StaticResource SummaryCardBaseStyle}">
-            <Setter Property="Background" Value="#EAF3FF"/>
-            <Setter Property="BorderBrush" Value="#8DB9EA"/>
-        </Style>
-
-        <Style x:Key="SummarySuccessCardStyle" TargetType="Border" BasedOn="{StaticResource SummaryCardBaseStyle}">
-            <Setter Property="Background" Value="#F4FBF7"/>
-            <Setter Property="BorderBrush" Value="#B9DEC8"/>
-        </Style>
-
-        <Style x:Key="SummaryWarningCardStyle" TargetType="Border" BasedOn="{StaticResource SummaryCardBaseStyle}">
-            <Setter Property="Background" Value="#FFF9EE"/>
-            <Setter Property="BorderBrush" Value="#E7D3A3"/>
-        </Style>
-
-        <Style x:Key="SummaryDangerCardStyle" TargetType="Border" BasedOn="{StaticResource SummaryCardBaseStyle}">
-            <Setter Property="Background" Value="#FFF7F7"/>
-            <Setter Property="BorderBrush" Value="#E8C4C4"/>
-        </Style>
-
-        <Style x:Key="SummarySecondaryCardStyle" TargetType="Border" BasedOn="{StaticResource SummaryCardBaseStyle}">
-            <Setter Property="Background" Value="#F7FAFD"/>
-            <Setter Property="BorderBrush" Value="#C8D5E2"/>
+        <Style x:Key="ReportHeaderStyle" TargetType="DataGridColumnHeader">
+            <Setter Property="Background" Value="#EEF3F8"/>
+            <Setter Property="Foreground" Value="#3C4B5A"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Padding" Value="8,0"/>
+            <Setter Property="BorderBrush" Value="#E1E8EF"/>
+            <Setter Property="BorderThickness" Value="0,0,0,1"/>
         </Style>
 
     </Window.Resources>
 
     <Grid>
         <Grid.RowDefinitions>
-            <RowDefinition Height="56"/>
+            <RowDefinition Height="64"/>
             <!-- Header -->
             <RowDefinition Height="*"/>
             <!-- Content -->
-            <RowDefinition Height="60"/>
-            <!-- Footer -->
+            <RowDefinition Height="Auto"/>
+            <!-- Action bar -->
         </Grid.RowDefinitions>
 
         <!-- HEADER -->
-        <Border Background="#2478D4" Grid.Row="0">
+        <Border Grid.Row="0" Style="{StaticResource Doc.HeaderBar}">
             <Grid>
-            <TextBlock x:Name="ReportHeaderText" Text="تقرير المبيعات"
-                       Foreground="White"
-                       FontSize="24"
-                       FontWeight="Bold"
-                       VerticalAlignment="Center"
-                       HorizontalAlignment="Center"/>
+                <TextBlock x:Name="ReportHeaderText" Text="تقرير المبيعات"
+                           Style="{StaticResource Doc.HeaderTitle}"/>
             </Grid>
         </Border>
 
         <!-- CONTENT -->
-        <Grid Grid.Row="1" Margin="14">
+        <Grid Grid.Row="1" Margin="24,16,24,0">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <!-- Filter -->
                 <RowDefinition Height="Auto"/>
                 <!-- Summary -->
                 <RowDefinition Height="Auto"/>
-                <!-- Payment summary -->
-                <RowDefinition Height="Auto"/>
-                <!-- Voucher summary -->
+                <!-- Payment + voucher summary -->
                 <RowDefinition Height="*"/>
                 <!-- DataGrid -->
             </Grid.RowDefinitions>
 
-            <!-- FILTER BAR -->
-            <Border Grid.Row="0"
-                    Background="White"
-                    CornerRadius="12"
-                    BorderBrush="#D0D7DD"
-                    BorderThickness="1"
-                    Padding="10"
-                    Margin="0,0,0,10">
+            <!-- FILTER CARD -->
+            <Border Grid.Row="0" Style="{StaticResource Doc.Card}">
+                <DockPanel>
+                    <fa:ImageAwesome Icon="Filter" DockPanel.Dock="Left" Style="{StaticResource SectionIcon}" Margin="0,18,16,0" VerticalAlignment="Top"/>
 
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                    </Grid.RowDefinitions>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="1.2*"/>
+                            <ColumnDefinition Width="1.2*"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
 
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="180"/>
-                        <ColumnDefinition Width="180"/>
-                        <ColumnDefinition Width="200"/>
-                        <ColumnDefinition Width="200"/>
-                        <ColumnDefinition Width="180"/>
-                        <ColumnDefinition Width="180"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
+                        <!-- From -->
+                        <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                            <TextBlock Text="من تاريخ" Style="{StaticResource Doc.FieldLabel}"/>
+                            <DatePicker x:Name="FromDatePicker" Style="{StaticResource Doc.DatePicker}"/>
+                        </StackPanel>
 
-                    <!-- From -->
-                    <StackPanel Grid.Column="0" Margin="8,0">
-                        <TextBlock Text="من تاريخ" FontWeight="SemiBold" Foreground="#333" Margin="0,0,0,3"/>
-                        <DatePicker x:Name="FromDatePicker" Height="34" FontSize="15"/>
-                    </StackPanel>
+                        <!-- To -->
+                        <StackPanel Grid.Column="1" Margin="0,0,12,0">
+                            <TextBlock Text="إلى تاريخ" Style="{StaticResource Doc.FieldLabel}"/>
+                            <DatePicker x:Name="ToDatePicker" Style="{StaticResource Doc.DatePicker}"/>
+                        </StackPanel>
 
-                    <!-- To -->
-                    <StackPanel Grid.Column="1" Margin="8,0">
-                        <TextBlock Text="إلى تاريخ" FontWeight="SemiBold" Foreground="#333" Margin="0,0,0,3"/>
-                        <DatePicker x:Name="ToDatePicker" Height="34" FontSize="15"/>
-                    </StackPanel>
+                        <!-- Customer -->
+                        <StackPanel x:Name="CustomerFilterPanel" Grid.Column="2" Margin="0,0,12,0">
+                            <TextBlock Text="الزبون" Style="{StaticResource Doc.FieldLabel}"/>
+                            <ComboBox x:Name="CustomerComboBox"
+                                      Style="{StaticResource Doc.ComboBox}"
+                                      DisplayMemberPath="Name"
+                                      SelectedValuePath="Id"/>
+                        </StackPanel>
 
-                    <!-- Customer -->
-                    <StackPanel x:Name="CustomerFilterPanel" Grid.Column="2" Margin="8,0">
-                        <TextBlock Text="الزبون" FontWeight="SemiBold" Foreground="#333" Margin="0,0,0,3"/>
-                        <ComboBox x:Name="CustomerComboBox"
-                                  Style="{StaticResource ComboStyle}"
-                                  DisplayMemberPath="Name"
-                                  SelectedValuePath="Id"/>
-                    </StackPanel>
+                        <!-- Supplier (purchase report) -->
+                        <StackPanel x:Name="SupplierFilterPanel" Grid.Column="2" Margin="0,0,12,0" Visibility="Collapsed">
+                            <TextBlock Text="المورد" Style="{StaticResource Doc.FieldLabel}"/>
+                            <ComboBox x:Name="SupplierComboBox"
+                                      IsEditable="True"
+                                      IsTextSearchEnabled="False"
+                                      StaysOpenOnEdit="True"
+                                      Loaded="SupplierComboBox_Loaded"
+                                      PreviewKeyDown="SupplierComboBox_PreviewKeyDown"
+                                      Style="{StaticResource Doc.ComboBox}"
+                                      DisplayMemberPath="Name"
+                                      SelectedValuePath="Id"/>
+                        </StackPanel>
 
-                    <StackPanel x:Name="SupplierFilterPanel" Grid.Column="2" Margin="8,0" Visibility="Collapsed">
-                        <TextBlock Text="المورد" FontWeight="SemiBold" Foreground="#333" Margin="0,0,0,3"/>
-                        <ComboBox x:Name="SupplierComboBox"
-                                  IsEditable="True"
-                                  IsTextSearchEnabled="False"
-                                  StaysOpenOnEdit="True"
-                                  Loaded="SupplierComboBox_Loaded"
-                                  PreviewKeyDown="SupplierComboBox_PreviewKeyDown"
-                                  Style="{StaticResource ComboStyle}"
-                                  DisplayMemberPath="Name"
-                                  SelectedValuePath="Id"/>
-                    </StackPanel>
+                        <StackPanel Grid.Column="3" Margin="0,0,12,0">
+                            <TextBlock Text="الصيدلي" Style="{StaticResource Doc.FieldLabel}"/>
+                            <ComboBox x:Name="CashierComboBox"
+                                      Style="{StaticResource Doc.ComboBox}"
+                                      DisplayMemberPath="Name"
+                                      SelectedValuePath="Id"/>
+                        </StackPanel>
 
-                    <StackPanel Grid.Column="3" Margin="8,0">
-                        <TextBlock Text="الكاشير" FontWeight="SemiBold" Foreground="#333" Margin="0,0,0,3"/>
-                        <ComboBox x:Name="CashierComboBox"
-                                  Style="{StaticResource ComboStyle}"
-                                  DisplayMemberPath="Name"
-                                  SelectedValuePath="Id"/>
-                    </StackPanel>
+                        <!-- Invoice Type -->
+                        <StackPanel Grid.Column="4" Margin="0,0,12,0">
+                            <TextBlock Text="نوع الفاتورة" Style="{StaticResource Doc.FieldLabel}"/>
+                            <ComboBox x:Name="InvoiceTypeComboBox" Style="{StaticResource Doc.ComboBox}"/>
+                        </StackPanel>
 
-                    <!-- Invoice Type -->
-                    <StackPanel Grid.Column="4" Margin="8,0">
-                        <TextBlock Text="نوع الفاتورة" FontWeight="SemiBold" Foreground="#333" Margin="0,0,0,3"/>
-                        <ComboBox x:Name="InvoiceTypeComboBox" Style="{StaticResource ComboStyle}"/>
-                    </StackPanel>
+                        <StackPanel x:Name="PosFilterPanel" Grid.Column="5" Margin="0,0,12,0">
+                            <TextBlock Text="مصدر الفاتورة" Style="{StaticResource Doc.FieldLabel}"/>
+                            <ComboBox x:Name="PosFilterComboBox" Style="{StaticResource Doc.ComboBox}"/>
+                        </StackPanel>
 
-                    <StackPanel x:Name="PosFilterPanel" Grid.Column="5" Margin="8,0">
-                        <TextBlock Text="مصدر الفاتورة" FontWeight="SemiBold" Foreground="#333" Margin="0,0,0,3"/>
-                        <ComboBox x:Name="PosFilterComboBox" Style="{StaticResource ComboStyle}"/>
-                    </StackPanel>
-
-                    <StackPanel Grid.Column="6" Margin="8,0">
-                        <TextBlock Text="طريقة الدفع" FontWeight="SemiBold" Foreground="#333" Margin="0,0,0,3"/>
-                        <ComboBox x:Name="PaymentMethodComboBox" Style="{StaticResource ComboStyle}"/>
-                    </StackPanel>
-
-                    <!-- Buttons -->
-                    <StackPanel Grid.Row="1"
-                                Grid.Column="0"
-                                Grid.ColumnSpan="7"
-                                Orientation="Horizontal"
-                                HorizontalAlignment="Left"
-                                Margin="8,10,8,0">
-                        <Button Style="{StaticResource PrimaryButtonStyle}"
-                                Width="160"
-                                Click="GenerateReportBtn_Click">
-                            <StackPanel Orientation="Horizontal">
-                                <fa:ImageAwesome Icon="File" Width="16" Height="16"/>
-                                <TextBlock Text=" عرض التقرير" Margin="8,0,0,0"/>
-                            </StackPanel>
-                        </Button>
-                        <Button Style="{StaticResource SecondaryButtonStyle}"
-                                Width="130"
-                                Margin="10,0,0,0"
-                                Click="ExportPdfBtn_Click">
-                            <StackPanel Orientation="Horizontal">
-                                <fa:ImageAwesome Icon="Download" Width="16" Height="16"/>
-                                <TextBlock Text=" تصدير PDF" Margin="8,0,0,0"/>
-                            </StackPanel>
-                        </Button>
-                        <Button Style="{StaticResource SecondaryButtonStyle}"
-                                Width="120"
-                                Margin="10,0,0,0"
-                                Click="PrintBtn_Click">
-                            <StackPanel Orientation="Horizontal">
-                                <fa:ImageAwesome Icon="Print" Width="16" Height="16"/>
-                                <TextBlock Text=" طباعة" Margin="8,0,0,0"/>
-                            </StackPanel>
-                        </Button>
-
-                        <Button Style="{StaticResource SecondaryButtonStyle}"
-                                Width="120"
-                                Margin="10,0,0,0"
-                                Click="BackBtn_Click">
-                            <StackPanel Orientation="Horizontal">
-                                <fa:ImageAwesome Icon="ArrowLeft" Width="16" Height="16"/>
-                                <TextBlock Text=" رجوع" Margin="8,0,0,0"/>
-                            </StackPanel>
-                        </Button>
-                    </StackPanel>
-                </Grid>
+                        <StackPanel Grid.Column="6">
+                            <TextBlock Text="طريقة الدفع" Style="{StaticResource Doc.FieldLabel}"/>
+                            <ComboBox x:Name="PaymentMethodComboBox" Style="{StaticResource Doc.ComboBox}"/>
+                        </StackPanel>
+                    </Grid>
+                </DockPanel>
             </Border>
 
-            <!-- SUMMARY CARDS -->
-            <UniformGrid x:Name="SummaryCardsGrid" Grid.Row="1" Columns="7" Margin="0,0,0,12">
-                <Border x:Name="TotalSalesCard" Style="{StaticResource SummaryPrimaryCardStyle}">
+            <!-- SUMMARY CARDS (order and Columns are set in code) -->
+            <UniformGrid x:Name="SummaryCardsGrid" Grid.Row="1" Columns="7" Margin="-6,-6,-6,8">
+                <Border x:Name="TotalSalesCard" Style="{StaticResource StatCardPrimary}">
                     <StackPanel>
-                        <TextBlock x:Name="TotalSalesLabel" Text="إجمالي البيع" Foreground="#666"/>
-                        <TextBlock x:Name="TotalSalesText" FontSize="20" FontWeight="Bold" Foreground="#1559A6"/>
+                        <TextBlock x:Name="TotalSalesLabel" Text="إجمالي البيع" Style="{StaticResource StatLabel}"/>
+                        <TextBlock x:Name="TotalSalesText" Style="{StaticResource StatValue}" FontSize="22" Foreground="#2478D4"/>
                     </StackPanel>
                 </Border>
 
-                <Border x:Name="TotalDocumentsCard" Style="{StaticResource SummarySecondaryCardStyle}">
+                <Border x:Name="TotalDocumentsCard" Style="{StaticResource StatCard}">
                     <StackPanel>
-                        <TextBlock x:Name="TotalDocumentsLabel" Text="عدد الفواتير / Invoice count" Foreground="#666"/>
-                        <TextBlock x:Name="TotalDocumentsText" FontSize="19" FontWeight="Bold" Foreground="#245B86"/>
+                        <TextBlock x:Name="TotalDocumentsLabel" Text="عدد الفواتير / Invoice count" Style="{StaticResource StatLabel}"/>
+                        <TextBlock x:Name="TotalDocumentsText" Style="{StaticResource StatValue}"/>
                     </StackPanel>
                 </Border>
 
-                <Border x:Name="AverageInvoiceCard" Style="{StaticResource SummarySecondaryCardStyle}">
+                <Border x:Name="AverageInvoiceCard" Style="{StaticResource StatCard}">
                     <StackPanel>
-                        <TextBlock x:Name="AverageInvoiceLabel" Text="متوسط الفاتورة / Average invoice" Foreground="#666"/>
-                        <TextBlock x:Name="AverageInvoiceText" FontSize="19" FontWeight="Bold" Foreground="#245B86"/>
+                        <TextBlock x:Name="AverageInvoiceLabel" Text="متوسط الفاتورة / Average invoice" Style="{StaticResource StatLabel}"/>
+                        <TextBlock x:Name="AverageInvoiceText" Style="{StaticResource StatValue}"/>
                     </StackPanel>
                 </Border>
 
-                <Border x:Name="TotalTaxCard" Style="{StaticResource SummaryWarningCardStyle}">
+                <Border x:Name="TotalTaxCard" Style="{StaticResource StatCardWarning}">
                     <StackPanel>
-                        <TextBlock Text="الضريبة" Foreground="#666"/>
-                        <TextBlock x:Name="TotalTaxText" FontSize="18" FontWeight="Bold"/>
+                        <TextBlock Text="الضريبة" Style="{StaticResource StatLabel}"/>
+                        <TextBlock x:Name="TotalTaxText" Style="{StaticResource StatValue}" Foreground="#9A6B00"/>
                     </StackPanel>
                 </Border>
 
-                <Border x:Name="TotalDiscountCard" Style="{StaticResource SummarySecondaryCardStyle}">
+                <Border x:Name="TotalDiscountCard" Style="{StaticResource StatCard}">
                     <StackPanel>
-                        <TextBlock Text="الخصم" Foreground="#666"/>
-                        <TextBlock x:Name="TotalDiscountText" FontSize="18" FontWeight="Bold"/>
+                        <TextBlock Text="الخصم" Style="{StaticResource StatLabel}"/>
+                        <TextBlock x:Name="TotalDiscountText" Style="{StaticResource StatValue}"/>
                     </StackPanel>
                 </Border>
 
-                <Border x:Name="TotalReturnsCard" Style="{StaticResource SummaryDangerCardStyle}">
+                <Border x:Name="TotalReturnsCard" Style="{StaticResource StatCardDanger}">
                     <StackPanel>
-                        <TextBlock x:Name="TotalReturnsLabel" Text="المرتجعات" Foreground="#666"/>
-                        <TextBlock x:Name="TotalReturnsText" FontSize="18" FontWeight="Bold"/>
+                        <TextBlock x:Name="TotalReturnsLabel" Text="المرتجعات" Style="{StaticResource StatLabel}"/>
+                        <TextBlock x:Name="TotalReturnsText" Style="{StaticResource StatValue}" Foreground="#C62828"/>
                     </StackPanel>
                 </Border>
 
-                <Border x:Name="TotalDisplayedAmountCard" Visibility="Collapsed" Style="{StaticResource SummaryPrimaryCardStyle}">
+                <Border x:Name="TotalDisplayedAmountCard" Visibility="Collapsed" Style="{StaticResource StatCardPrimary}">
                     <StackPanel>
-                        <TextBlock Text="صافي المشتريات / Net purchases" Foreground="#666"/>
-                        <TextBlock x:Name="TotalDisplayedAmountText" FontSize="18" FontWeight="Bold"/>
+                        <TextBlock Text="صافي المشتريات / Net purchases" Style="{StaticResource StatLabel}"/>
+                        <TextBlock x:Name="TotalDisplayedAmountText" Style="{StaticResource StatValue}" FontSize="22" Foreground="#2478D4"/>
                     </StackPanel>
                 </Border>
 
-               
-
-                <Border x:Name="TotalCogsCard" Style="{StaticResource SummarySecondaryCardStyle}">
+                <Border x:Name="TotalCogsCard" Style="{StaticResource StatCard}">
                     <StackPanel>
-                        <TextBlock Text="COGS" Foreground="#666"/>
-                        <TextBlock x:Name="TotalCogsText" FontSize="18" FontWeight="Bold"/>
+                        <TextBlock Text="COGS" Style="{StaticResource StatLabel}"/>
+                        <TextBlock x:Name="TotalCogsText" Style="{StaticResource StatValue}"/>
                     </StackPanel>
                 </Border>
 
-                <Border x:Name="GrossProfitCard" Style="{StaticResource SummarySuccessCardStyle}">
+                <Border x:Name="GrossProfitCard" Style="{StaticResource StatCardSuccess}">
                     <StackPanel>
-                        <TextBlock Text="الربح" Foreground="#666"/>
-                        <TextBlock x:Name="GrossProfitText" FontSize="20" FontWeight="Bold" Foreground="#267A45"/>
+                        <TextBlock Text="الربح" Style="{StaticResource StatLabel}"/>
+                        <TextBlock x:Name="GrossProfitText" Style="{StaticResource StatValue}" FontSize="22" Foreground="#1E8A4C"/>
                     </StackPanel>
                 </Border>
             </UniformGrid>
 
-            <!-- PAYMENT TOTALS -->
-            <UniformGrid Grid.Row="2" Columns="7" Margin="0,0,0,12">
-                <Border Background="White" CornerRadius="12" BorderBrush="#D0D7DD" BorderThickness="1" Padding="8" Margin="6">
-                    <StackPanel>
-                        <TextBlock Text="النقدي / Cash" Foreground="#666"/>
-                        <TextBlock x:Name="CashTotalText" FontSize="16" FontWeight="Bold"/>
-                    </StackPanel>
-                </Border>
-                <Border Background="White" CornerRadius="12" BorderBrush="#D0D7DD" BorderThickness="1" Padding="8" Margin="6">
-                    <StackPanel>
-                        <TextBlock Text="Visa" Foreground="#666"/>
-                        <TextBlock x:Name="VisaTotalText" FontSize="16" FontWeight="Bold"/>
-                    </StackPanel>
-                </Border>
-                <Border Background="White" CornerRadius="12" BorderBrush="#D0D7DD" BorderThickness="1" Padding="8" Margin="6">
-                    <StackPanel>
-                        <TextBlock Text="MasterCard" Foreground="#666"/>
-                        <TextBlock x:Name="MasterTotalText" FontSize="16" FontWeight="Bold"/>
-                    </StackPanel>
-                </Border>
-                <Border Background="White" CornerRadius="12" BorderBrush="#D0D7DD" BorderThickness="1" Padding="8" Margin="6">
-                    <StackPanel>
-                        <TextBlock Text="Debit" Foreground="#666"/>
-                        <TextBlock x:Name="DebitTotalText" FontSize="16" FontWeight="Bold"/>
-                    </StackPanel>
-                </Border>
-                <Border Background="White" CornerRadius="12" BorderBrush="#D0D7DD" BorderThickness="1" Padding="8" Margin="6">
-                    <StackPanel>
-                        <TextBlock Text="Check" Foreground="#666"/>
-                        <TextBlock x:Name="CheckTotalText" FontSize="16" FontWeight="Bold"/>
-                    </StackPanel>
-                </Border>
-                <Border Background="White" CornerRadius="12" BorderBrush="#D0D7DD" BorderThickness="1" Padding="8" Margin="6">
-                    <StackPanel>
-                        <TextBlock Text="Mobile" Foreground="#666"/>
-                        <TextBlock x:Name="MobileTotalText" FontSize="16" FontWeight="Bold"/>
-                    </StackPanel>
-                </Border>
-                <Border Background="White" CornerRadius="12" BorderBrush="#D0D7DD" BorderThickness="1" Padding="8" Margin="6">
-                    <StackPanel>
-                        <TextBlock Text="آجل / Credit" Foreground="#666"/>
-                        <TextBlock x:Name="CreditTotalText" FontSize="16" FontWeight="Bold"/>
-                    </StackPanel>
-                </Border>
-            </UniformGrid>
+            <!-- PAYMENT TOTALS + VOUCHER TOTALS -->
+            <Grid Grid.Row="2">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
 
-            <!-- VOUCHER TOTALS: RECEIPT AND PAYMENT VOUCHERS ONLY -->
-            <UniformGrid x:Name="VoucherSummaryGrid" Grid.Row="3" Columns="3" Margin="0,0,0,12">
-                <Border Background="#F4FBF7" CornerRadius="12" BorderBrush="#B9DEC8" BorderThickness="1" Padding="8" Margin="6">
-                    <StackPanel>
-                        <TextBlock Text="سندات القبض / Receipt Vouchers" Foreground="#39704E"/>
-                        <TextBlock x:Name="VoucherReceiptsText" FontSize="16" FontWeight="Bold" Foreground="#267A45"/>
-                    </StackPanel>
+                <!-- Payment totals -->
+                <Border Grid.Column="0" Style="{StaticResource Doc.TotalsCard}" Padding="18,12">
+                    <DockPanel>
+                        <fa:ImageAwesome Icon="CreditCard" DockPanel.Dock="Left" Style="{StaticResource SectionIcon}"/>
+                        <UniformGrid Columns="7">
+                            <StackPanel Style="{StaticResource MiniItem}">
+                                <TextBlock Text="النقدي / Cash" Style="{StaticResource StatLabel}"/>
+                                <TextBlock x:Name="CashTotalText" Style="{StaticResource MiniValue}"/>
+                            </StackPanel>
+                            <StackPanel Style="{StaticResource MiniItem}">
+                                <TextBlock Text="Visa" Style="{StaticResource StatLabel}"/>
+                                <TextBlock x:Name="VisaTotalText" Style="{StaticResource MiniValue}"/>
+                            </StackPanel>
+                            <StackPanel Style="{StaticResource MiniItem}">
+                                <TextBlock Text="MasterCard" Style="{StaticResource StatLabel}"/>
+                                <TextBlock x:Name="MasterTotalText" Style="{StaticResource MiniValue}"/>
+                            </StackPanel>
+                            <StackPanel Style="{StaticResource MiniItem}">
+                                <TextBlock Text="Debit" Style="{StaticResource StatLabel}"/>
+                                <TextBlock x:Name="DebitTotalText" Style="{StaticResource MiniValue}"/>
+                            </StackPanel>
+                            <StackPanel Style="{StaticResource MiniItem}">
+                                <TextBlock Text="Check" Style="{StaticResource StatLabel}"/>
+                                <TextBlock x:Name="CheckTotalText" Style="{StaticResource MiniValue}"/>
+                            </StackPanel>
+                            <StackPanel Style="{StaticResource MiniItem}">
+                                <TextBlock Text="Mobile" Style="{StaticResource StatLabel}"/>
+                                <TextBlock x:Name="MobileTotalText" Style="{StaticResource MiniValue}"/>
+                            </StackPanel>
+                            <StackPanel Style="{StaticResource MiniItem}">
+                                <TextBlock Text="آجل / Credit" Style="{StaticResource StatLabel}"/>
+                                <TextBlock x:Name="CreditTotalText" Style="{StaticResource MiniValue}"/>
+                            </StackPanel>
+                        </UniformGrid>
+                    </DockPanel>
                 </Border>
-                <Border Background="#FFF7F7" CornerRadius="12" BorderBrush="#E8C4C4" BorderThickness="1" Padding="8" Margin="6">
-                    <StackPanel>
-                        <TextBlock Text="سندات الصرف / Payment Vouchers" Foreground="#8A4A4A"/>
-                        <TextBlock x:Name="VoucherPaymentsText" FontSize="16" FontWeight="Bold" Foreground="#B33A3A"/>
-                    </StackPanel>
+
+                <!-- VOUCHER TOTALS: RECEIPT AND PAYMENT VOUCHERS ONLY (hidden in purchase report) -->
+                <Border x:Name="VoucherSummaryGrid" Grid.Column="1" Width="560" Margin="14,0,0,14"
+                        Style="{StaticResource Doc.TotalsCard}" Padding="18,12">
+                    <DockPanel>
+                        <fa:ImageAwesome Icon="Exchange" DockPanel.Dock="Left" Style="{StaticResource SectionIcon}"/>
+                        <UniformGrid Columns="3">
+                            <StackPanel Style="{StaticResource MiniItem}">
+                                <TextBlock Text="سندات القبض / Receipt Vouchers" Style="{StaticResource StatLabel}"/>
+                                <TextBlock x:Name="VoucherReceiptsText" Style="{StaticResource MiniValue}" Foreground="#1E8A4C"/>
+                            </StackPanel>
+                            <StackPanel Style="{StaticResource MiniItem}">
+                                <TextBlock Text="سندات الصرف / Payment Vouchers" Style="{StaticResource StatLabel}"/>
+                                <TextBlock x:Name="VoucherPaymentsText" Style="{StaticResource MiniValue}" Foreground="#C62828"/>
+                            </StackPanel>
+                            <StackPanel Style="{StaticResource MiniItem}">
+                                <TextBlock Text="صافي السندات / Voucher Net" Style="{StaticResource StatLabel}"/>
+                                <TextBlock x:Name="VoucherNetText" Style="{StaticResource MiniValue}"/>
+                            </StackPanel>
+                        </UniformGrid>
+                    </DockPanel>
                 </Border>
-                <Border Background="White" CornerRadius="12" BorderBrush="#D0D7DD" BorderThickness="1" Padding="8" Margin="6">
-                    <StackPanel>
-                        <TextBlock Text="صافي السندات / Voucher Net" Foreground="#666"/>
-                        <TextBlock x:Name="VoucherNetText" FontSize="16" FontWeight="Bold"/>
-                    </StackPanel>
-                </Border>
-            </UniformGrid>
+            </Grid>
 
             <!-- RESULTS GRID -->
-            <Border Grid.Row="4"
-                    Background="White"
-                    CornerRadius="12"
-                    BorderBrush="#D0D7DD"
-                    BorderThickness="1"
-                    Padding="10">
-
+            <Border Grid.Row="3" Style="{StaticResource Doc.Card}" Padding="10" Margin="0,0,0,16">
                 <DataGrid x:Name="SalesReportGrid"
-                          AutoGenerateColumns="False"
-                          Style="{StaticResource MinimalDataGrid}"
+                          Style="{StaticResource Doc.DataGrid}"
+                          IsReadOnly="True"
+                          BorderThickness="0"
+                          CellStyle="{StaticResource ReportCellStyle}"
+                          ColumnHeaderStyle="{StaticResource ReportHeaderStyle}"
                           MouseDoubleClick="SalesReportGrid_MouseDoubleClick">
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="رقم الفاتورة" Binding="{Binding InvoiceNumber}" Width="180"/>
-                        <DataGridTextColumn Header="التاريخ" Binding="{Binding Date, StringFormat=yyyy-MM-dd}" Width="140"/>
+                        <DataGridTextColumn Header="رقم الفاتورة" Binding="{Binding InvoiceNumber}" Width="170"/>
+                        <DataGridTextColumn Header="التاريخ" Binding="{Binding Date, StringFormat='dd/MM/yyyy  hh:mm tt', ConverterCulture=en-US}" Width="190"/>
                         <DataGridTextColumn Header="الزبون" Binding="{Binding CustomerName}" Width="220"/>
-                        <DataGridTextColumn Header="الكاشير" Binding="{Binding CashierName}" Width="180"/>
-                        <DataGridTextColumn Header="قبل الضريبة" Binding="{Binding SubTotal, StringFormat=N2}" Width="140"/>
-                        <DataGridTextColumn Header="الضريبة" Binding="{Binding TotalTax, StringFormat=N2}" Width="120"/>
-                        <DataGridTextColumn Header="الخصم" Binding="{Binding Discount, StringFormat=N2}" Width="120"/>
-                        <DataGridTextColumn Header="الإجمالي" Binding="{Binding Total, StringFormat=N2}" Width="140"/>
+                        <DataGridTextColumn Header="الصيدلي" Binding="{Binding CashierName}" Width="170"/>
+                        <DataGridTextColumn Header="قبل الضريبة" Binding="{Binding SubTotal, StringFormat=N2}" Width="130"/>
+                        <DataGridTextColumn Header="الضريبة" Binding="{Binding TotalTax, StringFormat=N2}" Width="110"/>
+                        <DataGridTextColumn Header="الخصم" Binding="{Binding Discount, StringFormat=N2}" Width="110"/>
+                        <DataGridTextColumn Header="الإجمالي" Binding="{Binding Total, StringFormat=N2}" Width="130">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="FontWeight" Value="Bold"/>
+                                    <Setter Property="Foreground" Value="#2478D4"/>
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
 
-                        <!-- ✅ NEW -->
-                        <DataGridTextColumn Header="التكلفة (COGS)" Binding="{Binding Cogs, StringFormat=N2}" Width="140"/>
-                        <DataGridTextColumn Header="الربح" Binding="{Binding Profit, StringFormat=N2}" Width="140"/>
+                        <!-- Columns[8] and [9] are hidden in the purchase report: keep their position -->
+                        <DataGridTextColumn Header="التكلفة (COGS)" Binding="{Binding Cogs, StringFormat=N2}" Width="130"/>
+                        <DataGridTextColumn Header="الربح" Binding="{Binding Profit, StringFormat=N2}" Width="120">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                    <Setter Property="Foreground" Value="#1E8A4C"/>
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
 
                         <DataGridTextColumn Header="نوع" Binding="{Binding InvoiceType}" Width="130"/>
-                        <DataGridTextColumn Header="طريقة الدفع" Binding="{Binding PaymentMethod}" Width="140"/>
-                        <DataGridTextColumn Header="الحالة" Binding="{Binding Status}" Width="140"/>
+                        <DataGridTextColumn Header="طريقة الدفع" Binding="{Binding PaymentMethod}" Width="130"/>
+                        <DataGridTemplateColumn Header="الحالة" SortMemberPath="Status" Width="140">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Border Style="{StaticResource Doc.StatusBadge}">
+                                        <TextBlock Text="{Binding Status}"/>
+                                    </Border>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
                     </DataGrid.Columns>
                 </DataGrid>
-
             </Border>
         </Grid>
 
-        <!-- FOOTER -->
-        <Border Background="#E3EAF0" Grid.Row="2">
-            <TextBlock Text="© 2025 The System"
-                       VerticalAlignment="Center"
-                       HorizontalAlignment="Center"
-                       Foreground="#2478D4"
-                       FontWeight="SemiBold"
-                       FontSize="14"/>
+        <!-- ACTION BAR -->
+        <Border Grid.Row="2" Style="{StaticResource Doc.ActionBar}">
+            <DockPanel LastChildFill="False">
+                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+                    <Button Style="{StaticResource Doc.PrimaryButton}"
+                            MinWidth="160"
+                            Click="GenerateReportBtn_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <fa:ImageAwesome Icon="File" Width="16" Height="16" Foreground="White"/>
+                            <TextBlock Text=" عرض التقرير" Margin="8,0,0,0"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource Doc.SecondaryButton}"
+                            Margin="10,0,0,0"
+                            Click="ExportPdfBtn_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <fa:ImageAwesome Icon="Download" Width="16" Height="16" Foreground="#2478D4"/>
+                            <TextBlock Text=" تصدير PDF" Margin="8,0,0,0"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource Doc.SecondaryButton}"
+                            Margin="10,0,0,0"
+                            Click="PrintBtn_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <fa:ImageAwesome Icon="Print" Width="16" Height="16" Foreground="#2478D4"/>
+                            <TextBlock Text=" طباعة" Margin="8,0,0,0"/>
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+
+                <Button DockPanel.Dock="Right"
+                        Style="{StaticResource Doc.SecondaryButton}"
+                        Click="BackBtn_Click">
+                    <StackPanel Orientation="Horizontal">
+                        <fa:ImageAwesome Icon="ArrowLeft" Width="16" Height="16" Foreground="#2478D4"/>
+                        <TextBlock Text=" رجوع" Margin="8,0,0,0"/>
+                    </StackPanel>
+                </Button>
+            </DockPanel>
         </Border>
     </Grid>
 </Window>

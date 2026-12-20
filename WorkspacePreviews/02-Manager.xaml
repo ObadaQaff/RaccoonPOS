@@ -1,0 +1,97 @@
+<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Width="1280" Height="780" FlowDirection="RightToLeft" Background="#F1F8FA" TextElement.FontFamily="Segoe UI" Language="ar-JO">
+<Grid.Resources>
+    <Style x:Key="Action" TargetType="Button">
+        <Setter Property="FontSize" Value="15"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Surface" Background="{TemplateBinding Background}" CornerRadius="10" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="8">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Opacity" Value="0.82"/></Trigger></ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+</Grid.Resources>
+<Grid.ColumnDefinitions><ColumnDefinition Width="220"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+<Border Background="#0B2D45" Padding="16,24">
+<DockPanel>
+    <StackPanel DockPanel.Dock="Bottom"><TextBlock Text="الفرع الرئيسي" FontSize="15" Foreground="White" FontWeight="SemiBold" /><TextBlock Text="نسخة معاينة" FontSize="12" Foreground="#A7C7D2" FontWeight="Normal" Margin="0,5,0,0"/></StackPanel>
+    <StackPanel>
+        <TextBlock Text="ROCCOPOS" FontSize="23" Foreground="#18C9B3" FontWeight="Bold" FlowDirection="LeftToRight" HorizontalAlignment="Right" Margin="0,0,0,30"/>
+        <Border Background="#124B67" CornerRadius="14" Padding="10" Margin="0,0,0,5">
+<DockPanel><TextBlock Text="◆" FontSize="16" Foreground="#18C9B3" FontWeight="SemiBold" DockPanel.Dock="Right" Width="27"/><TextBlock Text="مساحة العمل" FontSize="15" Foreground="White" FontWeight="Bold" /></DockPanel>
+</Border>
+<Border Background="Transparent" CornerRadius="14" Padding="10" Margin="0,0,0,5">
+<DockPanel><TextBlock Text="◈" FontSize="16" Foreground="#18C9B3" FontWeight="SemiBold" DockPanel.Dock="Right" Width="27"/><TextBlock Text="نقطة البيع" FontSize="15" Foreground="White" FontWeight="Normal" /></DockPanel>
+</Border>
+<Border Background="Transparent" CornerRadius="14" Padding="10" Margin="0,0,0,5">
+<DockPanel><TextBlock Text="□" FontSize="16" Foreground="#18C9B3" FontWeight="SemiBold" DockPanel.Dock="Right" Width="27"/><TextBlock Text="المخزون" FontSize="15" Foreground="White" FontWeight="Normal" /></DockPanel>
+</Border>
+<Border Background="Transparent" CornerRadius="14" Padding="10" Margin="0,0,0,5">
+<DockPanel><TextBlock Text="▤" FontSize="16" Foreground="#18C9B3" FontWeight="SemiBold" DockPanel.Dock="Right" Width="27"/><TextBlock Text="المشتريات" FontSize="15" Foreground="White" FontWeight="Normal" /></DockPanel>
+</Border>
+<Border Background="Transparent" CornerRadius="14" Padding="10" Margin="0,0,0,5">
+<DockPanel><TextBlock Text="✓" FontSize="16" Foreground="#18C9B3" FontWeight="SemiBold" DockPanel.Dock="Right" Width="27"/><TextBlock Text="المهام" FontSize="15" Foreground="White" FontWeight="Normal" /></DockPanel>
+</Border>
+<Border Background="Transparent" CornerRadius="14" Padding="10" Margin="0,0,0,5">
+<DockPanel><TextBlock Text="▥" FontSize="16" Foreground="#18C9B3" FontWeight="SemiBold" DockPanel.Dock="Right" Width="27"/><TextBlock Text="التقارير" FontSize="15" Foreground="White" FontWeight="Normal" /></DockPanel>
+</Border>
+<Border Background="Transparent" CornerRadius="14" Padding="10" Margin="0,0,0,5">
+<DockPanel><TextBlock Text="⚙" FontSize="16" Foreground="#18C9B3" FontWeight="SemiBold" DockPanel.Dock="Right" Width="27"/><TextBlock Text="الإعدادات" FontSize="15" Foreground="White" FontWeight="Normal" /></DockPanel>
+</Border>
+    </StackPanel>
+</DockPanel>
+</Border>
+<StackPanel Grid.Column="1" Margin="28,25"><DockPanel Margin="0,0,0,18"><Border Background="#EAF7F8" CornerRadius="14" Padding="10" DockPanel.Dock="Right" VerticalAlignment="Center">
+<TextBlock Text="الفرع الرئيسي  •  10 كانون الأول" FontSize="13" Foreground="#087BA8" FontWeight="SemiBold" />
+</Border><TextBlock Text="مساحة العمل" FontSize="35" Foreground="#0B2D45" FontWeight="Bold" /></DockPanel><TextBlock Text="ملخص المبيعات والمخزون ومهام الفريق" FontSize="15" Foreground="#5B7480" FontWeight="Normal" Margin="0,-12,0,17"/><UniformGrid Columns="4" Margin="0,0,0,16"><Border Background="#FFFFFF" CornerRadius="14" Padding="16" Margin="0,0,10,0" BorderBrush="#D4E5E8" BorderThickness="1">
+<StackPanel >
+<TextBlock Text="مبيعات اليوم" FontSize="15" Foreground="#5B7480" FontWeight="Normal" /><TextBlock Text="1,248 د.أ" FontSize="30" Foreground="#0B2D45" FontWeight="Bold" Margin="0,7,0,4"/><TextBlock Text="مقارنة بالأمس +12%" FontSize="13" Foreground="#087BA8" FontWeight="Normal" />
+</StackPanel>
+</Border><Border Background="#FFFFFF" CornerRadius="14" Padding="16" Margin="0,0,10,0" BorderBrush="#D4E5E8" BorderThickness="1">
+<StackPanel >
+<TextBlock Text="عدد الفواتير" FontSize="15" Foreground="#5B7480" FontWeight="Normal" /><TextBlock Text="86" FontSize="30" Foreground="#0B2D45" FontWeight="Bold" Margin="0,7,0,4"/><TextBlock Text="فاتورة خلال اليوم" FontSize="13" Foreground="#087BA8" FontWeight="Normal" />
+</StackPanel>
+</Border><Border Background="#FFFFFF" CornerRadius="14" Padding="16" Margin="0,0,10,0" BorderBrush="#D4E5E8" BorderThickness="1">
+<StackPanel >
+<TextBlock Text="مخزون منخفض" FontSize="15" Foreground="#5B7480" FontWeight="Normal" /><TextBlock Text="8" FontSize="30" Foreground="#0B2D45" FontWeight="Bold" Margin="0,7,0,4"/><TextBlock Text="أصناف تحتاج متابعة" FontSize="13" Foreground="#087BA8" FontWeight="Normal" />
+</StackPanel>
+</Border><Border Background="#FFFFFF" CornerRadius="14" Padding="16" Margin="0,0,10,0" BorderBrush="#D4E5E8" BorderThickness="1">
+<StackPanel >
+<TextBlock Text="مهام متأخرة" FontSize="15" Foreground="#5B7480" FontWeight="Normal" /><TextBlock Text="2" FontSize="30" Foreground="#0B2D45" FontWeight="Bold" Margin="0,7,0,4"/><TextBlock Text="على مستوى الفرع" FontSize="13" Foreground="#087BA8" FontWeight="Normal" />
+</StackPanel>
+</Border></UniformGrid><Grid Margin="0,0,0,16"><Grid.ColumnDefinitions><ColumnDefinition Width="1.45*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Border Background="#FFFFFF" CornerRadius="14" Padding="18" BorderBrush="#D4E5E8" BorderThickness="1">
+<StackPanel >
+<TextBlock Text="المبيعات خلال آخر 7 أيام" FontSize="20" Foreground="#0B2D45" FontWeight="SemiBold" Margin="0,0,0,13"/><Grid Height="173" FlowDirection="LeftToRight">
+    <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="23"/></Grid.RowDefinitions>
+    <Viewbox Stretch="Fill"><Canvas Width="500" Height="130" ClipToBounds="True">
+        <Path Stroke="#DFEBEF" Data="M 0,12 H 500 M 0,49 H 500 M 0,86 H 500 M 0,123 H 500"/>
+        <Path Fill="#EAF7F8" Data="M 0,107 L 83,85 167,93 250,53 333,65 417,32 500,14 L 500,123 0,123 Z"/>
+        <Path Stroke="#087BA8" StrokeThickness="3" Data="M 0,107 L 83,85 167,93 250,53 333,65 417,32 500,14"/>
+    </Canvas></Viewbox>
+    <UniformGrid Grid.Row="1" Columns="7"><TextBlock Text="4" FontSize="12" Foreground="#5B7480" FontWeight="Normal" HorizontalAlignment="Center"/><TextBlock Text="5" FontSize="12" Foreground="#5B7480" FontWeight="Normal" HorizontalAlignment="Center"/><TextBlock Text="6" FontSize="12" Foreground="#5B7480" FontWeight="Normal" HorizontalAlignment="Center"/><TextBlock Text="7" FontSize="12" Foreground="#5B7480" FontWeight="Normal" HorizontalAlignment="Center"/><TextBlock Text="8" FontSize="12" Foreground="#5B7480" FontWeight="Normal" HorizontalAlignment="Center"/><TextBlock Text="9" FontSize="12" Foreground="#5B7480" FontWeight="Normal" HorizontalAlignment="Center"/><TextBlock Text="10" FontSize="12" Foreground="#5B7480" FontWeight="Normal" HorizontalAlignment="Center"/></UniformGrid>
+</Grid>
+</StackPanel>
+</Border><Grid Grid.Column="2"><Border Background="#FFFFFF" CornerRadius="14" Padding="18" BorderBrush="#D4E5E8" BorderThickness="1">
+<StackPanel >
+<TextBlock Text="تنبيهات المخزون" FontSize="20" Foreground="#0B2D45" FontWeight="SemiBold" Margin="0,0,0,13"/><Border BorderBrush="#E5EEF0" BorderThickness="0,0,0,1" Padding="0,11"><DockPanel LastChildFill="True"><Border Background="#FFF3D9" CornerRadius="14" Padding="7" DockPanel.Dock="Right">
+<TextBlock Text="8 أصناف" FontSize="13" Foreground="#875400" FontWeight="SemiBold" />
+</Border><TextBlock Text="أصناف تحت الحد الأدنى" FontSize="15" Foreground="#0B2D45" FontWeight="SemiBold" VerticalAlignment="Center"/></DockPanel></Border><Border BorderBrush="#E5EEF0" BorderThickness="0,0,0,1" Padding="0,11"><DockPanel LastChildFill="True"><Border Background="#FCEBEC" CornerRadius="14" Padding="7" DockPanel.Dock="Right">
+<TextBlock Text="3 أصناف" FontSize="13" Foreground="#A93B4F" FontWeight="SemiBold" />
+</Border><TextBlock Text="أصناف تقترب من انتهاء الصلاحية" FontSize="15" Foreground="#0B2D45" FontWeight="SemiBold" VerticalAlignment="Center"/></DockPanel></Border><Border BorderBrush="#E5EEF0" BorderThickness="0,0,0,1" Padding="0,11"><DockPanel LastChildFill="True"><Border Background="#EAF7F8" CornerRadius="14" Padding="7" DockPanel.Dock="Right">
+<TextBlock Text="فاتورتان" FontSize="13" Foreground="#087BA8" FontWeight="SemiBold" />
+</Border><TextBlock Text="فواتير معلّقة" FontSize="15" Foreground="#0B2D45" FontWeight="SemiBold" VerticalAlignment="Center"/></DockPanel></Border>
+</StackPanel>
+</Border></Grid></Grid><Grid Margin="0,0,0,16"><Grid.ColumnDefinitions><ColumnDefinition Width="1.45*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Border Background="#FFFFFF" CornerRadius="14" Padding="18" BorderBrush="#D4E5E8" BorderThickness="1">
+<StackPanel >
+<TextBlock Text="إجراءات سريعة" FontSize="20" Foreground="#0B2D45" FontWeight="SemiBold" Margin="0,0,0,13"/><UniformGrid Columns="3"><Button Content="فتح نقطة البيع" Margin="0,0,8,0" Height="48" Background="#18C9B3" Foreground="#0B2D45" BorderThickness="0" Style="{StaticResource Action}"/><Button Content="المشتريات" Margin="0,0,8,0" Height="48" Background="#EAF7F8" Foreground="#0B2D45" Style="{StaticResource Action}"/><Button Content="التقارير" Margin="0,0,8,0" Height="48" Background="#EAF7F8" Foreground="#0B2D45" Style="{StaticResource Action}"/></UniformGrid>
+</StackPanel>
+</Border><Grid Grid.Column="2"><Border Background="#FFFFFF" CornerRadius="14" Padding="18" BorderBrush="#D4E5E8" BorderThickness="1">
+<StackPanel >
+<TextBlock Text="مهام الفريق" FontSize="20" Foreground="#0B2D45" FontWeight="SemiBold" Margin="0,0,0,13"/><TextBlock Text="7 من 10 مهام مكتملة" FontSize="15" Foreground="#0B2D45" FontWeight="Normal" /><Grid Height="8" Margin="0,5,0,10"><Border Background="#E4F0F2" CornerRadius="4"/><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="70*"/><ColumnDefinition Width="30*"/></Grid.ColumnDefinitions><Border Background="#16B5E8" CornerRadius="4"/></Grid></Grid>
+</StackPanel>
+</Border></Grid></Grid></StackPanel>
+</Grid>

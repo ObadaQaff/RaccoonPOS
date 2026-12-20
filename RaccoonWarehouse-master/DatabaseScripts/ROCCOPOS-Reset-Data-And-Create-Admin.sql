@@ -65,7 +65,7 @@ DECLARE @PreservedCounts TABLE
 (
     SchemaName sysname NOT NULL,
     TableName sysname NOT NULL,
-    RowCount bigint NULL,
+    PreservedRowCount bigint NULL,
     PRIMARY KEY (SchemaName, TableName)
 );
 
@@ -188,7 +188,8 @@ BEGIN TRY
 
     WHILE @@FETCH_STATUS = 0
     BEGIN
-        SET @Sql = N'DBCC CHECKIDENT (' + QUOTENAME(@TableSchema) + N'.' + QUOTENAME(@TableName) + N', RESEED, 0) WITH NO_INFOMSGS;';
+        /* DBCC CHECKIDENT expects the qualified object name as a string literal. */
+        SET @Sql = N'DBCC CHECKIDENT (N''' + REPLACE(@TableSchema + N'.' + @TableName, N'''', N'''''') + N''', RESEED, 0) WITH NO_INFOMSGS;';
         EXEC sys.sp_executesql @Sql;
         FETCH NEXT FROM identity_cursor INTO @TableSchema, @TableName;
     END;
@@ -363,7 +364,7 @@ BEGIN
     SET @RowCount = 0;
     EXEC sys.sp_executesql @Sql, N'@Count bigint OUTPUT', @Count = @RowCount OUTPUT;
 
-    INSERT INTO @PreservedCounts (SchemaName, TableName, RowCount)
+    INSERT INTO @PreservedCounts (SchemaName, TableName, PreservedRowCount)
     VALUES (@TableSchema, @TableName, @RowCount);
 
     FETCH NEXT FROM preserved_count_cursor INTO @TableSchema, @TableName;
@@ -372,7 +373,7 @@ END;
 CLOSE preserved_count_cursor;
 DEALLOCATE preserved_count_cursor;
 
-SELECT SchemaName, TableName, RowCount AS PreservedRowCount
+SELECT SchemaName, TableName, PreservedRowCount
 FROM @PreservedCounts
 ORDER BY SchemaName, TableName;
 

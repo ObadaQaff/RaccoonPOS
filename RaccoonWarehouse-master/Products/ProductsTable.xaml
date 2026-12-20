@@ -61,6 +61,16 @@
                             </StackPanel>
                         </Border>
 
+                        <Border Width="150" Margin="0,0,10,6" Padding="10,6" Background="#F7FBFD" BorderBrush="{StaticResource AppBorderBrush}" BorderThickness="1" CornerRadius="12">
+                            <StackPanel>
+                                <TextBlock Text="نسبة الضريبة %" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource AppMutedTextBrush}" Margin="0,0,0,8"/>
+                                <TextBox x:Name="TaxRateFilterTextBox"
+                                         Style="{StaticResource AppSearchTextBoxStyle}"
+                                         TextChanged="TaxRateFilterTextBox_TextChanged"
+                                         ToolTip="Tax rate percentage / نسبة الضريبة بالمئة"/>
+                            </StackPanel>
+                        </Border>
+
                         <Border Width="220" Margin="0,0,10,6" Padding="10,6" Background="#F7FBFD" BorderBrush="{StaticResource AppBorderBrush}" BorderThickness="1" CornerRadius="12">
                             <StackPanel>
                                 <TextBlock Text="البحث بالباركود" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource AppMutedTextBrush}" Margin="0,0,0,8"/>
@@ -74,7 +84,7 @@
 
                         <Border Width="220" Margin="0,0,10,6" Padding="10,6" Background="#F7FBFD" BorderBrush="{StaticResource AppBorderBrush}" BorderThickness="1" CornerRadius="12">
                             <StackPanel>
-                                <TextBlock Text="Supplier" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource AppMutedTextBrush}" Margin="0,0,0,8"/>
+                                <TextBlock Text="المورد" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource AppMutedTextBrush}" Margin="0,0,0,8"/>
                                 <ComboBox x:Name="SupplierFilterComboBox"
                                           Style="{StaticResource AppComboBoxStyle}"
                                           IsEditable="True" IsTextSearchEnabled="False" StaysOpenOnEdit="True"
@@ -97,17 +107,7 @@
                                 <TextBlock Text="رجوع"/>
                             </StackPanel>
                         </Button>
-
-                        <Button x:Name="PrevPageBtn" Width="120" Height="50" Margin="0,0,12,12" Style="{StaticResource AppSecondaryButtonStyle}" Content="السابق" Click="PrevPageBtn_Click"/>
-                        <Button x:Name="NextPageBtn" Width="120" Height="50" Margin="0,0,12,12" Style="{StaticResource AppSecondaryButtonStyle}" Content="التالي" Click="NextPageBtn_Click"/>
                     </WrapPanel>
-
-                    <TextBlock x:Name="PageInfoTextBlock"
-                               HorizontalAlignment="Center"
-                               FontSize="13"
-                               FontWeight="SemiBold"
-                               Foreground="{StaticResource AppMutedTextBrush}"
-                               Margin="0,2,0,0"/>
                 </StackPanel>
             </Border>
 
@@ -116,8 +116,10 @@
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
                     <TextBlock Grid.Row="0"
+                               x:Name="ProductsCountTitle"
                                Text="قائمة الأصناف"
                                FontSize="20"
                                FontWeight="Bold"
@@ -130,20 +132,27 @@
                           Style="{StaticResource AppModernDataGridStyle}"
                           IsReadOnly="True"
                           PreviewKeyDown="ProductsTable1_PreviewKeyDown"
+                          MouseDoubleClick="ProductsTable1_MouseDoubleClick"
+                          ToolTip="اضغط مرتين لفتح الصنف"
                           FlowDirection="RightToLeft">
+                    <DataGrid.Resources>
+                        <Style x:Key="ProductNumberTextStyle" TargetType="TextBlock">
+                            <Setter Property="FlowDirection" Value="LeftToRight"/>
+                            <Setter Property="TextAlignment" Value="Right"/>
+                        </Style>
+                    </DataGrid.Resources>
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="Supplier" Binding="{Binding Supplier.Name}" Width="180"/>
-                        <DataGridTextColumn Header="Agent" Binding="{Binding AgentName}" Width="160"/>
-                        <DataGridTextColumn Header="الرقم التعريفي" Binding="{Binding Id}" Width="120"/>
-                        <DataGridTextColumn Header="الباركود" Binding="{Binding ITEMCODE}" ElementStyle="{StaticResource ProductValueTextStyle}" Width="200"/>
-                        <DataGridTextColumn Header="اسم المنتج" Binding="{Binding Name}" ElementStyle="{StaticResource ProductValueTextStyle}" Width="250"/>
-                        <DataGridTextColumn Header="الفئة الفرعية" Binding="{Binding SubCategory.Name}" Width="170"/>
-                        <DataGridTextColumn Header="البراند" Binding="{Binding Brand.Name}" Width="150"/>
-                        <DataGridTextColumn Header="سعر البيع" Binding="{Binding DefaultSalePrice}" Width="140"/>
-                        <DataGridTextColumn Header="سعر الشراء" Binding="{Binding DefaultPurchasePrice}" Width="140"/>
-                        <DataGridTextColumn Header="كمية الوحدة الأساسية" Binding="{Binding BaseQuantityPerUnit}" Width="160"/>
-                        <DataGridTextColumn Header="تاريخ الإنشاء" Binding="{Binding CreatedDate}" Width="160"/>
-                        <DataGridTextColumn Header="آخر تحديث" Binding="{Binding UpdatedDate}" Width="160"/>
+                        <DataGridTextColumn Header="الباركود" Binding="{Binding ITEMCODE}" ElementStyle="{StaticResource ProductValueTextStyle}" Width="150"/>
+                        <DataGridTextColumn Header="اسم الصنف" Binding="{Binding Name}" ElementStyle="{StaticResource ProductValueTextStyle}" Width="*" MinWidth="280"/>
+                        <DataGridTextColumn Header="سعر البيع" Binding="{Binding DefaultSalePrice, StringFormat={}{0:0.000}, ConverterCulture=en-US}" ElementStyle="{StaticResource ProductNumberTextStyle}" Width="110"/>
+                        <DataGridTextColumn x:Name="PurchasePriceColumn" Header="سعر الشراء" Binding="{Binding DefaultPurchasePrice, StringFormat={}{0:0.000}, ConverterCulture=en-US}" ElementStyle="{StaticResource ProductNumberTextStyle}" Width="110"/>
+                        <DataGridTextColumn Header="الضريبة %" Binding="{Binding TaxRate, StringFormat={}{0:0.##}, ConverterCulture=en-US, TargetNullValue=-}" ElementStyle="{StaticResource ProductNumberTextStyle}" Width="90"/>
+                        <DataGridTextColumn Header="المورد" Binding="{Binding Supplier.Name}" Width="160"/>
+                        <DataGridTextColumn Header="الوكيل" Binding="{Binding AgentName}" Width="140"/>
+                        <DataGridTextColumn Header="البراند" Binding="{Binding Brand.Name}" Width="130"/>
+                        <DataGridTextColumn Header="الفئة الفرعية" Binding="{Binding SubCategory.Name}" Width="140"/>
+                        <DataGridTextColumn Header="آخر تحديث" Binding="{Binding UpdatedDate, StringFormat='dd/MM/yyyy hh:mm tt', ConverterCulture=en-US}" Width="150"/>
+                        <DataGridTextColumn Header="الرقم" Binding="{Binding Id}" ElementStyle="{StaticResource ProductNumberTextStyle}" Width="70"/>
                     </DataGrid.Columns>
                     <DataGrid.ContextMenu>
                         <ContextMenu>
@@ -152,6 +161,24 @@
                         </ContextMenu>
                     </DataGrid.ContextMenu>
                 </DataGrid>
+
+                    <!-- Paging bar -->
+                    <Grid Grid.Row="2" Margin="0,12,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Button x:Name="PrevPageBtn" Grid.Column="0" Width="120" Height="42" Style="{StaticResource AppSecondaryButtonStyle}" Content="السابق" Click="PrevPageBtn_Click"/>
+                        <TextBlock x:Name="PageInfoTextBlock"
+                                   Grid.Column="1"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center"
+                                   FontSize="14"
+                                   FontWeight="SemiBold"
+                                   Foreground="{StaticResource AppMutedTextBrush}"/>
+                        <Button x:Name="NextPageBtn" Grid.Column="2" Width="120" Height="42" Style="{StaticResource AppSecondaryButtonStyle}" Content="التالي" Click="NextPageBtn_Click"/>
+                    </Grid>
                 </Grid>
             </Border>
         </Grid>

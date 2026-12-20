@@ -1,6 +1,7 @@
 using RaccoonWarehouse.Application.Service.Warehouses;
 using RaccoonWarehouse.Domain.Enums;
 using RaccoonWarehouse.Domain.Warehouses.DTOs;
+using RaccoonWarehouse.Core.Permissions;
 using RaccoonWarehouse.Helpers.Localization;
 using System;
 using System.Threading.Tasks;
@@ -14,14 +15,19 @@ namespace RaccoonWarehouse.Warehouses
         private bool _isEditMode;
         private int _editingWarehouseId;
 
-        public CreateWarehouse(IWarehouseService warehouseService)
+        private const string PermissionArea = "Inventory.Warehouses";
+        private readonly IPermissionService _permissions;
+
+        public CreateWarehouse(IWarehouseService warehouseService, IPermissionService permissions)
         {
+            _permissions = permissions;
             _warehouseService = warehouseService;
 
             InitializeComponent();
             UiText.ApplyWindow(this);
             WarehouseStatus.ItemsSource = Enum.GetValues(typeof(WarehouseStatus));
             UiText.ApplyTranslations(this);
+            if (!_permissions.Can(PermissionArea, PermissionOperation.Create)) CreateWarehouseBtn.Visibility = Visibility.Collapsed;
         }
 
         public void InitializeForEdit(WarehouseWriteDto warehouse)
@@ -34,6 +40,7 @@ namespace RaccoonWarehouse.Warehouses
 
             Title = UiText.T("تعديل مستودع", "Edit Warehouse");
             CreateWarehouseBtn.Content = UiText.T("تحديث", "Update");
+            CreateWarehouseBtn.Visibility = _permissions.Can(PermissionArea, PermissionOperation.Edit) ? Visibility.Visible : Visibility.Collapsed;
 
             WarehouseName.Text = warehouse.Name;
             WarehouseLocation.Text = warehouse.Location;
@@ -42,8 +49,18 @@ namespace RaccoonWarehouse.Warehouses
             WarehouseStatus.SelectedItem = warehouse.Status;
         }
 
+        private bool EnsureAllowed(PermissionOperation operation)
+        {
+            if (_permissions.Can(PermissionArea, operation)) return true;
+            MessageBox.Show(
+                UiText.T("ليس لديك صلاحية لتنفيذ هذه العملية.", "You do not have permission to perform this operation."),
+                UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+
         private async void CreateWarehouseBtn_Click(object sender, RoutedEventArgs e)
         {
+            if (!EnsureAllowed(_isEditMode ? PermissionOperation.Edit : PermissionOperation.Create)) return;
             try
             {
                 var dto = new WarehouseWriteDto

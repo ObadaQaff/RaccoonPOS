@@ -17,6 +17,7 @@ namespace RaccoonWarehouse.Domain.Enums
         Doctor = 6,
         Pharmacy = 7,
         PharmaceuticalWarehouse = 8,
+        Delegate = 9,
 
     }
 }

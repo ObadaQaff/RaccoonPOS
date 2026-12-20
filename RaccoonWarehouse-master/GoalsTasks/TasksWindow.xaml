@@ -1,73 +1,334 @@
-<Window x:Class="RaccoonWarehouse.GoalsTasks.TasksWindow"
-        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="المهام" Width="1650" Height="900" MinWidth="1100" MinHeight="680"
-        WindowStartupLocation="CenterScreen" Background="{StaticResource AppPageBackgroundBrush}">
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="RaccoonWarehouse.GoalsTasks.TasksWindow" Title="المهام" Width="1650" Height="900" MinWidth="1100" MinHeight="680" WindowStartupLocation="CenterScreen" Background="{StaticResource Doc.PageBackground}" Foreground="#1F2D3A" FontFamily="Tajawal, Segoe UI" FontSize="14" FlowDirection="{DynamicResource CurrentFlowDirection}">
     <Window.Resources>
-        <Style x:Key="GoalsTasksPrimaryButtonStyle" TargetType="Button" BasedOn="{StaticResource AppHeroButtonStyle}"><Setter Property="Height" Value="42"/><Setter Property="MinWidth" Value="112"/><Setter Property="Padding" Value="18,0"/><Setter Property="FontSize" Value="14"/></Style>
-        <Style x:Key="GoalsTasksSecondaryButtonStyle" TargetType="Button" BasedOn="{StaticResource AppSecondaryButtonStyle}"><Setter Property="Height" Value="42"/><Setter Property="MinWidth" Value="96"/><Setter Property="Padding" Value="16,0"/><Setter Property="FontSize" Value="14"/></Style>
-        <Style x:Key="GoalsTasksTextBoxStyle" TargetType="TextBox" BasedOn="{StaticResource AppTextBoxStyle}"><Setter Property="Height" Value="42"/><Setter Property="Width" Value="260"/><Setter Property="Padding" Value="14,0"/></Style>
-        <Style x:Key="GoalsTasksComboBoxStyle" TargetType="ComboBox" BasedOn="{StaticResource AppComboBoxStyle}"><Setter Property="Height" Value="42"/><Setter Property="HorizontalContentAlignment" Value="Right"/></Style>
-        <DataTemplate x:Key="TaskCardTemplate">
-            <Border Background="{StaticResource AppSurfaceBrush}" BorderBrush="{StaticResource AppBorderBrush}" BorderThickness="1" CornerRadius="16" Padding="14" Margin="0,0,0,10">
-                <StackPanel>
-                    <DockPanel>
-                        <Border DockPanel.Dock="Left" Background="#EAF7F8" CornerRadius="10" Padding="8,4" Margin="0,0,8,0"><TextBlock Text="{Binding Priority}" Foreground="#0B7180" FontSize="12" FontWeight="SemiBold"/></Border>
-                        <TextBlock Text="{Binding Item.Title}" FontSize="16" FontWeight="Bold" Foreground="{StaticResource AppTextBrush}" TextWrapping="Wrap"/>
-                    </DockPanel>
-                    <TextBlock Text="{Binding GoalTitle}" Margin="0,9,0,0" FontSize="12" Foreground="{StaticResource AppMutedTextBrush}" TextTrimming="CharacterEllipsis"/>
-                    <Grid Margin="0,10,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="{Binding Assignee}" FontSize="12" Foreground="{StaticResource AppMutedTextBrush}" TextTrimming="CharacterEllipsis"/><TextBlock Text="{Binding DueText}" Grid.Column="1" Margin="8,0,0,0" FontSize="12" Foreground="{Binding DueBrush}"/></Grid>
-                    <Button Content="فتح التفاصيل" Tag="{Binding}" Click="OpenCard_Click" Style="{StaticResource GoalsTasksSecondaryButtonStyle}" Height="34" Margin="0,12,0,0"/>
-                </StackPanel>
-            </Border>
-        </DataTemplate>
-        <DataTemplate x:Key="TeamMemberTemplate">
-            <Border Background="{StaticResource AppSurfaceBrush}" BorderBrush="{StaticResource AppBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="10" Margin="0,0,8,0" Width="190">
-                <StackPanel>
-                    <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="Bold" Foreground="{StaticResource AppTextBrush}" TextTrimming="CharacterEllipsis"/>
-                    <TextBlock Text="{Binding Summary}" Margin="0,4,0,0" FontSize="11" Foreground="{StaticResource AppMutedTextBrush}"/>
-                    <ProgressBar Value="{Binding Percent}" Maximum="100" Height="5" Margin="0,7,0,0" Foreground="{StaticResource AppAccentBrush}" Background="#EAF1F3"/>
-                    <TextBlock Text="{Binding ProgressText}" Margin="0,4,0,0" FontSize="11" Foreground="{StaticResource AppPrimaryDarkBrush}"/>
-                </StackPanel>
-            </Border>
-        </DataTemplate>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="../UI/Styles/WorkBoard.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <DataTemplate x:Key="GoalsTasksLabelTemplate">
+                <TextBlock Text="{Binding Label}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+            </DataTemplate>
+            <!-- Task card: the whole card opens the task -->
+            <DataTemplate x:Key="TaskCardTemplate">
+                <Button Style="{StaticResource Work.CardButton}" Tag="{Binding}" Click="OpenCard_Click">
+                    <StackPanel>
+                        <WrapPanel>
+                            <Border Style="{StaticResource Work.Chip}" Background="{Binding PriorityBackground}">
+                                <TextBlock Text="{Binding Priority}" Foreground="{Binding PriorityBrush}" />
+                            </Border>
+                            <Border Style="{StaticResource Work.Chip}" Background="#FDE8E8" Visibility="{Binding OverdueVisibility}">
+                                <TextBlock Text="{Binding OverdueLabel}" Foreground="#C62828" />
+                            </Border>
+                            <Border Style="{StaticResource Work.Chip}" Background="#FFF4DB" Visibility="{Binding DueSoonVisibility}">
+                                <TextBlock Text="{Binding DueSoonLabel}" Foreground="#9A6B00" />
+                            </Border>
+                            <Border Style="{StaticResource Work.Chip}" Background="#ECEFF1" Visibility="{Binding CancelledVisibility}">
+                                <TextBlock Text="{Binding Status}" Foreground="#6B7680" />
+                            </Border>
+                            <Border Style="{StaticResource Work.Chip}" Background="#EDE7FB" Visibility="{Binding RoutineVisibility}">
+                                <TextBlock Text="{Binding RoutineLabel}" Foreground="#6A45C2" />
+                            </Border>
+                        </WrapPanel>
+                        <TextBlock Text="{Binding Item.Title}" FontSize="15" FontWeight="Bold" Foreground="#1F2D3A" TextWrapping="Wrap" Margin="0,6,0,2" />
+                        <TextBlock Text="{Binding GoalTitle}" FontSize="12" Foreground="#5B6B7A" TextTrimming="CharacterEllipsis" />
+                        <StackPanel Orientation="Horizontal" Visibility="{Binding CounterVisibility}" Margin="0,8,0,0">
+                            <Button Content="−" Tag="{Binding Item}" Click="CounterMinus_Click" Style="{StaticResource Work.SmallGhostButton}" MinWidth="34" />
+                            <Button Content="{Binding CounterText}" Tag="{Binding Item}" Click="CounterEdit_Click" Style="{StaticResource Work.SmallGhostButton}" />
+                            <Button Content="+" Tag="{Binding Item}" Click="CounterPlus_Click" Style="{StaticResource Work.SmallGhostButton}" MinWidth="34" />
+                        </StackPanel>
+                        <Grid Margin="0,8,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{Binding Assignee}" FontSize="12" Foreground="#1F2D3A" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding DueText}" Grid.Column="1" Margin="8,0,0,0" FontSize="12" Foreground="{Binding StatusBrush}" />
+                        </Grid>
+                        <Button Content="{Binding QuickLabel}" Tag="{Binding}" Click="Quick_Click" Visibility="{Binding QuickVisibility}" Style="{StaticResource Work.SmallButton}" HorizontalAlignment="Left" Margin="0,8,0,0" />
+                    </StackPanel>
+                </Button>
+            </DataTemplate>
+            <DataTemplate x:Key="TeamMemberTemplate">
+                <Border Width="210" Padding="10,8" Background="#F7FAFD" BorderBrush="#E1E8EF" BorderThickness="1" CornerRadius="10" Margin="0,0,8,8">
+                    <StackPanel>
+                        <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="Bold" Foreground="#1F2D3A" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding Summary}" Margin="0,2" FontSize="12" Foreground="#5B6B7A" />
+                        <ProgressBar Value="{Binding Percent, Mode=OneWay}" Style="{StaticResource Work.Progress}" Margin="0,4" />
+                        <TextBlock Text="{Binding ProgressText}" FontSize="12" Foreground="#2478D4" />
+                    </StackPanel>
+                </Border>
+            </DataTemplate>
+            <DataTemplate x:Key="NoticeTemplate">
+                <Button Style="{StaticResource Work.CardButton}" Tag="{Binding}" Click="NotificationItem_Click" Margin="0,0,4,6">
+                    <TextBlock Text="{Binding Label}" TextWrapping="Wrap" FontSize="13" />
+                </Button>
+            </DataTemplate>
+        </ResourceDictionary>
     </Window.Resources>
-    <DockPanel Margin="16">
-        <StackPanel DockPanel.Dock="Top">
-            <Grid FlowDirection="{DynamicResource CurrentFlowDirection}"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel><TextBlock x:Name="TitleText" FontSize="30" FontWeight="Bold" Foreground="{StaticResource AppTextBrush}"/><TextBlock x:Name="SubtitleText" Margin="0,6,0,0" FontSize="15" Foreground="{StaticResource AppMutedTextBrush}"/></StackPanel><StackPanel Grid.Column="1" Orientation="Horizontal" FlowDirection="{DynamicResource CurrentFlowDirection}"><Button x:Name="DemoButton" Click="Demo_Click" Width="155" Style="{StaticResource GoalsTasksSecondaryButtonStyle}" Margin="0,0,10,0"/><Button x:Name="AddButton" Click="Add_Click" Width="140" Style="{StaticResource GoalsTasksPrimaryButtonStyle}"/></StackPanel></Grid>
-            <StackPanel Orientation="Horizontal" FlowDirection="{DynamicResource CurrentFlowDirection}" Margin="0,12,0,8"><Button x:Name="MyTasksButton" Tag="GoalsTasks.MyTasks" Click="View_Click" Width="110" Style="{StaticResource GoalsTasksSecondaryButtonStyle}" Margin="0,0,8,0"/><Button x:Name="TeamTasksButton" Tag="GoalsTasks.TeamTasks" Click="View_Click" Width="125" Style="{StaticResource GoalsTasksSecondaryButtonStyle}" Margin="0,0,8,0"/><Button x:Name="RefreshButton" Click="Refresh_Click" Width="100" Style="{StaticResource GoalsTasksSecondaryButtonStyle}"/></StackPanel>
-            <Border x:Name="MyTaskRolesPanel" Visibility="Collapsed" Padding="8" Margin="0,0,0,8" Background="#F2F8FA" BorderBrush="{StaticResource AppBorderBrush}" BorderThickness="1" CornerRadius="12"><StackPanel Orientation="Horizontal" FlowDirection="{DynamicResource CurrentFlowDirection}"><TextBlock x:Name="RoleLabel" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{StaticResource AppMutedTextBrush}"/><Button x:Name="AssignedTasksButton" Click="MyTaskRole_Click" Tag="Assigned" Width="180" Style="{StaticResource GoalsTasksSecondaryButtonStyle}" Margin="0,0,8,0"/><Button x:Name="ReviewTasksButton" Click="MyTaskRole_Click" Tag="Review" Width="180" Style="{StaticResource GoalsTasksSecondaryButtonStyle}"/></StackPanel></Border>
-            <Border Padding="8" Margin="0,0,0,10" Background="{StaticResource AppSurfaceBrush}" BorderBrush="{StaticResource AppBorderBrush}" BorderThickness="1" CornerRadius="14"><WrapPanel FlowDirection="{DynamicResource CurrentFlowDirection}"><TextBox x:Name="Search" Style="{StaticResource GoalsTasksTextBoxStyle}" ToolTip="بحث بعنوان المهمة" Margin="0,0,8,0"/><ComboBox x:Name="StatusFilter" Style="{StaticResource GoalsTasksComboBoxStyle}" DisplayMemberPath="Label" Width="160" Margin="0,0,8,0"/><ComboBox x:Name="PriorityFilter" Style="{StaticResource GoalsTasksComboBoxStyle}" DisplayMemberPath="Label" Width="150" Margin="0,0,8,0"/><ComboBox x:Name="GoalFilter" Style="{StaticResource GoalsTasksComboBoxStyle}" DisplayMemberPath="Label" Width="210" Margin="0,0,8,0"/><ComboBox x:Name="EmployeeFilter" Style="{StaticResource GoalsTasksComboBoxStyle}" DisplayMemberPath="Label" Width="180" Margin="0,0,8,0"/><Button x:Name="SearchButton" Click="Refresh_Click" Width="100" Style="{StaticResource GoalsTasksSecondaryButtonStyle}"/></WrapPanel></Border>
-            <Border Padding="10" Margin="0,0,0,12" Background="{StaticResource AppSurfaceBrush}" BorderBrush="{StaticResource AppBorderBrush}" BorderThickness="1" CornerRadius="14">
-                <Grid FlowDirection="{DynamicResource CurrentFlowDirection}">
-                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
-                    <Border Grid.Column="0" Background="#EAF7F8" CornerRadius="10" Padding="12,8" Margin="0,0,6,0"><StackPanel><TextBlock x:Name="TotalMetricLabel" FontSize="12" Foreground="#0B7180"/><TextBlock x:Name="TotalTasksCount" FontSize="22" FontWeight="Bold" Foreground="#0B7180"/></StackPanel></Border>
-                    <Border Grid.Column="1" Background="#FFF4E5" CornerRadius="10" Padding="12,8" Margin="6,0"><StackPanel><TextBlock x:Name="InProgressMetricLabel" FontSize="12" Foreground="#A15C00"/><TextBlock x:Name="InProgressTasksCount" FontSize="22" FontWeight="Bold" Foreground="#A15C00"/></StackPanel></Border>
-                    <Border Grid.Column="2" Background="#F1ECFF" CornerRadius="10" Padding="12,8" Margin="6,0"><StackPanel><TextBlock x:Name="ReviewMetricLabel" FontSize="12" Foreground="#5B35B7"/><TextBlock x:Name="ReviewTasksCount" FontSize="22" FontWeight="Bold" Foreground="#5B35B7"/></StackPanel></Border>
-                    <Border Grid.Column="3" Background="#EAF7EE" CornerRadius="10" Padding="12,8" Margin="6,0"><StackPanel><TextBlock x:Name="DoneMetricLabel" FontSize="12" Foreground="#19713A"/><TextBlock x:Name="DoneTasksCount" FontSize="22" FontWeight="Bold" Foreground="#19713A"/></StackPanel></Border>
-                    <Border Grid.Column="4" Background="#FFF0F0" CornerRadius="10" Padding="12,8" Margin="6,0,0,0"><StackPanel><TextBlock x:Name="OverdueMetricLabel" FontSize="12" Foreground="#B42318"/><TextBlock x:Name="OverdueTasksCount" FontSize="22" FontWeight="Bold" Foreground="#B42318"/></StackPanel></Border>
-                </Grid>
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="64" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- ============== HEADER ============== -->
+        <Border Grid.Row="0" Style="{StaticResource Doc.HeaderBar}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock x:Name="TitleText" Style="{StaticResource Work.HeaderTitle}" />
+                    <TextBlock x:Name="SubtitleText" Style="{StaticResource Work.HeaderSubtitle}" />
+                </StackPanel>
+                <Border Grid.Column="1" Style="{StaticResource Work.TabHost}" HorizontalAlignment="Left" Margin="28,0,0,0">
+                    <StackPanel Orientation="Horizontal">
+                        <RadioButton x:Name="MyTasksButton" GroupName="TaskBoardView" Tag="GoalsTasks.MyTasks" Click="View_Click" Style="{StaticResource Work.Tab}" />
+                        <RadioButton x:Name="TeamTasksButton" GroupName="TaskBoardView" Tag="GoalsTasks.TeamTasks" Click="View_Click" Style="{StaticResource Work.Tab}" />
+                    </StackPanel>
+                </Border>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="NotificationsButton" Click="NotificationsButton_Click" Style="{StaticResource Work.HeaderButton}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xEA8F;" FontFamily="Segoe MDL2 Assets" FontSize="16" VerticalAlignment="Center" />
+                            <TextBlock x:Name="NotificationsButtonText" Margin="6,0,0,0" VerticalAlignment="Center" />
+                            <Border x:Name="NotificationsBadge" Background="#D64545" CornerRadius="9" Padding="6,0" Margin="6,0,0,0" VerticalAlignment="Center" Visibility="Collapsed">
+                                <TextBlock x:Name="NotificationsCount" Foreground="White" FontSize="12" FontWeight="Bold" />
+                            </Border>
+                        </StackPanel>
+                    </Button>
+                    <Popup x:Name="NotificationsPopup" PlacementTarget="{Binding ElementName=NotificationsButton}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True">
+                        <Border Background="White" BorderBrush="#CBD5DF" BorderThickness="1" CornerRadius="12" Padding="12" Margin="0,6,0,0" Width="440" MaxHeight="380" FlowDirection="{DynamicResource CurrentFlowDirection}" TextElement.FontFamily="Tajawal, Segoe UI" TextElement.FontSize="14">
+                            <DockPanel>
+                                <TextBlock x:Name="NotificationsTitle" DockPanel.Dock="Top" FontSize="16" FontWeight="Bold" Foreground="#1F2D3A" Margin="0,0,0,8" />
+                                <TextBlock x:Name="NotificationsEmpty" DockPanel.Dock="Top" Style="{StaticResource Work.Empty}" Margin="0,12" />
+                                <ListBox x:Name="Notifications" Style="{StaticResource Work.List}" ItemTemplate="{StaticResource NoticeTemplate}" />
+                            </DockPanel>
+                        </Border>
+                    </Popup>
+                    <Button x:Name="GoalsButton" Click="Goals_Click" Style="{StaticResource Work.HeaderButton}" />
+                    <Button x:Name="ActivityButton" Click="Activity_Click" Style="{StaticResource Work.HeaderButton}" />
+                    <Button x:Name="RoutinesButton" Click="Routines_Click" Style="{StaticResource Work.HeaderButton}" />
+                    <Button x:Name="PerformanceButton" Click="Performance_Click" Style="{StaticResource Work.HeaderButton}" />
+                    <Button x:Name="RefreshButton" Click="Refresh_Click" Style="{StaticResource Work.HeaderButton}" />
+                    <Button x:Name="AddButton" Click="Add_Click" Style="{StaticResource Work.HeaderPrimaryButton}" ContentStringFormat="+ {0}" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <ProgressBar Grid.Row="1" x:Name="LoadingBar" Style="{StaticResource Work.LoadingBar}" />
+
+        <!-- ============== FILTERS ============== -->
+        <Border Grid.Row="2" Style="{StaticResource Doc.Card}" Margin="16,10,16,0" Padding="16,12">
+            <DockPanel>
+                <Button x:Name="DemoButton" DockPanel.Dock="Right" Click="Demo_Click" Style="{StaticResource Work.FilterGhostButton}" Margin="0" />
+                <WrapPanel>
+                    <StackPanel x:Name="MyTaskRolesPanel" Visibility="Collapsed" Margin="0,0,18,0">
+                        <TextBlock x:Name="RoleLabel" Style="{StaticResource Doc.FieldLabel}" />
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton x:Name="AssignedTasksButton" GroupName="MyTaskRole" Click="MyTaskRole_Click" Tag="Assigned" Style="{StaticResource Work.Segment}" />
+                            <RadioButton x:Name="ReviewTasksButton" GroupName="MyTaskRole" Click="MyTaskRole_Click" Tag="Review" Style="{StaticResource Work.Segment}" />
+                        </StackPanel>
+                    </StackPanel>
+                    <StackPanel Style="{StaticResource Work.FilterField}">
+                        <TextBlock x:Name="SearchLabel" Style="{StaticResource Doc.FieldLabel}" />
+                        <TextBox x:Name="Search" Width="230" Style="{StaticResource Doc.InputBox}" FontSize="14" KeyDown="Search_KeyDown" />
+                    </StackPanel>
+                    <StackPanel Style="{StaticResource Work.FilterField}">
+                        <TextBlock x:Name="StatusLabel" Style="{StaticResource Doc.FieldLabel}" />
+                        <ComboBox x:Name="StatusFilter" Style="{StaticResource Work.FilterCombo}" ItemTemplate="{StaticResource GoalsTasksLabelTemplate}" SelectionChanged="Filter_Changed" />
+                    </StackPanel>
+                    <StackPanel Style="{StaticResource Work.FilterField}">
+                        <TextBlock x:Name="PriorityLabel" Style="{StaticResource Doc.FieldLabel}" />
+                        <ComboBox x:Name="PriorityFilter" Style="{StaticResource Work.FilterCombo}" ItemTemplate="{StaticResource GoalsTasksLabelTemplate}" SelectionChanged="Filter_Changed" />
+                    </StackPanel>
+                    <StackPanel Style="{StaticResource Work.FilterField}">
+                        <TextBlock x:Name="GoalLabel" Style="{StaticResource Doc.FieldLabel}" />
+                        <ComboBox x:Name="GoalFilter" Width="210" Style="{StaticResource Work.FilterCombo}" ItemTemplate="{StaticResource GoalsTasksLabelTemplate}" SelectionChanged="Filter_Changed" />
+                    </StackPanel>
+                    <StackPanel Style="{StaticResource Work.FilterField}">
+                        <TextBlock x:Name="EmployeeLabel" Style="{StaticResource Doc.FieldLabel}" />
+                        <ComboBox x:Name="EmployeeFilter" Width="190" Style="{StaticResource Work.FilterCombo}" ItemTemplate="{StaticResource GoalsTasksLabelTemplate}" SelectionChanged="Filter_Changed" />
+                    </StackPanel>
+                    <Button x:Name="SearchButton" Click="Refresh_Click" Style="{StaticResource Work.FilterButton}" />
+                    <StackPanel Margin="18,0,0,0">
+                        <TextBlock x:Name="ViewModeLabel" Style="{StaticResource Doc.FieldLabel}" />
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton x:Name="BoardModeButton" GroupName="BoardMode" Tag="Board" IsChecked="True" Click="Mode_Click" Style="{StaticResource Work.Segment}" />
+                            <RadioButton x:Name="ListModeButton" GroupName="BoardMode" Tag="List" Click="Mode_Click" Style="{StaticResource Work.Segment}" />
+                        </StackPanel>
+                    </StackPanel>
+                </WrapPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- ============== SUMMARY ============== -->
+        <UniformGrid Grid.Row="3" Columns="5" Margin="16,10,6,0">
+            <Border Style="{StaticResource Work.StatCard}" BorderBrush="#2478D4">
+                <StackPanel>
+                    <TextBlock x:Name="TotalMetricLabel" Style="{StaticResource Work.StatLabel}" />
+                    <TextBlock x:Name="TotalTasksCount" Style="{StaticResource Work.StatValue}" />
+                </StackPanel>
             </Border>
-            <Expander x:Name="TeamSummaryExpander" Visibility="Collapsed" IsExpanded="True" Margin="0,0,0,8" Background="#EEF8F8" BorderBrush="{StaticResource AppBorderBrush}" BorderThickness="1" Padding="10">
-                <Expander.Header>
-                    <DockPanel FlowDirection="{DynamicResource CurrentFlowDirection}">
-                        <TextBlock x:Name="TeamSummaryTitle" FontSize="16" FontWeight="Bold" Foreground="{StaticResource AppTextBrush}"/>
-                        <TextBlock x:Name="TeamSummaryMeta" Margin="12,0,0,0" VerticalAlignment="Center" FontSize="12" Foreground="{StaticResource AppMutedTextBrush}"/>
-                    </DockPanel>
-                </Expander.Header>
-                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-                    <ItemsControl x:Name="TeamSummaryList" ItemTemplate="{StaticResource TeamMemberTemplate}">
-                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                    </ItemsControl>
-                </ScrollViewer>
-            </Expander>
-        </StackPanel>
-        <Expander DockPanel.Dock="Bottom" x:Name="NotificationsExpander" Margin="0,14,0,0" MaxHeight="160"><DockPanel><Button x:Name="OpenNotificationButton" DockPanel.Dock="Bottom" Click="Notification_Click" HorizontalAlignment="Left" Width="180" Style="{StaticResource GoalsTasksSecondaryButtonStyle}" Margin="0,6,0,0"/><ListBox x:Name="Notifications" DisplayMemberPath="Label" MaxHeight="95"/></DockPanel></Expander>
-        <ScrollViewer x:Name="BoardScrollViewer" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><Grid FlowDirection="{DynamicResource CurrentFlowDirection}"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
-            <Border Grid.Column="0" HorizontalAlignment="Stretch" Background="#F7FAFB" BorderBrush="{StaticResource AppBorderBrush}" BorderThickness="1" CornerRadius="16" Padding="12" Margin="0,0,7,0"><DockPanel><Grid DockPanel.Dock="Top" Margin="0,0,0,12"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock x:Name="ToDoHeader" FontSize="17" FontWeight="Bold" Foreground="{StaticResource AppTextBrush}"/><Border Grid.Column="1" Background="#EAF7F8" CornerRadius="9" Padding="9,3"><TextBlock x:Name="ToDoCount" FontSize="14" FontWeight="Bold" Foreground="#0B7180"/></Border></Grid><ListBox x:Name="ToDoList" PreviewMouseWheel="TaskList_PreviewMouseWheel" ItemTemplate="{StaticResource TaskCardTemplate}" HorizontalContentAlignment="Stretch" BorderThickness="0" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/></DockPanel></Border>
-            <Border Grid.Column="1" HorizontalAlignment="Stretch" Background="#F7FAFB" BorderBrush="{StaticResource AppBorderBrush}" BorderThickness="1" CornerRadius="16" Padding="12" Margin="7,0"><DockPanel><Grid DockPanel.Dock="Top" Margin="0,0,0,12"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock x:Name="InProgressHeader" FontSize="17" FontWeight="Bold" Foreground="{StaticResource AppTextBrush}"/><Border Grid.Column="1" Background="#FFF4E5" CornerRadius="9" Padding="9,3"><TextBlock x:Name="InProgressCount" FontSize="14" FontWeight="Bold" Foreground="#A15C00"/></Border></Grid><ListBox x:Name="InProgressList" PreviewMouseWheel="TaskList_PreviewMouseWheel" ItemTemplate="{StaticResource TaskCardTemplate}" HorizontalContentAlignment="Stretch" BorderThickness="0" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/></DockPanel></Border>
-            <Border Grid.Column="2" HorizontalAlignment="Stretch" Background="#F7FAFB" BorderBrush="{StaticResource AppBorderBrush}" BorderThickness="1" CornerRadius="16" Padding="12" Margin="7,0"><DockPanel><Grid DockPanel.Dock="Top" Margin="0,0,0,12"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock x:Name="ReviewHeader" FontSize="17" FontWeight="Bold" Foreground="{StaticResource AppTextBrush}"/><Border Grid.Column="1" Background="#F1ECFF" CornerRadius="9" Padding="9,3"><TextBlock x:Name="ReviewCount" FontSize="14" FontWeight="Bold" Foreground="#5B35B7"/></Border></Grid><ListBox x:Name="ReviewList" PreviewMouseWheel="TaskList_PreviewMouseWheel" ItemTemplate="{StaticResource TaskCardTemplate}" HorizontalContentAlignment="Stretch" BorderThickness="0" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/></DockPanel></Border>
-            <Border Grid.Column="3" HorizontalAlignment="Stretch" Background="#F7FAFB" BorderBrush="{StaticResource AppBorderBrush}" BorderThickness="1" CornerRadius="16" Padding="12" Margin="7,0,0,0"><DockPanel><Grid DockPanel.Dock="Top" Margin="0,0,0,12"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock x:Name="DoneHeader" FontSize="17" FontWeight="Bold" Foreground="{StaticResource AppTextBrush}"/><Border Grid.Column="1" Background="#EAF7EE" CornerRadius="9" Padding="9,3"><TextBlock x:Name="DoneCount" FontSize="14" FontWeight="Bold" Foreground="#19713A"/></Border></Grid><ListBox x:Name="DoneList" PreviewMouseWheel="TaskList_PreviewMouseWheel" ItemTemplate="{StaticResource TaskCardTemplate}" HorizontalContentAlignment="Stretch" BorderThickness="0" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/></DockPanel></Border>
-        </Grid></ScrollViewer>
-    </DockPanel>
+            <Border Style="{StaticResource Work.StatCard}" BorderBrush="#E0A100">
+                <StackPanel>
+                    <TextBlock x:Name="InProgressMetricLabel" Style="{StaticResource Work.StatLabel}" />
+                    <TextBlock x:Name="InProgressTasksCount" Style="{StaticResource Work.StatValue}" />
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource Work.StatCard}" BorderBrush="#6A45C2">
+                <StackPanel>
+                    <TextBlock x:Name="ReviewMetricLabel" Style="{StaticResource Work.StatLabel}" />
+                    <TextBlock x:Name="ReviewTasksCount" Style="{StaticResource Work.StatValue}" />
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource Work.StatCard}" BorderBrush="#1E8A4C">
+                <StackPanel>
+                    <TextBlock x:Name="DoneMetricLabel" Style="{StaticResource Work.StatLabel}" />
+                    <TextBlock x:Name="DoneTasksCount" Style="{StaticResource Work.StatValue}" Foreground="#1E8A4C" />
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource Work.StatCard}" BorderBrush="#D64545">
+                <StackPanel>
+                    <TextBlock x:Name="OverdueMetricLabel" Style="{StaticResource Work.StatLabel}" />
+                    <TextBlock x:Name="OverdueTasksCount" Style="{StaticResource Work.StatValue}" Foreground="#C62828" />
+                </StackPanel>
+            </Border>
+        </UniformGrid>
+
+        <!-- ============== TEAM SUMMARY (team view only) ============== -->
+        <Expander Grid.Row="4" x:Name="TeamSummaryExpander" Visibility="Collapsed" IsExpanded="True" Margin="16,10,16,0" Background="White" BorderBrush="#E1E8EF" BorderThickness="1" Padding="10,8">
+            <Expander.Header>
+                <DockPanel FlowDirection="{DynamicResource CurrentFlowDirection}">
+                    <TextBlock x:Name="TeamSummaryTitle" FontSize="15" FontWeight="Bold" Foreground="#1F2D3A" />
+                    <TextBlock x:Name="TeamSummaryMeta" Margin="12,0,0,0" VerticalAlignment="Center" FontSize="12" Foreground="#5B6B7A" />
+                </DockPanel>
+            </Expander.Header>
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" MaxHeight="150" Margin="0,8,0,0">
+                <ItemsControl x:Name="TeamSummaryList" ItemTemplate="{StaticResource TeamMemberTemplate}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
+            </ScrollViewer>
+        </Expander>
+
+        <!-- ============== BOARD: each column scrolls on its own ============== -->
+        <!-- Board or list on the start side, the "Latest updates" strip on the end side. -->
+        <Grid Grid.Row="5">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition x:Name="FeedColumn" Width="300" />
+        </Grid.ColumnDefinitions>
+        <DataGrid Grid.Column="0" x:Name="TaskGrid" Visibility="Collapsed" Margin="16,10,10,14" Style="{StaticResource Doc.DataGrid}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" SelectionMode="Single" MouseDoubleClick="TaskGrid_DoubleClick" />
+        <Grid Grid.Column="0" x:Name="BoardGrid" Margin="16,10,6,14">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition />
+                <ColumnDefinition />
+                <ColumnDefinition />
+                <ColumnDefinition />
+                <ColumnDefinition />
+            </Grid.ColumnDefinitions>
+            <Border Grid.Column="0" Style="{StaticResource Work.Column}">
+                <DockPanel>
+                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Top" Margin="2,0,2,10">
+                        <Ellipse Width="9" Height="9" Fill="#2478D4" VerticalAlignment="Center" Margin="0,0,7,0" />
+                        <TextBlock x:Name="ToDoHeader" Style="{StaticResource Work.ColumnTitle}" Foreground="#2478D4" />
+                        <Border Style="{StaticResource Work.CountBadge}">
+                            <TextBlock x:Name="ToDoCount" Foreground="#2478D4" />
+                        </Border>
+                    </StackPanel>
+                    <Grid>
+                        <TextBlock x:Name="ToDoEmpty" Style="{StaticResource Work.Empty}" />
+                        <ListBox x:Name="ToDoList" Style="{StaticResource Work.List}" ItemTemplate="{StaticResource TaskCardTemplate}" />
+                    </Grid>
+                </DockPanel>
+            </Border>
+            <Border Grid.Column="1" Style="{StaticResource Work.Column}">
+                <DockPanel>
+                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Top" Margin="2,0,2,10">
+                        <Ellipse Width="9" Height="9" Fill="#9A6B00" VerticalAlignment="Center" Margin="0,0,7,0" />
+                        <TextBlock x:Name="InProgressHeader" Style="{StaticResource Work.ColumnTitle}" Foreground="#9A6B00" />
+                        <Border Style="{StaticResource Work.CountBadge}">
+                            <TextBlock x:Name="InProgressCount" Foreground="#9A6B00" />
+                        </Border>
+                    </StackPanel>
+                    <Grid>
+                        <TextBlock x:Name="InProgressEmpty" Style="{StaticResource Work.Empty}" />
+                        <ListBox x:Name="InProgressList" Style="{StaticResource Work.List}" ItemTemplate="{StaticResource TaskCardTemplate}" />
+                    </Grid>
+                </DockPanel>
+            </Border>
+            <Border Grid.Column="2" Style="{StaticResource Work.Column}">
+                <DockPanel>
+                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Top" Margin="2,0,2,10">
+                        <Ellipse Width="9" Height="9" Fill="#C62828" VerticalAlignment="Center" Margin="0,0,7,0" />
+                        <TextBlock x:Name="BlockedHeader" Style="{StaticResource Work.ColumnTitle}" Foreground="#C62828" />
+                        <Border Style="{StaticResource Work.CountBadge}">
+                            <TextBlock x:Name="BlockedCount" Foreground="#C62828" />
+                        </Border>
+                    </StackPanel>
+                    <Grid>
+                        <TextBlock x:Name="BlockedEmpty" Style="{StaticResource Work.Empty}" />
+                        <ListBox x:Name="BlockedList" Style="{StaticResource Work.List}" ItemTemplate="{StaticResource TaskCardTemplate}" />
+                    </Grid>
+                </DockPanel>
+            </Border>
+            <Border Grid.Column="3" Style="{StaticResource Work.Column}">
+                <DockPanel>
+                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Top" Margin="2,0,2,10">
+                        <Ellipse Width="9" Height="9" Fill="#6A45C2" VerticalAlignment="Center" Margin="0,0,7,0" />
+                        <TextBlock x:Name="ReviewHeader" Style="{StaticResource Work.ColumnTitle}" Foreground="#6A45C2" />
+                        <Border Style="{StaticResource Work.CountBadge}">
+                            <TextBlock x:Name="ReviewCount" Foreground="#6A45C2" />
+                        </Border>
+                    </StackPanel>
+                    <Grid>
+                        <TextBlock x:Name="ReviewEmpty" Style="{StaticResource Work.Empty}" />
+                        <ListBox x:Name="ReviewList" Style="{StaticResource Work.List}" ItemTemplate="{StaticResource TaskCardTemplate}" />
+                    </Grid>
+                </DockPanel>
+            </Border>
+            <Border Grid.Column="4" Style="{StaticResource Work.Column}">
+                <DockPanel>
+                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Top" Margin="2,0,2,10">
+                        <Ellipse Width="9" Height="9" Fill="#1E8A4C" VerticalAlignment="Center" Margin="0,0,7,0" />
+                        <TextBlock x:Name="DoneHeader" Style="{StaticResource Work.ColumnTitle}" Foreground="#1E8A4C" />
+                        <Border Style="{StaticResource Work.CountBadge}">
+                            <TextBlock x:Name="DoneCount" Foreground="#1E8A4C" />
+                        </Border>
+                    </StackPanel>
+                    <Grid>
+                        <TextBlock x:Name="DoneEmpty" Style="{StaticResource Work.Empty}" />
+                        <ListBox x:Name="DoneList" Style="{StaticResource Work.List}" ItemTemplate="{StaticResource TaskCardTemplate}" />
+                    </Grid>
+                </DockPanel>
+            </Border>
+        </Grid>
+
+        <!-- ============== LATEST UPDATES STRIP: refreshes itself every minute ============== -->
+        <Border Grid.Column="1" x:Name="FeedPanel" Style="{StaticResource Doc.Card}" Margin="4,10,16,14" Padding="12,10">
+            <DockPanel>
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                    <Button x:Name="FeedHideButton" DockPanel.Dock="Right" Click="FeedHide_Click" Style="{StaticResource Work.FilterGhostButton}" Padding="10,2" MinWidth="0" />
+                    <TextBlock x:Name="FeedTitle" FontSize="15" FontWeight="Bold" Foreground="#1F2D3A" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                </DockPanel>
+                <Button x:Name="FeedAllButton" DockPanel.Dock="Bottom" Click="FeedAll_Click" Style="{StaticResource Work.FilterGhostButton}" Margin="0,8,0,0" HorizontalAlignment="Stretch" />
+                <Grid>
+                    <TextBlock x:Name="FeedEmpty" Style="{StaticResource Work.Empty}" Visibility="Collapsed" />
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel x:Name="FeedList" />
+                    </ScrollViewer>
+                </Grid>
+            </DockPanel>
+        </Border>
+        </Grid>
+    </Grid>
 </Window>

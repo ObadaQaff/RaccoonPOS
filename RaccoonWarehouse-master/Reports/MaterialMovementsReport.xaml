@@ -6,180 +6,141 @@
         Height="880" Width="1750"
         WindowStartupLocation="CenterScreen"
         WindowState="Maximized"
-        Background="#EEF3F7"
+        Background="{StaticResource Doc.PageBackground}"
         FlowDirection="RightToLeft">
 
-    <Window.Resources>
-        <SolidColorBrush x:Key="PageBackgroundBrush" Color="#EEF3F7"/>
-        <SolidColorBrush x:Key="PanelBackgroundBrush" Color="#F8FBFD"/>
-        <SolidColorBrush x:Key="PanelBorderBrush" Color="#D6DEE6"/>
-        <SolidColorBrush x:Key="PrimaryBrush" Color="#2F83C5"/>
-        <SolidColorBrush x:Key="PrimaryDarkBrush" Color="#235F90"/>
-        <SolidColorBrush x:Key="SoftBrush" Color="#E6EEF5"/>
-
-        <LinearGradientBrush x:Key="HeroBrush" StartPoint="0,0" EndPoint="1,0">
-            <GradientStop Color="#2478D4" Offset="0"/>
-            <GradientStop Color="#14A6A6" Offset="1"/>
-        </LinearGradientBrush>
-
-        <Style x:Key="PrimaryButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="{StaticResource PrimaryBrush}"/>
-            <Setter Property="Foreground" Value="White"/>
-            <Setter Property="FontWeight" Value="Bold"/>
-            <Setter Property="FontSize" Value="15"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Padding" Value="18,10"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}" CornerRadius="12" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <Style x:Key="SecondaryButtonStyle" TargetType="Button" BasedOn="{StaticResource PrimaryButtonStyle}">
-            <Setter Property="Background" Value="{StaticResource SoftBrush}"/>
-            <Setter Property="Foreground" Value="{StaticResource PrimaryDarkBrush}"/>
-        </Style>
-
-        <Style x:Key="ReportDataGridStyle" TargetType="DataGrid">
-            <Setter Property="RowHeight" Value="42"/>
-            <Setter Property="ColumnHeaderHeight" Value="46"/>
-            <Setter Property="GridLinesVisibility" Value="Horizontal"/>
-            <Setter Property="HorizontalGridLinesBrush" Value="#E9EEF3"/>
-            <Setter Property="HeadersVisibility" Value="Column"/>
-            <Setter Property="BorderBrush" Value="#D6DEE6"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Background" Value="White"/>
-            <Setter Property="FontSize" Value="15"/>
-            <Setter Property="AlternatingRowBackground" Value="#F8FBFD"/>
-            <Setter Property="IsReadOnly" Value="True"/>
-            <Setter Property="CanUserAddRows" Value="False"/>
-            <Setter Property="CanUserDeleteRows" Value="False"/>
-            <Setter Property="CanUserResizeRows" Value="False"/>
-            <Setter Property="ColumnHeaderStyle">
-                <Setter.Value>
-                    <Style TargetType="DataGridColumnHeader">
-                        <Setter Property="Background" Value="#F1F6FA"/>
-                        <Setter Property="Foreground" Value="#27445D"/>
-                        <Setter Property="FontWeight" Value="Bold"/>
-                        <Setter Property="FontSize" Value="14"/>
-                        <Setter Property="BorderBrush" Value="#DDE5EC"/>
-                        <Setter Property="BorderThickness" Value="0,0,0,1"/>
-                        <Setter Property="HorizontalContentAlignment" Value="Center"/>
-                    </Style>
-                </Setter.Value>
-            </Setter>
-            <Setter Property="CellStyle">
-                <Setter.Value>
-                    <Style TargetType="DataGridCell">
-                        <Setter Property="BorderThickness" Value="0"/>
-                        <Setter Property="Padding" Value="8,4"/>
-                        <Setter Property="TextBlock.TextAlignment" Value="Center"/>
-                    </Style>
-                </Setter.Value>
-            </Setter>
-        </Style>
-    </Window.Resources>
-
-    <Grid Background="{StaticResource PageBackgroundBrush}">
+    <Grid>
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="64"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <Border Grid.Row="0" Margin="22,20,22,14" CornerRadius="28" Padding="24" Background="{StaticResource HeroBrush}">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="240"/>
-                    <ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
-
-                <Border Grid.Column="0" Background="#214F77" CornerRadius="20" Padding="16,12">
-                    <StackPanel>
-                        <TextBlock Text="عدد التسويات" Foreground="#CFE3F3" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-                        <TextBlock x:Name="AdjustmentCountTextBlock" Text="0" Foreground="White" FontSize="24" FontWeight="Bold" HorizontalAlignment="Center"/>
+        <!-- Header -->
+        <Border Grid.Row="0" Style="{StaticResource Doc.HeaderBar}">
+            <DockPanel VerticalAlignment="Center" LastChildFill="True">
+                <Border DockPanel.Dock="Left" Style="{StaticResource Doc.ReportHeaderChip}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="عدد التسويات:" FontSize="13" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="AdjustmentCountTextBlock" Text="0" FontSize="18" FontWeight="Bold" Margin="8,0,0,0" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Border>
-
-                <StackPanel Grid.Column="1" Margin="18,0,0,0" VerticalAlignment="Center" HorizontalAlignment="Right">
-                    <TextBlock Text="التسويات المخزنية" Foreground="White" FontSize="31" FontWeight="Bold" HorizontalAlignment="Right"/>
-                    <TextBlock Text="يسجل كل حركات التعديل اليدوي أو عكس المستندات التي أثرت على المخزون خارج البيع والشراء المباشر." Foreground="#D3E6F3" FontSize="15" Margin="0,6,0,0" HorizontalAlignment="Right"/>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="التسويات المخزنية" Style="{StaticResource Doc.ReportHeaderTitle}"/>
+                    <TextBlock Text="كل تعديلات الزيادة والنقص اليدوية وعكس المستندات التي أثرت على المخزون."
+                               Style="{StaticResource Doc.ReportHeaderSubtitle}"/>
                 </StackPanel>
-            </Grid>
+            </DockPanel>
         </Border>
 
-        <Grid Grid.Row="1" Margin="22,0,22,18">
+        <Grid Grid.Row="1" Margin="20,16,20,0">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
-            <Border Grid.Row="0" Background="{StaticResource PanelBackgroundBrush}" BorderBrush="{StaticResource PanelBorderBrush}" BorderThickness="1" CornerRadius="22" Padding="18" Margin="0,0,0,14">
+            <!-- Filters -->
+            <Border Grid.Row="0" Style="{StaticResource Doc.Card}">
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="220"/>
-                        <ColumnDefinition Width="220"/>
                         <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
 
-                    <StackPanel Grid.Column="0" Margin="8,0">
-                        <TextBlock Text="من تاريخ" FontWeight="SemiBold" Foreground="#27445D" Margin="0,0,0,6"/>
-                        <DatePicker x:Name="FromDatePicker" Height="42" FontSize="15"/>
+                    <StackPanel Grid.Row="0" Grid.Column="0" Margin="6,0">
+                        <TextBlock Text="من تاريخ" Style="{StaticResource Doc.FieldLabel}"/>
+                        <DatePicker x:Name="FromDatePicker" Style="{StaticResource Doc.FilterDatePicker}"/>
                     </StackPanel>
 
-                    <StackPanel Grid.Column="1" Margin="8,0">
-                        <TextBlock Text="إلى تاريخ" FontWeight="SemiBold" Foreground="#27445D" Margin="0,0,0,6"/>
-                        <DatePicker x:Name="ToDatePicker" Height="42" FontSize="15"/>
+                    <StackPanel Grid.Row="0" Grid.Column="1" Margin="6,0">
+                        <TextBlock Text="إلى تاريخ" Style="{StaticResource Doc.FieldLabel}"/>
+                        <DatePicker x:Name="ToDatePicker" Style="{StaticResource Doc.FilterDatePicker}"/>
                     </StackPanel>
 
-                    <TextBlock Grid.Column="2" VerticalAlignment="Center" Foreground="#6A7C8E" FontSize="14" Margin="18,0,0,0" Text="يعرض فقط حركات المخزون المصنفة كتسويات أو عكس مستندات تم تمريرها كتعديل على الرصيد."/>
+                    <StackPanel Grid.Row="0" Grid.Column="2" Margin="6,0">
+                        <TextBlock Text="نوع التسوية" Style="{StaticResource Doc.FieldLabel}"/>
+                        <ComboBox x:Name="AdjustmentTypeComboBox" Style="{StaticResource Doc.ComboBox}" SelectedIndex="0"
+                                  SelectionChanged="AdjustmentTypeComboBox_SelectionChanged">
+                            <ComboBoxItem Content="الكل" Tag=""/>
+                            <ComboBoxItem Content="زيادة" Tag="Increase"/>
+                            <ComboBoxItem Content="نقص" Tag="Decrease"/>
+                            <ComboBoxItem Content="استبدال الرصيد" Tag="Replace"/>
+                            <ComboBoxItem Content="إغلاق وإعادة إنشاء" Tag="CloseAndRecreate"/>
+                            <ComboBoxItem Content="أخرى" Tag="Adjustment"/>
+                        </ComboBox>
+                    </StackPanel>
 
-                    <Button Grid.Column="3" Width="150" Margin="12,0,0,0" Style="{StaticResource PrimaryButtonStyle}" Click="GenerateReportBtn_Click">
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                            <fa:ImageAwesome Icon="File" Width="15" Height="15"/>
-                            <TextBlock Text=" عرض التقرير" Margin="8,0,0,0"/>
-                        </StackPanel>
-                    </Button>
+                    <StackPanel Grid.Row="0" Grid.Column="3" Margin="6,0">
+                        <TextBlock Text="اسم الصنف" Style="{StaticResource Doc.FieldLabel}"/>
+                        <TextBox x:Name="ProductNameTextBox" Style="{StaticResource Doc.InputBox}"
+                                 TextChanged="LocalFilter_TextChanged"/>
+                    </StackPanel>
 
-                    <Button Grid.Column="4" Width="110" Style="{StaticResource SecondaryButtonStyle}" Click="BackBtn_Click">
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                            <fa:ImageAwesome Icon="ArrowLeft" Width="15" Height="15"/>
-                            <TextBlock Text=" رجوع" Margin="8,0,0,0"/>
-                        </StackPanel>
-                    </Button>
+                    <StackPanel Grid.Row="1" Grid.Column="0" Margin="6,12,6,0">
+                        <TextBlock Text="الباركود" Style="{StaticResource Doc.FieldLabel}"/>
+                        <TextBox x:Name="BarcodeTextBox" Style="{StaticResource Doc.InputBox}"
+                                 FlowDirection="LeftToRight"
+                                 TextChanged="LocalFilter_TextChanged"/>
+                    </StackPanel>
+
+                    <WrapPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Margin="6,12,6,0"
+                               HorizontalAlignment="Left" VerticalAlignment="Bottom">
+                        <Button Margin="8,0,0,0" Style="{StaticResource Doc.PrimaryButton}" Click="GenerateReportBtn_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <fa:ImageAwesome Icon="Search" Width="14" Height="14" Foreground="White"/>
+                                <TextBlock Text="عرض التقرير" Margin="8,0,0,0"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Margin="8,0,0,0" Style="{StaticResource Doc.SecondaryButton}" Tag="print" Click="ExportBtn_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <fa:ImageAwesome Icon="Print" Width="64" Height="14" Foreground="#2478D4"/>
+                                <TextBlock Text="طباعة / تصدير" Margin="8,0,0,0"/>
+                            </StackPanel>
+                        </Button>
+
+                        <Button Margin="8,0,0,0" Style="{StaticResource Doc.SecondaryButton}" Click="BackBtn_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <fa:ImageAwesome Icon="ArrowLeft" Width="14" Height="14" Foreground="#2478D4"/>
+                                <TextBlock Text="رجوع" Margin="8,0,0,0"/>
+                            </StackPanel>
+                        </Button>
+                    </WrapPanel>
                 </Grid>
             </Border>
 
-            <Border Grid.Row="1" Background="White" BorderBrush="{StaticResource PanelBorderBrush}" BorderThickness="1" CornerRadius="24" Padding="14">
-                <DataGrid x:Name="MaterialMovementsGrid" AutoGenerateColumns="False" Style="{StaticResource ReportDataGridStyle}">
-                    <DataGrid.Columns>
-                        <DataGridTextColumn Header="رقم الحركة" Binding="{Binding TransactionId}" Width="120"/>
-                        <DataGridTextColumn Header="التاريخ" Binding="{Binding TransactionDate, StringFormat=yyyy-MM-dd HH:mm}" Width="185"/>
-                        <DataGridTextColumn Header="كود الصنف" Binding="{Binding ITEMCODE}" ElementStyle="{StaticResource ProductValueTextStyle}" Width="170"/>
-                        <DataGridTextColumn Header="اسم الصنف" Binding="{Binding ProductName}" ElementStyle="{StaticResource ProductValueTextStyle}" Width="290"/>
-                        <DataGridTextColumn Header="الوحدة" Binding="{Binding UnitName}" Width="140"/>
-                        <DataGridTextColumn Header="الكمية" Binding="{Binding Quantity, StringFormat={}{0:0.00}}" Width="120"/>
-                        <DataGridTextColumn Header="سعر الوحدة" Binding="{Binding UnitPrice, StringFormat={}{0:0.00}}" Width="145"/>
-                        <DataGridTextColumn Header="نوع التسوية" Binding="{Binding AdjustmentType}" Width="150"/>
-                        <DataGridTextColumn Header="حالة الدفعة" Binding="{Binding BatchAction}" Width="140"/>
-                        <DataGridTextColumn Header="المرجع" Binding="{Binding SourceReference}" Width="170"/>
-                        <DataGridTextColumn Header="تم بواسطة" Binding="{Binding CreatedBy}" Width="200"/>
-                        <DataGridTextColumn Header="الملاحظات" Binding="{Binding Notes}" Width="320"/>
-                    </DataGrid.Columns>
-                </DataGrid>
+            <!-- Results -->
+            <Border Grid.Row="1" Style="{StaticResource Doc.Card}" Padding="0" ClipToBounds="True">
+                <Grid>
+                    <DataGrid x:Name="MaterialMovementsGrid" Style="{StaticResource Doc.ReportGrid}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="رقم الحركة" Binding="{Binding TransactionId}" ElementStyle="{StaticResource Doc.CodeCell}" Width="90"/>
+                            <DataGridTextColumn Header="التاريخ" Binding="{Binding TransactionDate, StringFormat=yyyy-MM-dd hh:mm tt, ConverterCulture=en-US}" ElementStyle="{StaticResource Doc.CodeCell}" Width="150"/>
+                            <DataGridTextColumn Header="الباركود" Binding="{Binding ITEMCODE}" ElementStyle="{StaticResource Doc.CodeCell}" Width="130"/>
+                            <DataGridTextColumn Header="اسم الصنف" Binding="{Binding ProductName}" ElementStyle="{StaticResource Doc.ProductNameCell}" Width="2*" MinWidth="200"/>
+                            <DataGridTextColumn Header="الوحدة" Binding="{Binding UnitName}" ElementStyle="{StaticResource Doc.TextCell}" Width="80"/>
+                            <DataGridTextColumn Header="الكمية" Binding="{Binding Quantity, StringFormat={}{0:0.000}, ConverterCulture=en-US}" ElementStyle="{StaticResource Doc.NumberCell}" Width="90"/>
+                            <DataGridTextColumn Header="سعر الوحدة" Binding="{Binding UnitPrice, StringFormat={}{0:0.000}, ConverterCulture=en-US}" ElementStyle="{StaticResource Doc.NumberCell}" Width="95"/>
+                            <DataGridTextColumn Header="نوع التسوية" Binding="{Binding AdjustmentType}" ElementStyle="{StaticResource Doc.TextCell}" Width="110"/>
+                            <DataGridTextColumn Header="حالة الدفعة" Binding="{Binding BatchAction}" ElementStyle="{StaticResource Doc.TextCell}" Width="100"/>
+                            <DataGridTextColumn Header="المرجع" Binding="{Binding SourceReference}" ElementStyle="{StaticResource Doc.TextCell}" Width="*" MinWidth="100"/>
+                            <DataGridTextColumn Header="تم بواسطة" Binding="{Binding CreatedBy}" ElementStyle="{StaticResource Doc.TextCell}" Width="*" MinWidth="100"/>
+                            <DataGridTextColumn Header="الملاحظات" Binding="{Binding Notes}" ElementStyle="{StaticResource Doc.TextCell}" Width="1.5*" MinWidth="140"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+
+                    <TextBlock Style="{StaticResource Doc.EmptyState}"
+                               Tag="{Binding ElementName=MaterialMovementsGrid}"
+                               Text="لا توجد تسويات ضمن الفلاتر المحددة. اختر الفترة ثم اضغط عرض التقرير."/>
+                </Grid>
             </Border>
         </Grid>
 
-        <Border Grid.Row="2" Margin="22,0,22,20" Background="#E8EEF3" CornerRadius="18" Padding="12">
-            <TextBlock Text="© 2026 The System" HorizontalAlignment="Center" Foreground="#416784" FontWeight="SemiBold"/>
-        </Border>
+        <TextBlock Grid.Row="2" Text="The System 2026 ©" Style="{StaticResource Doc.ReportFooter}"/>
     </Grid>
 </Window>

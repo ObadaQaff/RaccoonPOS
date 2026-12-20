@@ -1,7 +1,7 @@
 ﻿<Window x:Class="RaccoonWarehouse.Auth.CloseCashierSessionWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="إنهاء جلسة الكاشير"
+        Title="إنهاء جلسة الصيدلي"
         Height="720" Width="840"
         MinHeight="560" MinWidth="680"
         WindowStartupLocation="CenterOwner"
@@ -19,7 +19,7 @@
 
         <!-- Header -->
         <Border Grid.Row="0" Background="#263238" CornerRadius="12" Padding="18">
-            <TextBlock Text="إنهاء جلسة الكاشير"
+            <TextBlock Text="إنهاء جلسة الصيدلي"
                        Foreground="White"
                        FontSize="22"
                        FontWeight="Bold"
@@ -40,7 +40,7 @@
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
 
-                    <TextBlock Text="الكاشير:" Foreground="#7F8C8D"/>
+                    <TextBlock Text="الصيدلي:" Foreground="#7F8C8D"/>
                     <TextBlock Grid.Column="1" x:Name="CashierNameText" FontWeight="SemiBold"/>
 
                     <TextBlock Grid.Column="2" Text="رقم الجلسة:" Foreground="#7F8C8D"/>

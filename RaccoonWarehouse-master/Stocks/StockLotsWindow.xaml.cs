@@ -123,8 +123,8 @@ public partial class StockLotsWindow : Window
             return;
 
         var details = UiText.IsEnglish
-            ? $"Lot: {lot.StockLotId}\nProduct: {lot.ProductName}\nUnit: {lot.UnitName}\nStatus: {lot.Status}\nUsed: {lot.IsUsed}\nOriginal quantity: {lot.OriginalQuantity:N3}\nRemaining quantity: {lot.RemainingQuantity:N3}\nPurchase cost: {lot.PurchasePrice:N4}\nSale price: {lot.SalePrice:N4}\nExpiry: {lot.ExpiryDate:d}\nCreated: {lot.CreatedDate:g}"
-            : $"الدفعة: {lot.StockLotId}\nالمنتج: {lot.ProductName}\nالوحدة: {lot.UnitName}\nالحالة: {lot.Status}\nمستخدمة: {lot.IsUsed}\nالكمية الأصلية: {lot.OriginalQuantity:N3}\nالمتبقي: {lot.RemainingQuantity:N3}\nتكلفة الشراء: {lot.PurchasePrice:N4}\nسعر البيع: {lot.SalePrice:N4}\nالانتهاء: {lot.ExpiryDate:d}\nتاريخ الإنشاء: {lot.CreatedDate:g}";
+            ? $"Lot: {lot.StockLotId}\nProduct: {lot.ProductName}\nUnit: {lot.UnitName}\nStatus: {lot.Status}\nUsed: {lot.IsUsed}\nOriginal quantity: {lot.OriginalQuantity:N3}\nRemaining quantity: {lot.RemainingQuantity:N3}\nPurchase cost: {lot.PurchasePrice:N4}\nSale price: {lot.SalePrice:N4}\nExpiry: {lot.ExpiryDate:d}\nCreated: {lot.CreatedDate.ToString("dd/MM/yyyy hh:mm tt", System.Globalization.CultureInfo.InvariantCulture)}"
+            : $"الدفعة: {lot.StockLotId}\nالمنتج: {lot.ProductName}\nالوحدة: {lot.UnitName}\nالحالة: {lot.Status}\nمستخدمة: {lot.IsUsed}\nالكمية الأصلية: {lot.OriginalQuantity:N3}\nالمتبقي: {lot.RemainingQuantity:N3}\nتكلفة الشراء: {lot.PurchasePrice:N4}\nسعر البيع: {lot.SalePrice:N4}\nالانتهاء: {lot.ExpiryDate:d}\nتاريخ الإنشاء: {lot.CreatedDate.ToString("dd/MM/yyyy hh:mm tt", System.Globalization.CultureInfo.InvariantCulture)}";
         MessageBox.Show(details, UiText.T("تفاصيل الدفعة", "Lot details"), MessageBoxButton.OK, MessageBoxImage.Information);
     }
 

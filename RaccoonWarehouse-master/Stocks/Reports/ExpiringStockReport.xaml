@@ -1,43 +1,158 @@
 <Window x:Class="RaccoonWarehouse.Stocks.Reports.ExpiringStockReport"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Expiry and Near-Expiry Stock" Height="750" Width="1250" WindowStartupLocation="CenterScreen" WindowState="Maximized" FlowDirection="RightToLeft" Background="#EEF3F7">
-    <Grid Margin="20">
-        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-        <Border Background="#14A6A6" CornerRadius="18" Padding="18" Margin="0,0,0,14">
-            <DockPanel>
-                <StackPanel DockPanel.Dock="Right"><TextBlock Text="Expiring and Near-Expiry Stock" Foreground="White" FontSize="28" FontWeight="Bold"/><TextBlock Text="Review batches before expiry and prioritize FEFO dispatch." Foreground="#D3E6F3" FontSize="14"/></StackPanel>
-                <TextBlock x:Name="TotalCostText" DockPanel.Dock="Left" Text="0.00" Foreground="White" FontSize="24" FontWeight="Bold" VerticalAlignment="Center"/>
+        xmlns:fa="http://schemas.fontawesome.io/icons/"
+        Title="الأصناف المنتهية والقريبة من الانتهاء"
+        Height="750" Width="1250"
+        WindowStartupLocation="CenterScreen"
+        WindowState="Maximized"
+        Background="{StaticResource Doc.PageBackground}"
+        FlowDirection="RightToLeft">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="64"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <Border Grid.Row="0" Style="{StaticResource Doc.HeaderBar}">
+            <DockPanel VerticalAlignment="Center" LastChildFill="True">
+                <Border DockPanel.Dock="Left" Style="{StaticResource Doc.ReportHeaderChip}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="إجمالي التكلفة:" FontSize="13" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="TotalCostText" Text="0.000" FontSize="18" FontWeight="Bold"
+                                   FlowDirection="LeftToRight" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Border>
+                <Border DockPanel.Dock="Left" Style="{StaticResource Doc.ReportHeaderChip}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="عدد الدفعات:" FontSize="13" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="CountText" Text="0" FontSize="18" FontWeight="Bold" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Border>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="الأصناف المنتهية والقريبة من الانتهاء" Style="{StaticResource Doc.ReportHeaderTitle}"/>
+                    <TextBlock Text="راجع الدفعات قبل انتهائها وقدّم صرف الأقرب انتهاءً أولاً."
+                               Style="{StaticResource Doc.ReportHeaderSubtitle}"/>
+                </StackPanel>
             </DockPanel>
         </Border>
-        <Grid Grid.Row="1">
-            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-            <Border Background="White" Padding="12" CornerRadius="12" Margin="0,0,0,12">
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="Days ahead" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                    <ComboBox x:Name="DaysComboBox" Width="120" SelectedIndex="2" Margin="0,0,16,0"><ComboBoxItem Content="Expired" Tag="0"/><ComboBoxItem Content="30 days" Tag="30"/><ComboBoxItem Content="90 days" Tag="90"/><ComboBoxItem Content="180 days" Tag="180"/></ComboBox>
-                    <TextBlock Text="Supplier" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                    <ComboBox x:Name="SupplierComboBox" Width="280" DisplayMemberPath="Name" SelectedValuePath="Id" IsEditable="True" IsTextSearchEnabled="False" StaysOpenOnEdit="True" SelectionChanged="SupplierComboBox_SelectionChanged"/>
-                    <Button Content="Refresh" Width="110" Margin="16,0,0,0" Click="Refresh_Click"/>
-                    <Button Content="تصدير Excel / Export Excel" Width="180" Margin="12,0,0,0" Click="ExportExcel_Click"/>
-                </StackPanel>
+
+        <Grid Grid.Row="1" Margin="20,16,20,0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <!-- Filters -->
+            <Border Grid.Row="0" Style="{StaticResource Doc.Card}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Grid.Row="0" Grid.Column="0" Margin="6,0">
+                        <TextBlock Text="فترة الانتهاء" Style="{StaticResource Doc.FieldLabel}"/>
+                        <ComboBox x:Name="DaysComboBox" Style="{StaticResource Doc.ComboBox}" SelectedIndex="3"
+                                  SelectionChanged="DaysComboBox_SelectionChanged">
+                            <ComboBoxItem Content="المنتهية فقط" Tag="0"/>
+                            <ComboBoxItem Content="خلال 30 يوماً" Tag="30"/>
+                            <ComboBoxItem Content="خلال 60 يوماً" Tag="60"/>
+                            <ComboBoxItem Content="خلال 90 يوماً" Tag="90"/>
+                            <ComboBoxItem Content="خلال 180 يوماً" Tag="180"/>
+                            <ComboBoxItem Content="خلال سنة" Tag="365"/>
+                        </ComboBox>
+                    </StackPanel>
+
+                    <StackPanel Grid.Row="0" Grid.Column="1" Margin="6,0">
+                        <TextBlock Text="المورد" Style="{StaticResource Doc.FieldLabel}"/>
+                        <ComboBox x:Name="SupplierComboBox" Style="{StaticResource Doc.ComboBox}"
+                                  DisplayMemberPath="Name" SelectedValuePath="Id"
+                                  IsEditable="True" IsTextSearchEnabled="False" StaysOpenOnEdit="True"
+                                  SelectionChanged="SupplierComboBox_SelectionChanged"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Row="0" Grid.Column="2" Margin="6,0">
+                        <TextBlock Text="اسم الصنف" Style="{StaticResource Doc.FieldLabel}"/>
+                        <TextBox x:Name="ProductNameTextBox" Style="{StaticResource Doc.InputBox}"
+                                 TextChanged="LocalFilter_TextChanged"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Row="0" Grid.Column="3" Margin="6,0">
+                        <TextBlock Text="الباركود" Style="{StaticResource Doc.FieldLabel}"/>
+                        <TextBox x:Name="BarcodeTextBox" Style="{StaticResource Doc.InputBox}"
+                                 FlowDirection="LeftToRight"
+                                 TextChanged="LocalFilter_TextChanged"/>
+                    </StackPanel>
+
+                    <WrapPanel Grid.Row="1" Grid.ColumnSpan="4" Margin="6,12,6,0" HorizontalAlignment="Left">
+                        <Button Margin="8,0,0,0" Style="{StaticResource Doc.PrimaryButton}" Click="Refresh_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <fa:ImageAwesome Icon="Refresh" Width="14" Height="14" Foreground="White"/>
+                                <TextBlock Text="تحديث" Margin="8,0,0,0"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Margin="8,0,0,0" Style="{StaticResource Doc.SecondaryButton}" Click="ExportExcel_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <fa:ImageAwesome Icon="FileExcelOutline" Width="14" Height="14" Foreground="#2478D4"/>
+                                <TextBlock Text="تصدير Excel" Margin="8,0,0,0"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Margin="8,0,0,0" Style="{StaticResource Doc.SecondaryButton}" Click="Back_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <fa:ImageAwesome Icon="ArrowLeft" Width="14" Height="14" Foreground="#2478D4"/>
+                                <TextBlock Text="رجوع" Margin="8,0,0,0"/>
+                            </StackPanel>
+                        </Button>
+                    </WrapPanel>
+                </Grid>
             </Border>
-            <DataGrid Grid.Row="1" x:Name="ResultsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" Background="White">
-                <DataGrid.Columns>
-                    <DataGridTextColumn Header="Barcode" Binding="{Binding ITEMCODE}" Width="140"/><DataGridTextColumn Header="Product" Binding="{Binding ProductName}" Width="280"/><DataGridTextColumn Header="Supplier" Binding="{Binding SupplierName}" Width="220"/><DataGridTextColumn Header="Unit" Binding="{Binding UnitName}" Width="120"/><DataGridTextColumn Header="Remaining quantity" Binding="{Binding RemainingQuantity, StringFormat=N2}" Width="150"/><DataGridTextColumn Header="Purchase cost" Binding="{Binding PurchasePrice, StringFormat=N2}" Width="140"/><DataGridTextColumn Header="Total cost" Binding="{Binding TotalCost, StringFormat=N2}" Width="140"/><DataGridTextColumn Header="Expiry" Binding="{Binding ExpiryDate, StringFormat=yyyy-MM-dd}" Width="140"/><DataGridTextColumn Header="Days remaining" Binding="{Binding DaysRemaining}" Width="140"/>
-                    <DataGridTemplateColumn Header="Open / فتح" Width="180">
-                        <DataGridTemplateColumn.CellTemplate>
-                            <DataTemplate>
-                                <Button Content="فتح تسوية المخزون / Open adjustment"
-                                        Style="{StaticResource SecondaryButtonStyle}"
-                                        Padding="8,4"
-                                        Click="OpenAdjustment_Click"/>
-                            </DataTemplate>
-                        </DataGridTemplateColumn.CellTemplate>
-                    </DataGridTemplateColumn>
-                </DataGrid.Columns>
-            </DataGrid>
+
+            <!-- Results -->
+            <Border Grid.Row="1" Style="{StaticResource Doc.Card}" Padding="0" ClipToBounds="True">
+                <Grid>
+                    <DataGrid x:Name="ResultsGrid" Style="{StaticResource Doc.ReportGrid}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="الباركود" Binding="{Binding ITEMCODE}" ElementStyle="{StaticResource Doc.CodeCell}" Width="140"/>
+                            <DataGridTextColumn Header="اسم الصنف" Binding="{Binding ProductName}" ElementStyle="{StaticResource Doc.ProductNameCell}" Width="2*" MinWidth="220"/>
+                            <DataGridTextColumn Header="المورد" Binding="{Binding SupplierName}" ElementStyle="{StaticResource Doc.TextCell}" Width="1.2*" MinWidth="140"/>
+                            <DataGridTextColumn Header="الوحدة" Binding="{Binding UnitName}" ElementStyle="{StaticResource Doc.TextCell}" Width="90"/>
+                            <DataGridTextColumn Header="الكمية المتبقية" Binding="{Binding RemainingQuantity, StringFormat={}{0:0.000}, ConverterCulture=en-US}" ElementStyle="{StaticResource Doc.NumberCell}" Width="110"/>
+                            <DataGridTextColumn Header="تكلفة الوحدة" Binding="{Binding PurchasePrice, StringFormat={}{0:0.000}, ConverterCulture=en-US}" ElementStyle="{StaticResource Doc.NumberCell}" Width="100"/>
+                            <DataGridTextColumn Header="إجمالي التكلفة" Binding="{Binding TotalCost, StringFormat={}{0:0.000}, ConverterCulture=en-US}" ElementStyle="{StaticResource Doc.NumberCell}" Width="110"/>
+                            <DataGridTextColumn Header="تاريخ الانتهاء" Binding="{Binding ExpiryDate, StringFormat=yyyy-MM-dd}" ElementStyle="{StaticResource Doc.CodeCell}" Width="110"/>
+                            <DataGridTextColumn Header="الأيام المتبقية" Binding="{Binding DaysRemaining}" ElementStyle="{StaticResource Doc.NumberCell}" Width="100"/>
+                            <DataGridTemplateColumn Header="إجراء" Width="140">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Button Content="تسوية المخزون"
+                                                Style="{StaticResource Doc.SecondaryButton}"
+                                                MinWidth="0"
+                                                FontSize="13"
+                                                Padding="10,4"
+                                                Click="OpenAdjustment_Click"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+
+                    <TextBlock Style="{StaticResource Doc.EmptyState}"
+                               Tag="{Binding ElementName=ResultsGrid}"
+                               Text="لا توجد دفعات منتهية أو قريبة من الانتهاء ضمن الفلاتر المحددة."/>
+                </Grid>
+            </Border>
         </Grid>
-        <Button Grid.Row="2" Content="Back" Width="120" HorizontalAlignment="Center" Margin="0,12,0,0" Click="Back_Click"/>
+
+        <TextBlock Grid.Row="2" Text="The System 2026 ©" Style="{StaticResource Doc.ReportFooter}"/>
     </Grid>
 </Window>

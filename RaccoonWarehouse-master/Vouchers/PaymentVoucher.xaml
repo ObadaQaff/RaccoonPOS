@@ -4,6 +4,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:fa="http://schemas.fontawesome.io/icons/"
+        xmlns:common="clr-namespace:RaccoonWarehouse.Common"
         mc:Ignorable="d"
         Title="إضافة سند"
         Height="800"
@@ -337,102 +338,121 @@
                     </StackPanel>
                 </Grid>
                 <!-- إدخال بيانات الشيك -->
-                <Grid x:Name="CheckFieldsPanel"
-                    Visibility="Collapsed"
-                    Margin="6">
+                <Border x:Name="CheckFieldsPanel"
+                        Visibility="Collapsed"
+                        Margin="6,4,6,10"
+                        Padding="10,12"
+                        CornerRadius="12"
+                        Background="#F7FBFC"
+                        BorderBrush="#D4E5E8"
+                        BorderThickness="1">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="6,0,6,4">
+                            <TextBlock Text="بيانات الشيك" FontSize="15" FontWeight="Bold" Foreground="#0B2D45" VerticalAlignment="Center"/>
+                            <common:HelpHint Margin="8,0,0,0"
+                                             Title="بيانات الشيك"
+                                             Text="هذا شيك تكتبه أنت للجهة المدفوع لها. يُسجَّل التزامًا عليك (شيكات صادرة) ولا يُخصم من البنك إلا عند تصفيته من شاشة الشيكات. مجموع الشيكات يجب أن يساوي مبلغ السند."/>
+                        </StackPanel>
 
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="150"/>
-                        <ColumnDefinition Width="200"/>
-                        <ColumnDefinition Width="150"/>
-                        <ColumnDefinition Width="150"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="1.1*"/>
+                                <ColumnDefinition Width="1.3*"/>
+                                <ColumnDefinition Width="1.1*"/>
+                                <ColumnDefinition Width="1*"/>
+                                <ColumnDefinition Width="1.6*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
 
-                    <!-- رقم الشيك -->
-                    <StackPanel Grid.Column="0" Margin="6">
-                        <TextBlock Text="رقم الشيك" FontSize="14" FontWeight="SemiBold"/>
-                        <TextBox x:Name="CheckNumberBox"
-                         Style="{StaticResource InputBoxStyle}"
-                         Width="140"/>
+                            <StackPanel Grid.Column="0" Margin="6">
+                                <TextBlock Text="رقم الشيك" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,5"/>
+                                <TextBox x:Name="CheckNumberBox"
+                                         Style="{StaticResource InputBoxStyle}"
+                                         HorizontalAlignment="Stretch"/>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="1" Margin="6">
+                                <TextBlock Text="اسم البنك" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,5"/>
+                                <TextBox x:Name="BankNameBox"
+                                         Style="{StaticResource InputBoxStyle}"
+                                         HorizontalAlignment="Stretch"/>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="2" Margin="6">
+                                <TextBlock Text="تاريخ الاستحقاق" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,5"/>
+                                <DatePicker x:Name="CheckDueDatePicker"
+                                            Height="42"
+                                            FontSize="13"
+                                            VerticalContentAlignment="Center"
+                                            HorizontalAlignment="Stretch"/>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="3" Margin="6">
+                                <TextBlock Text="مبلغ الشيك" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,5"/>
+                                <TextBox x:Name="CheckAmountBox"
+                                         Style="{StaticResource InputBoxStyle}"
+                                         HorizontalAlignment="Stretch"/>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="4" Margin="6">
+                                <TextBlock Text="ملاحظات" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,5"/>
+                                <TextBox x:Name="CheckNotesBox"
+                                         Style="{StaticResource InputBoxStyle}"
+                                         HorizontalAlignment="Stretch"/>
+                            </StackPanel>
+
+                            <Button x:Name="AddCheckButton"
+                                    Grid.Column="5"
+                                    Content="إضافة شيك"
+                                    Width="120"
+                                    Height="42"
+                                    Margin="6"
+                                    VerticalAlignment="Bottom"
+                                    Style="{StaticResource PrimaryButtonStyle}"
+                                    Visibility="Collapsed"
+                                    Click="AddCheck_Click"/>
+                        </Grid>
+
+                        <!-- معلومات الشيك -->
+                        <DataGrid x:Name="ChecksGrid"
+                              AutoGenerateColumns="False"
+                              CanUserAddRows="False"
+                              Margin="6,10,6,0"
+                              HeadersVisibility="Column"
+                              RowHeaderWidth="0"
+                              Visibility="Collapsed">
+
+                            <DataGrid.Columns>
+
+                                <DataGridTextColumn  Header="رقم الشيك" Binding="{Binding CheckNumber}" Width="150"/>
+                                <DataGridTextColumn  Header="البنك" Binding="{Binding BankName}" Width="150"/>
+                                <DataGridTextColumn  Header="تاريخ الاستحقاق" Binding="{Binding DueDate, StringFormat='dd/MM/yyyy', ConverterCulture=en-US}" Width="150"/>
+                                <DataGridTextColumn  Header="المبلغ" Binding="{Binding Amount}" Width="100"/>
+                                <DataGridTextColumn  Header="ملاحظات" Binding="{Binding Notes}" Width="200"/>
+
+                                <DataGridTemplateColumn Header="حذف" Width="60">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Button Content="🗑"
+                                                Foreground="Red"
+                                                Background="Transparent"
+                                                BorderThickness="0"
+                                                Cursor="Hand"
+                                                Click="DeleteCheck_Click"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+
+                        <TextBlock x:Name="ChecksTotalText"
+                                   Margin="8,8,8,0"
+                                   FontSize="14"
+                                   FontWeight="SemiBold"
+                                   Foreground="#0B5C82"
+                                   Visibility="Collapsed"/>
                     </StackPanel>
-
-                    <!-- اسم البنك -->
-                    <StackPanel Grid.Column="1" Margin="6">
-                        <TextBlock Text="اسم البنك" FontSize="14" FontWeight="SemiBold"/>
-                        <TextBox x:Name="BankNameBox"
-                 Style="{StaticResource InputBoxStyle}"
-                 Width="180"/>
-                    </StackPanel>
-
-                    <!-- تاريخ الاستحقاق -->
-                    <StackPanel Grid.Column="2" Margin="6">
-                        <TextBlock Text="تاريخ الاستحقاق" FontSize="14" FontWeight="SemiBold"/>
-                        <DatePicker x:Name="CheckDueDatePicker"
-                    Height="32"
-                    FontSize="13"
-                    Width="140"/>
-                    </StackPanel>
-
-                    <!-- مبلغ الشيك -->
-                    <StackPanel Grid.Column="3" Margin="6">
-                        <TextBlock Text="مبلغ الشيك" FontSize="14" FontWeight="SemiBold"/>
-                        <TextBox x:Name="CheckAmountBox"
-                 Style="{StaticResource InputBoxStyle}"
-                 Width="140"/>
-                    </StackPanel>
-
-                    <!-- ملاحظات -->
-                    <StackPanel Grid.Column="4" Margin="6">
-                        <TextBlock Text="ملاحظات" FontSize="14" FontWeight="SemiBold"/>
-                        <TextBox x:Name="CheckNotesBox"
-                 Style="{StaticResource InputBoxStyle}"
-                 Width="200"/>
-                    </StackPanel>
-
-                </Grid>
-
-
-                <!-- معلومات الشيك -->
-                <DataGrid x:Name="ChecksGrid"
-                      AutoGenerateColumns="False"
-                      CanUserAddRows="False"
-                      Margin="6"
-                      HeadersVisibility="Column"
-                      RowHeaderWidth="0"
-                      Visibility="Collapsed">
-
-                    <DataGrid.Columns>
-
-                        <DataGridTextColumn  Header="رقم الشيك" Binding="{Binding CheckNumber}" Width="150"/>
-                        <DataGridTextColumn  Header="البنك" Binding="{Binding BankName}" Width="150"/>
-                        <DataGridTextColumn  Header="تاريخ الاستحقاق" Binding="{Binding DueDate}" Width="150"/>
-                        <DataGridTextColumn  Header="المبلغ" Binding="{Binding Amount}" Width="100"/>
-                        <DataGridTextColumn  Header="ملاحظات" Binding="{Binding Notes}" Width="200"/>
-
-                        <DataGridTemplateColumn Header="حذف" Width="60">
-                            <DataGridTemplateColumn.CellTemplate>
-                                <DataTemplate>
-                                    <Button Content="🗑"
-                                        Foreground="Red"
-                                        Background="Transparent"
-                                        BorderThickness="0"
-                                        Cursor="Hand"
-                                        Click="DeleteCheck_Click"/>
-                                </DataTemplate>
-                            </DataGridTemplateColumn.CellTemplate>
-                        </DataGridTemplateColumn>
-                    </DataGrid.Columns>
-                </DataGrid>
-
-
-                <Button x:Name="AddCheckButton"
-                    Content="إضافة شيك"
-                    Width="120"
-                    Margin="6"
-                    Style="{StaticResource PrimaryButtonStyle}"
-                    Visibility="Collapsed"
-                    Click="AddCheck_Click"/>
+                </Border>
                 <!-- الوصف -->
                 <StackPanel Margin="10,10,10,0">
                     <TextBlock Text="الوصف" FontSize="16" FontWeight="SemiBold" Foreground="#333" Margin="0,0,0,5" Width="804"/>

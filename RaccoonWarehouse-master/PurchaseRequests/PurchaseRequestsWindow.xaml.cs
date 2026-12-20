@@ -2,6 +2,7 @@ using RaccoonWarehouse.Application.Service.PurchaseOrders;
 using RaccoonWarehouse.Application.Service.PurchaseRequests;
 using RaccoonWarehouse.Common.Loading;
 using RaccoonWarehouse.Core.Common;
+using RaccoonWarehouse.Core.Permissions;
 using RaccoonWarehouse.Domain.Enums;
 using RaccoonWarehouse.Domain.PurchaseRequests.DTOs;
 using RaccoonWarehouse.Domain.Products;
@@ -16,6 +17,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
+using PurchasingText = RaccoonWarehouse.Localization.PurchasingText;
 
 namespace RaccoonWarehouse.PurchaseRequests;
 
@@ -25,6 +27,7 @@ public partial class PurchaseRequestsWindow : Window
     private readonly ILoadingService _loading;
     private readonly IPurchaseOrderService _purchaseOrderService;
     private readonly IUserSession _userSession;
+    private readonly IPermissionService _permissions;
     private readonly ObservableCollection<PurchaseRequestReadDto> _requests = new();
     private readonly ICollectionView _requestsView;
     private List<string> _supplierNames = new();
@@ -36,14 +39,15 @@ public partial class PurchaseRequestsWindow : Window
     private bool _canApprove;
     private bool _canReject;
     private bool _canCreatePo;
-    private bool _isAdmin;
 
     public PurchaseRequestsWindow(
         IPurchaseRequestService service,
         ILoadingService loading,
         IPurchaseOrderService purchaseOrderService,
-        IUserSession userSession)
+        IUserSession userSession,
+        IPermissionService permissions)
     {
+        _permissions = permissions;
         _service = service;
         _loading = loading;
         _purchaseOrderService = purchaseOrderService;
@@ -82,7 +86,7 @@ public partial class PurchaseRequestsWindow : Window
             var result = await _service.GetAllAsync();
             if (!result.Success)
             {
-                MessageBox.Show(result.Message, "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(PurchasingText.Message(result.Message), UiText.T("خطأ", "Error"), MessageBoxButton.OK, MessageBoxImage.Error);
                 return;
             }
 
@@ -90,12 +94,13 @@ public partial class PurchaseRequestsWindow : Window
             foreach (var request in result.Data ?? new())
                 _requests.Add(request);
 
-            _canEdit = true;
-            _canSubmit = true;
-            _canApprove = true;
-            _canReject = true;
-            _canCreatePo = true;
-            _isAdmin = _userSession.CurrentRole == UserRole.Admin;
+            const string requestsArea = "Purchasing.PurchaseRequests";
+            var canPost = _permissions.Can(requestsArea, PermissionOperation.Post);
+            _canEdit = _permissions.Can(requestsArea, PermissionOperation.Edit);
+            _canSubmit = _canEdit || _permissions.Can(requestsArea, PermissionOperation.Create);
+            _canApprove = canPost;
+            _canReject = canPost;
+            _canCreatePo = canPost || _permissions.Can("Purchasing.PurchaseOrders", PermissionOperation.Create);
             ReloadSupplierSuggestions();
             _requestsView?.Refresh();
             UpdateStatusCounters();
@@ -115,6 +120,11 @@ public partial class PurchaseRequestsWindow : Window
 
     private void NewRequest_Click(object sender, RoutedEventArgs e)
     {
+        if (!_permissions.Can("Purchasing.PurchaseRequests", PermissionOperation.Create))
+        {
+            MessageBox.Show(UiText.T("ليس لديك صلاحية لإنشاء طلب شراء.", "You do not have permission to create a purchase request."), UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
         WindowManager.Show<PurchaseRequestEditorWindow>(WindowSizeType.LargeRectangle);
     }
 
@@ -122,11 +132,23 @@ public partial class PurchaseRequestsWindow : Window
     {
         if (RequestsGrid.SelectedItem is not PurchaseRequestReadDto request)
         {
-            MessageBox.Show("Select a purchase request first.", "Notice", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(UiText.T("اختر طلب شراء أولاً.", "Select a purchase request first."), UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
         OpenEditor(request);
+    }
+
+    private void Details_Click(object sender, RoutedEventArgs e)
+    {
+        if (RequestsGrid.SelectedItem is PurchaseRequestReadDto request)
+            OpenDetails(request);
+    }
+
+    private async void DeleteSelected_Click(object sender, RoutedEventArgs e)
+    {
+        if (RequestsGrid.SelectedItem is PurchaseRequestReadDto request && request.Status == PurchaseRequestStatus.Draft)
+            await DeleteDraftAsync(request);
     }
 
     private void RequestsGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
@@ -139,7 +161,7 @@ public partial class PurchaseRequestsWindow : Window
     {
         if (request.Status != PurchaseRequestStatus.Draft && request.Status != PurchaseRequestStatus.Rejected)
         {
-            MessageBox.Show("Only draft or rejected requests can be edited.", "Notice", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(UiText.T("يمكن تعديل الطلبات المسودة أو المرفوضة فقط.", "Only draft or rejected requests can be edited."), UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
@@ -241,6 +263,9 @@ public partial class PurchaseRequestsWindow : Window
         RefreshSearchFilters();
     }
 
+    private static string FormatAmount(decimal amount) =>
+        UiText.T($"المبلغ: {amount:N3}", $"Amount: {amount:N3}");
+
     private void UpdateStatusCounters()
     {
         if (SubmittedHeadingText == null || ApprovedHeadingText == null || RejectedHeadingText == null ||
@@ -252,13 +277,13 @@ public partial class PurchaseRequestsWindow : Window
         var approvedRequests = visibleRequests.Where(x => x.Status == PurchaseRequestStatus.Approved).ToList();
         var rejectedRequests = visibleRequests.Where(x => x.Status == PurchaseRequestStatus.Rejected).ToList();
 
-        SubmittedHeadingText.Text = $"Submitted ({submittedRequests.Count})";
-        ApprovedHeadingText.Text = $"Approved ({approvedRequests.Count})";
-        RejectedHeadingText.Text = $"Rejected ({rejectedRequests.Count})";
+        SubmittedHeadingText.Text = UiText.T($"مقدم ({submittedRequests.Count})", $"Submitted ({submittedRequests.Count})");
+        ApprovedHeadingText.Text = UiText.T($"معتمد ({approvedRequests.Count})", $"Approved ({approvedRequests.Count})");
+        RejectedHeadingText.Text = UiText.T($"مرفوض ({rejectedRequests.Count})", $"Rejected ({rejectedRequests.Count})");
 
-        SubmittedAmountText.Text = $"Amount: {submittedRequests.Sum(x => x.TotalAmount):N3}";
-        ApprovedAmountText.Text = $"Amount: {approvedRequests.Sum(x => x.ApprovedTotalAmount):N3}";
-        RejectedAmountText.Text = $"Amount: {rejectedRequests.Sum(x => x.TotalAmount):N3}";
+        SubmittedAmountText.Text = FormatAmount(submittedRequests.Sum(x => x.TotalAmount));
+        ApprovedAmountText.Text = FormatAmount(approvedRequests.Sum(x => x.ApprovedTotalAmount));
+        RejectedAmountText.Text = FormatAmount(rejectedRequests.Sum(x => x.TotalAmount));
     }
 
     private bool IsRequestVisible(object item)
@@ -286,9 +311,9 @@ public partial class PurchaseRequestsWindow : Window
     private async void RequestsGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (RequestsGrid.SelectedItem is PurchaseRequestReadDto request)
-            SelectedStatusText.Text = $"{request.RequestNumber} | {request.Status} | {request.Category}";
+            SelectedStatusText.Text = $"{request.RequestNumber} | {PurchasingText.Label(request.Status)} | {PurchasingText.Label(request.Category)}";
         else
-            SelectedStatusText.Text = "No request selected";
+            SelectedStatusText.Text = UiText.T("لم يتم اختيار طلب", "No request selected");
 
         UpdateActionButtons();
         await Task.CompletedTask;
@@ -301,8 +326,13 @@ public partial class PurchaseRequestsWindow : Window
         var isSubmitted = request?.Status == PurchaseRequestStatus.Submitted;
         var isApproved = request?.Status == PurchaseRequestStatus.Approved;
 
+        var isRejected = request?.Status == PurchaseRequestStatus.Rejected;
+
+        DetailsButton.Visibility = request != null ? Visibility.Visible : Visibility.Collapsed;
+        EditButton.Visibility = (isDraft || isRejected) && _canEdit ? Visibility.Visible : Visibility.Collapsed;
+        DeleteButton.Visibility = isDraft && _canEdit ? Visibility.Visible : Visibility.Collapsed;
         SubmitButton.Visibility = isDraft && _canSubmit ? Visibility.Visible : Visibility.Collapsed;
-        RejectButton.Visibility = (isDraft || isSubmitted) && _canReject && _isAdmin ? Visibility.Visible : Visibility.Collapsed;
+        RejectButton.Visibility = (isDraft || isSubmitted) && _canReject ? Visibility.Visible : Visibility.Collapsed;
         ApproveButton.Visibility = isSubmitted && _canApprove ? Visibility.Visible : Visibility.Collapsed;
         CreatePoButton.Visibility = isApproved && _canCreatePo ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -318,27 +348,27 @@ public partial class PurchaseRequestsWindow : Window
 
         RequestsGrid.SelectedItem = request;
         var menu = new ContextMenu();
-        AddMenuItem(menu, "Details", (_, _) => OpenDetails(request));
+        AddMenuItem(menu, UiText.T("التفاصيل", "Details"), (_, _) => OpenDetails(request));
         if (request.Status == PurchaseRequestStatus.Draft)
         {
             if (_canEdit)
             {
-                AddMenuItem(menu, "Update", (_, _) => OpenEditor(request));
-                AddMenuItem(menu, "Delete", async (_, _) => await DeleteDraftAsync(request));
+                AddMenuItem(menu, UiText.T("تعديل", "Edit"), (_, _) => OpenEditor(request));
+                AddMenuItem(menu, UiText.T("حذف", "Delete"), async (_, _) => await DeleteDraftAsync(request));
             }
-            if (_canReject && _isAdmin)
-                AddMenuItem(menu, "Reject", async (_, _) => await RejectSelectedAsync());
+            if (_canReject)
+                AddMenuItem(menu, UiText.T("رفض", "Reject"), async (_, _) => await RejectSelectedAsync());
         }
         else if (request.Status == PurchaseRequestStatus.Submitted)
         {
             if (_canApprove)
-                AddMenuItem(menu, "Review / Approve", (_, _) => OpenApproval(request));
-            if (_canReject && _isAdmin)
-                AddMenuItem(menu, "Reject", async (_, _) => await RejectSelectedAsync());
+                AddMenuItem(menu, UiText.T("مراجعة واعتماد", "Review / Approve"), (_, _) => OpenApproval(request));
+            if (_canReject)
+                AddMenuItem(menu, UiText.T("رفض", "Reject"), async (_, _) => await RejectSelectedAsync());
         }
         else if (request.Status == PurchaseRequestStatus.Approved && _canCreatePo)
         {
-            AddMenuItem(menu, "Create PO", async (_, _) => await CreatePurchaseOrderAsync(request));
+            AddMenuItem(menu, UiText.T("إنشاء أمر شراء", "Create PO"), async (_, _) => await CreatePurchaseOrderAsync(request));
         }
 
         if (menu.Items.Count == 0)
@@ -373,13 +403,13 @@ public partial class PurchaseRequestsWindow : Window
     {
         if (RequestsGrid.SelectedItem is not PurchaseRequestReadDto request)
         {
-            MessageBox.Show("Select a purchase request first.", "Notice", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(UiText.T("اختر طلب شراء أولاً.", "Select a purchase request first."), UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
         if (request.Status != PurchaseRequestStatus.Submitted)
         {
-            MessageBox.Show("Only submitted purchase requests can be reviewed.", "Notice", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(UiText.T("يمكن مراجعة الطلبات المقدمة فقط.", "Only submitted purchase requests can be reviewed."), UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
@@ -391,7 +421,7 @@ public partial class PurchaseRequestsWindow : Window
     {
         if (RequestsGrid.SelectedItem is not PurchaseRequestReadDto request)
         {
-            MessageBox.Show("Select a purchase request first.", "Notice", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(UiText.T("اختر طلب شراء أولاً.", "Select a purchase request first."), UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
@@ -471,13 +501,13 @@ public partial class PurchaseRequestsWindow : Window
     {
         if (RequestsGrid.SelectedItem is not PurchaseRequestReadDto request)
         {
-            MessageBox.Show("Select a purchase request first.", "Notice", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(UiText.T("اختر طلب شراء أولاً.", "Select a purchase request first."), UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
         if (request.Status != PurchaseRequestStatus.Approved)
         {
-            MessageBox.Show("Only approved purchase requests can generate a purchase order.", "Notice", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(UiText.T("يمكن إنشاء أمر شراء من الطلبات المعتمدة فقط.", "Only approved purchase requests can generate a purchase order."), UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
@@ -505,7 +535,7 @@ public partial class PurchaseRequestsWindow : Window
         {
             var result = await _purchaseOrderService.CreateFromPurchaseRequestAsync(request.Id);
             _loading.Hide();
-            MessageBox.Show(result.Message, result.Success ? "Created" : "Error", MessageBoxButton.OK,
+            MessageBox.Show(PurchasingText.Message(result.Message), result.Success ? UiText.T("تم", "Created") : UiText.T("خطأ", "Error"), MessageBoxButton.OK,
                 result.Success ? MessageBoxImage.Information : MessageBoxImage.Error);
             if (result.Success)
                 await LoadAsync();
@@ -518,7 +548,7 @@ public partial class PurchaseRequestsWindow : Window
 
     private async Task DeleteDraftAsync(PurchaseRequestReadDto request)
     {
-        if (MessageBox.Show($"Delete draft {request.RequestNumber}?", "Confirm delete", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+        if (MessageBox.Show(UiText.T($"هل تريد حذف المسودة {request.RequestNumber}؟", $"Delete draft {request.RequestNumber}?"), UiText.T("تأكيد الحذف", "Confirm delete"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
             return;
 
         _loading.Show();
@@ -526,7 +556,7 @@ public partial class PurchaseRequestsWindow : Window
         {
             var result = await _service.DeleteAsync(request.Id);
             _loading.Hide();
-            MessageBox.Show(result.Message, result.Success ? "Deleted" : "Error", MessageBoxButton.OK,
+            MessageBox.Show(PurchasingText.Message(result.Message), result.Success ? UiText.T("تم الحذف", "Deleted") : UiText.T("خطأ", "Error"), MessageBoxButton.OK,
                 result.Success ? MessageBoxImage.Information : MessageBoxImage.Error);
             if (result.Success)
                 await LoadAsync();
@@ -541,7 +571,7 @@ public partial class PurchaseRequestsWindow : Window
     {
         if (RequestsGrid.SelectedItem is not PurchaseRequestReadDto request)
         {
-            MessageBox.Show("Select a purchase request first.", "Notice", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(UiText.T("اختر طلب شراء أولاً.", "Select a purchase request first."), UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
@@ -550,7 +580,7 @@ public partial class PurchaseRequestsWindow : Window
         {
             var result = await action(request);
             _loading.Hide();
-            MessageBox.Show(result.Message, result.Success ? "Completed" : "Error", MessageBoxButton.OK,
+            MessageBox.Show(PurchasingText.Message(result.Message), result.Success ? UiText.T("تم", "Completed") : UiText.T("خطأ", "Error"), MessageBoxButton.OK,
                 result.Success ? MessageBoxImage.Information : MessageBoxImage.Error);
             if (result.Success)
                 await LoadAsync();

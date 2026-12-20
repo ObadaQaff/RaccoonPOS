@@ -382,7 +382,7 @@ namespace RaccoonWarehouse.POS
             catch (Exception ex)
             {
                 MessageBox.Show(
-                    $"{UiText.T("تعذر تحميل لوحة الكاشيرات", "Failed to load the cashiers dashboard")}: {ex.Message}",
+                    $"{UiText.T("تعذر تحميل لوحة الصيادلة", "Failed to load the pharmacists dashboard")}: {ex.Message}",
                     UiText.T("خطأ", "Error"));
             }
             finally
@@ -795,7 +795,7 @@ namespace RaccoonWarehouse.POS
                 {
                     SessionId = session.Id,
                     Session = session,
-                    DisplayText = $"{session.Id} - {session.OpenedAt:dd-MM-yyyy HH:mm} - {session.Status}"
+                    DisplayText = $"{session.Id} - {session.OpenedAt.ToString("dd-MM-yyyy hh:mm tt", System.Globalization.CultureInfo.InvariantCulture)} - {session.Status}"
                 };
             }
 

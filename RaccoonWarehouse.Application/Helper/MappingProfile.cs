@@ -66,12 +66,34 @@ namespace RaccoonWarehouse.Application.Helper
             CreateMap<UserWriteDto, User>().ReverseMap();
             CreateMap<User, UserReadDto>().ReverseMap();
 
-            CreateMap<DelegateCreateDto, DelegateEntity>().ReverseMap();
-            CreateMap<DelegateUpdateDto, DelegateEntity>().ReverseMap();
+            CreateMap<DelegateCreateDto, DelegateEntity>()
+                .ForMember(x => x.User, o => o.Ignore())
+                .ForMember(x => x.Employee, o => o.Ignore())
+                .ForMember(x => x.Region, o => o.Ignore())
+                .ForMember(x => x.Profile, o => o.Ignore())
+                .ForMember(x => x.VanWarehouse, o => o.Ignore())
+                .ForMember(x => x.ExternalParty, o => o.Ignore())
+                .ForMember(x => x.Customers, o => o.Ignore())
+                .ForMember(x => x.Regions, o => o.Ignore())
+                .ForMember(x => x.Invoices, o => o.Ignore())
+                .ForMember(x => x.CommissionPlan, o => o.Ignore())
+                .ReverseMap();
+            CreateMap<DelegateUpdateDto, DelegateEntity>()
+                .IncludeBase<DelegateCreateDto, DelegateEntity>()
+                .ReverseMap();
             CreateMap<DelegateEntity, DelegateReadDto>()
                 .ForMember(dest => dest.UserName, opt => opt.MapFrom(src => src.User != null ? src.User.Name : null))
                 .ForMember(dest => dest.InvoiceCount, opt => opt.MapFrom(src => src.Invoices.Count))
                 .ForMember(dest => dest.TotalSales, opt => opt.MapFrom(src => src.Invoices.Sum(i => i.TotalAmount)))
+                .ForMember(dest => dest.EmployeeName, opt => opt.MapFrom(src => src.Employee != null ? src.Employee.FullName : null))
+                // AreaName holds the names of all the delegate's regions; the single Region is the fallback for old rows.
+                .ForMember(dest => dest.RegionName, opt => opt.MapFrom(src => !string.IsNullOrEmpty(src.AreaName) ? src.AreaName : (src.Region != null ? src.Region.Name : null)))
+                .ForMember(dest => dest.RegionIds, opt => opt.MapFrom(src => src.Regions.Select(r => r.RegionId).ToList()))
+                .ForMember(dest => dest.ProfileName, opt => opt.MapFrom(src => src.Profile != null ? src.Profile.Name : null))
+                .ForMember(dest => dest.VanWarehouseName, opt => opt.MapFrom(src => src.VanWarehouse != null ? src.VanWarehouse.Name : null))
+                .ForMember(dest => dest.ExternalPartyName, opt => opt.MapFrom(src => src.ExternalParty != null ? src.ExternalParty.Name : null))
+                .ForMember(dest => dest.CustomerCount, opt => opt.MapFrom(src => src.Customers.Count))
+                .ForMember(dest => dest.CommissionPlanName, opt => opt.MapFrom(src => src.CommissionPlan != null ? src.CommissionPlan.Name : null))
                 .ReverseMap();
 
             CreateMap<CategoryWriteDto, Category>().ReverseMap();

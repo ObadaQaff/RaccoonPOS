@@ -1,11 +1,118 @@
-<Window x:Class="RaccoonWarehouse.Employees.LeaveRequestWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Width="620" Height="620" MinWidth="560" WindowStartupLocation="CenterOwner" FlowDirection="RightToLeft" Background="{StaticResource AppPageBackgroundBrush}">
-    <ScrollViewer VerticalScrollBarVisibility="Auto"><Border Margin="22" Padding="22" Style="{StaticResource AppCardBorderStyle}"><StackPanel>
-        <TextBlock x:Name="TitleText" FontSize="28" FontWeight="Bold" Foreground="{StaticResource AppTextBrush}"/>
-        <TextBlock x:Name="SubtitleText" Margin="0,6,0,22" Foreground="{StaticResource AppMutedTextBrush}"/>
-        <TextBlock x:Name="EmployeeLabel"/><ComboBox x:Name="EmployeeBox" Margin="0,6,0,14" Height="44" Style="{StaticResource AppComboBoxStyle}"><ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding FullName}" TextTrimming="CharacterEllipsis"/></DataTemplate></ComboBox.ItemTemplate></ComboBox>
-        <TextBlock x:Name="TypeLabel"/><ComboBox x:Name="TypeBox" Margin="0,6,0,14" Height="44" Style="{StaticResource AppComboBoxStyle}"><ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/></DataTemplate></ComboBox.ItemTemplate></ComboBox>
-        <Grid Margin="0,0,0,14"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions><StackPanel Margin="0,0,6,0"><TextBlock x:Name="FromLabel"/><DatePicker x:Name="FromDate" Margin="0,6,0,0" Height="44"/></StackPanel><StackPanel Grid.Column="1" Margin="6,0,0,0"><TextBlock x:Name="ToLabel"/><DatePicker x:Name="ToDate" Margin="0,6,0,0" Height="44"/></StackPanel></Grid>
-        <TextBlock x:Name="ReasonLabel"/><TextBox x:Name="ReasonBox" Margin="0,6,0,20" Height="90" AcceptsReturn="True" TextWrapping="Wrap" Style="{StaticResource AppTextInputStyle}"/>
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Left"><Button x:Name="SaveButton" Width="150" Height="44" Style="{StaticResource AppHeroButtonStyle}" Click="Save_Click"/><Button x:Name="CancelButton" Width="120" Height="44" Margin="8,0,0,0" Style="{StaticResource AppSecondaryButtonStyle}" Click="Cancel_Click"/></StackPanel>
-    </StackPanel></Border></ScrollViewer>
+<Window x:Class="RaccoonWarehouse.Employees.LeaveRequestWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Leave request / طلب إجازة" Width="1000" Height="680" MinWidth="860" MinHeight="600"
+        WindowStartupLocation="CenterOwner" FlowDirection="RightToLeft"
+        Background="{StaticResource Doc.PageBackground}"
+        FontFamily="Tajawal, Segoe UI" FontSize="14">
+    <Window.Resources>
+        <Style x:Key="SumLabel" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Foreground" Value="#5B6B7A"/>
+            <Setter Property="Margin" Value="0,4"/>
+        </Style>
+        <Style x:Key="SumValue" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="15"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="#1F2D3A"/>
+            <Setter Property="HorizontalAlignment" Value="Left"/>
+            <Setter Property="Margin" Value="0,4"/>
+        </Style>
+    </Window.Resources>
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="64"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- HEADER -->
+        <Border Grid.Row="0" Style="{StaticResource Doc.HeaderBar}">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                <TextBlock x:Name="TitleText" Style="{StaticResource Doc.HeaderTitle}"/>
+                <TextBlock x:Name="SubtitleText" Foreground="#D9ECF8" FontSize="12" HorizontalAlignment="Center"/>
+            </StackPanel>
+        </Border>
+
+        <Grid Grid.Row="1" Margin="24,16,24,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="360"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- ====== FORM ====== -->
+            <Border Grid.Column="0" Style="{StaticResource Doc.Card}" Margin="0,0,14,14">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <TextBlock x:Name="EmployeeLabel" Style="{StaticResource Doc.FieldLabel}"/>
+                        <ComboBox x:Name="EmployeeBox"
+                                  Style="{StaticResource Doc.ComboBox}"
+                                  IsEditable="True"
+                                  IsTextSearchEnabled="False"
+                                  StaysOpenOnEdit="True"
+                                  DisplayMemberPath="FullName"
+                                  MaxDropDownHeight="300"
+                                  Margin="0,0,0,12"
+                                  PreviewTextInput="EmployeeBox_PreviewTextInput"
+                                  KeyUp="EmployeeBox_KeyUp"
+                                  SelectionChanged="Input_Changed"/>
+                        <TextBlock x:Name="TypeLabel" Style="{StaticResource Doc.FieldLabel}"/>
+                        <ComboBox x:Name="TypeBox" Style="{StaticResource Doc.ComboBox}" DisplayMemberPath="Name" Margin="0,0,0,12" SelectionChanged="Type_Changed"/>
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                            <StackPanel Margin="0,0,6,0">
+                                <TextBlock x:Name="FromLabel" Style="{StaticResource Doc.FieldLabel}"/>
+                                <DatePicker x:Name="FromDate" Style="{StaticResource Doc.DatePicker}" SelectedDateChanged="FromDate_Changed"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Margin="6,0,0,0">
+                                <TextBlock x:Name="ToLabel" Style="{StaticResource Doc.FieldLabel}"/>
+                                <DatePicker x:Name="ToDate" Style="{StaticResource Doc.DatePicker}" SelectedDateChanged="Input_Changed"/>
+                            </StackPanel>
+                        </Grid>
+                        <CheckBox x:Name="HalfDayCheck" Visibility="Collapsed" Margin="0,4,0,12" Checked="HalfDay_Changed" Unchecked="HalfDay_Changed"/>
+                        <TextBlock x:Name="ReasonLabel" Style="{StaticResource Doc.FieldLabel}"/>
+                        <TextBox x:Name="ReasonBox" Style="{StaticResource Doc.NotesBox}" Height="90" AcceptsReturn="True" TextWrapping="Wrap" VerticalContentAlignment="Top"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+
+            <!-- ====== LIVE SUMMARY ====== -->
+            <Border Grid.Column="1" Style="{StaticResource Doc.TotalsCard}" Margin="0,0,0,14" VerticalAlignment="Top">
+                <StackPanel>
+                    <TextBlock x:Name="SummaryTitle" Style="{StaticResource Doc.CardTitle}" Margin="0,0,0,8"/>
+                    <TextBlock x:Name="DaysValue" Text="-" FontSize="34" FontWeight="Bold" Foreground="#2478D4" HorizontalAlignment="Center"/>
+                    <TextBlock x:Name="DaysHint" FontSize="12" Foreground="#5B6B7A" TextWrapping="Wrap" TextAlignment="Center" Margin="0,0,0,10"/>
+                    <Separator Margin="0,0,0,6"/>
+                    <TextBlock x:Name="NoBalanceText" FontSize="14" Foreground="#5B6B7A" TextWrapping="Wrap" Visibility="Collapsed" Margin="0,6"/>
+                    <Grid x:Name="BalanceGrid">
+                        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
+                        </Grid.RowDefinitions>
+                        <TextBlock x:Name="EntitledLabel" Grid.Row="0" Style="{StaticResource SumLabel}"/>
+                        <TextBlock x:Name="EntitledValue" Grid.Row="0" Grid.Column="1" Style="{StaticResource SumValue}"/>
+                        <TextBlock x:Name="CarriedLabel" Grid.Row="1" Style="{StaticResource SumLabel}"/>
+                        <TextBlock x:Name="CarriedValue" Grid.Row="1" Grid.Column="1" Style="{StaticResource SumValue}"/>
+                        <TextBlock x:Name="UsedLabel" Grid.Row="2" Style="{StaticResource SumLabel}"/>
+                        <TextBlock x:Name="UsedValue" Grid.Row="2" Grid.Column="1" Style="{StaticResource SumValue}"/>
+                        <TextBlock x:Name="PendingLabel" Grid.Row="3" Style="{StaticResource SumLabel}"/>
+                        <TextBlock x:Name="PendingValue" Grid.Row="3" Grid.Column="1" Style="{StaticResource SumValue}"/>
+                        <TextBlock x:Name="RemainingLabel" Grid.Row="4" Style="{StaticResource SumLabel}" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="RemainingValue" Grid.Row="4" Grid.Column="1" Style="{StaticResource SumValue}" FontSize="17"/>
+                        <TextBlock x:Name="AfterLabel" Grid.Row="5" Style="{StaticResource SumLabel}" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="AfterValue" Grid.Row="5" Grid.Column="1" Style="{StaticResource SumValue}" FontSize="17"/>
+                    </Grid>
+                    <TextBlock x:Name="WarningText" Foreground="#C62828" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,10,0,0"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- ACTIONS -->
+        <Border Grid.Row="2" Style="{StaticResource Doc.ActionBar}">
+            <DockPanel LastChildFill="False">
+                <Button x:Name="SaveButton" DockPanel.Dock="Left" Style="{StaticResource Doc.PrimaryButton}" Click="Save_Click"/>
+                <Button x:Name="CancelButton" DockPanel.Dock="Right" Style="{StaticResource Doc.SecondaryButton}" Click="Cancel_Click"/>
+            </DockPanel>
+        </Border>
+    </Grid>
 </Window>

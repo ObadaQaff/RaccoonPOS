@@ -8,6 +8,9 @@ using RaccoonWarehouse.Navigation;
 using RaccoonWarehouse.Products;
 using ClosedXML.Excel;
 using Microsoft.Win32;
+using RaccoonWarehouse.Helpers.Localization;
+using RaccoonWarehouse.Helpers.Printing;
+using RaccoonWarehouse.Helpers.Reports;
 
 namespace RaccoonWarehouse.Reports
 {
@@ -41,7 +44,7 @@ namespace RaccoonWarehouse.Reports
         {
             ItemCostDetailGrid.ItemsSource = rows;
             TotalItemsText.Text = rows.Count.ToString();
-            TotalValueText.Text = rows.Sum(x => x.Total).ToString("N2");
+            TotalValueText.Text = rows.Sum(x => x.Total).ToString("#,##0.000", System.Globalization.CultureInfo.InvariantCulture);
         }
 
         private void ItemCostDetailGrid_MouseDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
@@ -57,75 +60,47 @@ namespace RaccoonWarehouse.Reports
 
         private void GenerateReportBtn_Click(object sender, RoutedEventArgs e)
         {
-            var search = SearchTextBox.Text?.Trim();
-            var rows = _rows.AsEnumerable();
+            ApplyLocalFilters();
+        }
 
-            if (!string.IsNullOrWhiteSpace(search))
-            {
-                rows = rows.Where(x =>
-                    x.ItemName.Contains(search, StringComparison.OrdinalIgnoreCase) ||
-                    x.ItemID.Contains(search, StringComparison.OrdinalIgnoreCase));
-            }
+        private void LocalFilter_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
+        {
+            if (IsLoaded)
+                ApplyLocalFilters();
+        }
 
-            ApplyRows(rows.ToList());
+        // Product name / barcode filters run on the loaded rows (no extra DB call).
+        private void ApplyLocalFilters()
+        {
+            var nameParts = (SearchTextBox.Text ?? string.Empty).Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var barcode = (BarcodeTextBox.Text ?? string.Empty).Trim();
+
+            var rows = _rows.Where(x =>
+                    (nameParts.Length == 0 || nameParts.All(part => (x.ItemName ?? string.Empty).Contains(part, StringComparison.CurrentCultureIgnoreCase)))
+                    && (barcode.Length == 0
+                        || (x.ItemID ?? string.Empty).Contains(barcode, StringComparison.OrdinalIgnoreCase)
+                        || (x.Barcode ?? string.Empty).Contains(barcode, StringComparison.OrdinalIgnoreCase)))
+                .ToList();
+
+            ApplyRows(rows);
         }
 
         private void ExportExcel_Click(object sender, RoutedEventArgs e)
+            => AccountingReportExporter.Show(PreviewAction.Excel, BuildReport, this);
+
+        private ReportData BuildReport()
         {
             var rows = ItemCostDetailGrid.Items.OfType<ItemCostDetailRowDto>().ToList();
-            if (rows.Count == 0)
-            {
-                MessageBox.Show(this, "لا توجد بيانات لتصديرها.", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
-            }
-
-            try
-            {
-                var dialog = new SaveFileDialog
-                {
-                    Filter = "Excel Workbook (*.xlsx)|*.xlsx",
-                    DefaultExt = ".xlsx",
-                    AddExtension = true,
-                    FileName = $"ItemCostDetails_{DateTime.Now:yyyyMMdd_HHmmss}.xlsx"
-                };
-                if (dialog.ShowDialog(this) != true) return;
-
-                using var workbook = new XLWorkbook();
-                var sheet = workbook.Worksheets.Add("Item Cost Details");
-                sheet.RightToLeft = true;
-                sheet.Cell(1, 1).Value = "تفاصيل تكلفة الأصناف / Item Cost Details";
-                sheet.Cell(2, 1).Value = "تاريخ التصدير / Exported at";
-                sheet.Cell(2, 2).Value = DateTime.Now;
-                sheet.Cell(2, 2).Style.DateFormat.Format = "yyyy-mm-dd hh:mm";
-                sheet.Cell(3, 1).Value = "البحث / Search";
-                sheet.Cell(3, 2).Value = SearchTextBox.Text?.Trim() ?? string.Empty;
-
-                var headers = new[] { "كود الصنف", "اسم الصنف", "الوحدة", "الكمية", "التكلفة", "الإجمالي" };
-                for (var column = 0; column < headers.Length; column++) sheet.Cell(5, column + 1).Value = headers[column];
-
-                var rowNumber = 6;
-                foreach (var row in rows)
-                {
-                    sheet.Cell(rowNumber, 1).Value = row.ItemID;
-                    sheet.Cell(rowNumber, 2).Value = row.ItemName;
-                    sheet.Cell(rowNumber, 3).Value = row.UnitName;
-                    sheet.Cell(rowNumber, 4).Value = row.Quantity;
-                    sheet.Cell(rowNumber, 5).Value = row.Cost;
-                    sheet.Cell(rowNumber, 6).Value = row.Total;
-                    rowNumber++;
-                }
-
-                sheet.Range(5, 1, rowNumber - 1, headers.Length).CreateTable();
-                sheet.Range(6, 4, rowNumber - 1, 6).Style.NumberFormat.Format = "#,##0.00";
-                sheet.Columns(1, headers.Length).AdjustToContents();
-                sheet.SheetView.FreezeRows(5);
-                workbook.SaveAs(dialog.FileName);
-                MessageBox.Show(this, "تم تصدير ملف Excel بنجاح.\n" + dialog.FileName, "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(this, "تعذر تصدير ملف Excel.\n" + ex.Message, "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
+            var report = new ReportData { Title = UiText.T("تفاصيل تكلفة الأصناف", "Item cost details"), FileName = "ItemCostDetails" }
+                .AddInfo(UiText.T("البحث", "Search"), SearchTextBox.Text)
+                .AddInfo(UiText.T("الباركود", "Barcode"), BarcodeTextBox.Text)
+                .AddInfo(UiText.T("عدد الأصناف", "Items"), TotalItemsText.Text)
+                .AddInfo(UiText.T("إجمالي القيمة", "Total value"), TotalValueText.Text);
+            report.Sections.Add(ReportSection.Create(
+                new[] { UiText.T("كود الصنف", "Product code"), UiText.T("اسم الصنف", "Product name"), UiText.T("الوحدة", "Unit"),
+                        UiText.T("الكمية", "Quantity"), UiText.T("التكلفة", "Cost"), UiText.T("الإجمالي", "Total") },
+                rows, x => new object?[] { x.ItemID, x.ItemName, x.UnitName, x.Quantity, x.Cost, x.Total }));
+            return report;
         }
     }
 }

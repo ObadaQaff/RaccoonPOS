@@ -21,6 +21,8 @@ using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Input;
 using System.Windows.Threading;
+using RaccoonWarehouse.Helpers.Printing;
+using RaccoonWarehouse.Helpers.Reports;
 
 namespace RaccoonWarehouse
 {
@@ -222,179 +224,34 @@ namespace RaccoonWarehouse
         }
 
         private void ExportExcelBtn_Click(object sender, RoutedEventArgs e)
+            => AccountingReportExporter.Show(PreviewAction.Excel, BuildReport, this);
+
+        private ReportData BuildReport()
         {
             var rows = GetVisibleRows();
-            if (rows.Count == 0)
+            var report = new ReportData { Title = UiText.T("كشف الحساب", "Account Statement"), FileName = $"UserStatement_{_userId}" }
+                .AddInfo(UiText.T("الحساب", "Account"), UserSummaryText.Text)
+                .AddInfo(UiText.T("من تاريخ", "From date"), FromDatePicker.SelectedDate?.ToString("dd/MM/yyyy"))
+                .AddInfo(UiText.T("إلى تاريخ", "To date"), ToDatePicker.SelectedDate?.ToString("dd/MM/yyyy"))
+                .AddInfo(UiText.T("الرصيد الافتتاحي", "Opening balance"), OpeningText.Text)
+                .AddInfo(UiText.T("إجمالي المدين", "Total debit"), DebitText.Text)
+                .AddInfo(UiText.T("إجمالي الدائن", "Total credit"), CreditText.Text)
+                .AddInfo(UiText.T("الرصيد الختامي", "Closing balance"), ClosingText.Text);
+            var headers = new[]
             {
-                MessageBox.Show(UiText.T("لا توجد حركات لتصديرها.", "There are no transactions to export."));
-                return;
-            }
-
-            var dialog = new SaveFileDialog
-            {
-                Filter = "Excel File (*.xlsx)|*.xlsx",
-                FileName = $"UserStatement_{_userId}_{DateTime.Now:yyyyMMdd_HHmm}.xlsx"
+                UiText.T("التاريخ", "Date"), UiText.T("رقم القيد", "Entry number"), UiText.T("البيان", "Description"),
+                UiText.T("المرجع", "Reference"), UiText.T("نوع المرجع", "Reference type"), UiText.T("رقم المرجع", "Reference ID"),
+                UiText.T("المبلغ", "Document amount"), UiText.T("طريقة الدفع", "Payment method"), UiText.T("نوع المستند", "Document type"),
+                UiText.T("مدين", "Debit"), UiText.T("دائن", "Credit"), UiText.T("الرصيد الجاري", "Running balance")
             };
-
-            if (dialog.ShowDialog() != true)
-                return;
-
-            try
+            report.Sections.Add(ReportSection.Create(headers, rows, row => new object?[]
             {
-                var branding = DocumentPrintRuntime.Branding();
-                using var workbook = new XLWorkbook();
-                var isSupplier = _statementRole == UserRole.Supplier;
-                var partyLabel = isSupplier
-                    ? UiText.T("المورد", "Supplier")
-                    : _statementRole == UserRole.Customer
-                        ? UiText.T("العميل", "Customer")
-                        : UiText.T("الحساب", "Account");
-                var reportTitle = UiText.T("كشف الحساب", "Account Statement");
-                var sheet = workbook.Worksheets.Add(reportTitle);
-                sheet.RightToLeft = !UiText.IsEnglish;
-                const int columnCount = 12;
-                sheet.Range(1, 1, 1, columnCount).Merge();
-                sheet.Cell(1, 1).Value = reportTitle;
-                sheet.Range(2, 1, 2, columnCount).Merge();
-                sheet.Cell(2, 1).Value = branding.DisplayName;
-                sheet.Range(3, 1, 3, columnCount).Merge();
-                sheet.Cell(3, 1).Value = string.Join(" | ", new[] { branding.Address, branding.Phone }.Where(x => !string.IsNullOrWhiteSpace(x)));
-                sheet.Range(4, 1, 4, columnCount).Merge();
-                sheet.Cell(4, 1).Value = string.IsNullOrWhiteSpace(branding.TaxNumber)
-                    ? string.Empty
-                    : UiText.T("الرقم الضريبي: ", "Tax number: ") + branding.TaxNumber;
-                sheet.Range(5, 1, 5, columnCount).Merge();
-                sheet.Cell(5, 1).Value = UserSummaryText.Text;
-
-                var summaryLabels = new[]
-                {
-                    UiText.T("من تاريخ", "From date"),
-                    UiText.T("إلى تاريخ", "To date"),
-                    UiText.T("الرصيد الافتتاحي", "Opening balance"),
-                    UiText.T("إجمالي المدين", "Total debit"),
-                    UiText.T("إجمالي الدائن", "Total credit"),
-                    UiText.T("الرصيد الختامي", "Closing balance")
-                };
-                var opening = decimal.TryParse(OpeningText.Text, NumberStyles.Any, CultureInfo.CurrentCulture, out var openingValue)
-                    ? openingValue
-                    : 0m;
-                var debit = decimal.TryParse(DebitText.Text, NumberStyles.Any, CultureInfo.CurrentCulture, out var debitValue)
-                    ? debitValue
-                    : 0m;
-                var credit = decimal.TryParse(CreditText.Text, NumberStyles.Any, CultureInfo.CurrentCulture, out var creditValue)
-                    ? creditValue
-                    : 0m;
-                var closing = decimal.TryParse(ClosingText.Text, NumberStyles.Any, CultureInfo.CurrentCulture, out var closingValue)
-                    ? closingValue
-                    : 0m;
-                var summaryValues = new object[]
-                {
-                    FromDatePicker.SelectedDate?.ToString("yyyy-MM-dd") ?? string.Empty,
-                    ToDatePicker.SelectedDate?.ToString("yyyy-MM-dd") ?? string.Empty,
-                    opening,
-                    debit,
-                    credit,
-                    closing
-                };
-
-                for (var summaryIndex = 0; summaryIndex < summaryLabels.Length; summaryIndex++)
-                {
-                    var startColumn = summaryIndex * 2 + 1;
-                    sheet.Range(6, startColumn, 6, startColumn + 1).Merge();
-                    sheet.Range(7, startColumn, 7, startColumn + 1).Merge();
-                    sheet.Cell(6, startColumn).Value = summaryLabels[summaryIndex];
-                    sheet.Cell(7, startColumn).Value = summaryIndex < 2
-                        ? summaryValues[summaryIndex]?.ToString() ?? string.Empty
-                        : (decimal)summaryValues[summaryIndex];
-                }
-                var headers = new[]
-                {
-                    UiText.T("التاريخ", "Date"), UiText.T("رقم القيد", "Entry number"), UiText.T("البيان", "Description"),
-                    UiText.T("المرجع", "Reference"), UiText.T("نوع المرجع", "Reference type"), UiText.T("رقم المرجع", "Reference ID"),
-                    UiText.T("المبلغ", "Document amount"), UiText.T("طريقة الدفع", "Payment method"), UiText.T("نوع المستند", "Document type"),
-                    UiText.T("مدين", "Debit"), UiText.T("دائن", "Credit"), UiText.T("الرصيد الجاري", "Running balance")
-                };
-
-                const int headerRow = 10;
-                for (var i = 0; i < headers.Length; i++)
-                    sheet.Cell(headerRow, i + 1).Value = headers[i];
-
-                for (var rowIndex = 0; rowIndex < rows.Count; rowIndex++)
-                {
-                    var row = rows[rowIndex];
-                    var excelRow = headerRow + rowIndex + 1;
-                    sheet.Cell(excelRow, 1).Value = row.EntryDate;
-                    sheet.Cell(excelRow, 2).Value = row.EntryNumber;
-                    sheet.Cell(excelRow, 3).Value = LocalizeExportDescription(row.Description);
-                    sheet.Cell(excelRow, 4).Value = LocalizeExportText(row.Reference);
-                    sheet.Cell(excelRow, 5).Value = LocalizeExportReferenceType(row.ReferenceType);
-                    sheet.Cell(excelRow, 6).Value = row.ReferenceId ?? 0;
-                    sheet.Cell(excelRow, 7).Value = row.DocumentAmount ?? 0m;
-                    sheet.Cell(excelRow, 8).Value = LocalizeExportPaymentMethod(row.PaymentMethod);
-                    sheet.Cell(excelRow, 9).Value = LocalizeExportDocumentType(row.DocumentType);
-                    sheet.Cell(excelRow, 10).Value = row.Debit;
-                    sheet.Cell(excelRow, 11).Value = row.Credit;
-                    sheet.Cell(excelRow, 12).Value = row.RunningBalance;
-                }
-
-                var usedRange = sheet.Range(headerRow, 1, headerRow + rows.Count, headers.Length);
-                usedRange.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
-                usedRange.Style.Alignment.WrapText = true;
-                sheet.Row(headerRow).Style.Font.Bold = true;
-                sheet.Row(headerRow).Style.Fill.BackgroundColor = XLColor.FromHtml("#0F766E");
-                sheet.Row(headerRow).Style.Font.FontColor = XLColor.White;
-                sheet.Row(headerRow).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-                sheet.Range(headerRow + 1, 1, headerRow + rows.Count, headers.Length)
-                    .Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-                foreach (var textColumn in new[] { 3, 4, 5, 8, 9 })
-                    sheet.Column(textColumn).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
-                sheet.Column(1).Style.DateFormat.Format = "yyyy-MM-dd";
-                sheet.Columns(7, 7).Style.NumberFormat.Format = "#,##0.00";
-                sheet.Columns(10, 12).Style.NumberFormat.Format = "#,##0.00";
-                var columnWidths = new[] { 12d, 12d, 24d, 16d, 12d, 12d, 13d, 13d, 14d, 13d, 13d, 14d };
-                for (var columnIndex = 0; columnIndex < columnWidths.Length; columnIndex++)
-                    sheet.Column(columnIndex + 1).Width = columnWidths[columnIndex];
-                sheet.Row(1).Height = 26;
-                sheet.Row(5).Height = 24;
-                sheet.Row(6).Height = 21;
-                sheet.Row(7).Height = 23;
-                sheet.Row(headerRow).Height = 28;
-                sheet.Range(headerRow, 1, headerRow + rows.Count, headers.Length).SetAutoFilter();
-                sheet.SheetView.FreezeRows(headerRow);
-                sheet.PageSetup.PageOrientation = XLPageOrientation.Landscape;
-                sheet.PageSetup.PaperSize = XLPaperSize.A4Paper;
-                sheet.PageSetup.FitToPages(1, 0);
-                sheet.PageSetup.Margins.Left = 0.25;
-                sheet.PageSetup.Margins.Right = 0.25;
-                sheet.PageSetup.Margins.Top = 0.5;
-                sheet.PageSetup.Margins.Bottom = 0.5;
-                sheet.PageSetup.SetRowsToRepeatAtTop(headerRow, headerRow);
-                sheet.PageSetup.PrintAreas.Add(sheet.Range(1, 1, headerRow + rows.Count, headers.Length).RangeAddress.ToString());
-                sheet.PageSetup.Header.Center.AddText(reportTitle);
-                sheet.PageSetup.Footer.Center.AddText(branding.Footer ?? string.Empty);
-                sheet.Range(1, 1, 1, headers.Length).Style.Font.Bold = true;
-                sheet.Range(1, 1, 1, headers.Length).Style.Font.FontSize = 16;
-                sheet.Range(1, 1, 1, headers.Length).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-                sheet.Range(2, 1, 7, headers.Length).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-                sheet.Range(5, 1, 7, headers.Length).Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
-                sheet.Range(5, 1, 7, headers.Length).Style.Border.InsideBorder = XLBorderStyleValues.Thin;
-                sheet.Range(5, 1, 5, headers.Length).Style.Fill.BackgroundColor = XLColor.FromHtml("#0F766E");
-                sheet.Range(5, 1, 5, headers.Length).Style.Font.FontColor = XLColor.White;
-                sheet.Range(5, 1, 5, headers.Length).Style.Font.Bold = true;
-                sheet.Range(5, 1, 5, headers.Length).Style.Font.FontSize = 13;
-                sheet.Range(6, 1, 6, headers.Length).Style.Fill.BackgroundColor = XLColor.FromHtml("#E6F4F1");
-                sheet.Range(6, 1, 6, headers.Length).Style.Font.Bold = true;
-                sheet.Range(7, 1, 7, headers.Length).Style.Font.Bold = true;
-                sheet.Range(6, 1, 7, headers.Length).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-                workbook.SaveAs(dialog.FileName);
-
-                MessageBox.Show(UiText.T("تم تصدير كشف الحساب بنجاح.", "The account statement was exported successfully."));
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"{UiText.T("تعذر تصدير كشف الحساب", "Could not export the account statement")}: {ex.Message}",
-                    UiText.T("خطأ", "Error"), MessageBoxButton.OK, MessageBoxImage.Error);
-            }
+                row.EntryDate, row.EntryNumber, LocalizeExportDescription(row.Description), LocalizeExportText(row.Reference),
+                LocalizeExportReferenceType(row.ReferenceType), row.ReferenceId, row.DocumentAmount,
+                LocalizeExportPaymentMethod(row.PaymentMethod), LocalizeExportDocumentType(row.DocumentType),
+                row.Debit, row.Credit, row.RunningBalance
+            }));
+            return report;
         }
 
         private static string LocalizeExportText(string? value)
@@ -482,28 +339,7 @@ namespace RaccoonWarehouse
         }
 
         private void PrintBtn_Click(object sender, RoutedEventArgs e)
-        {
-            if (GetVisibleRows().Count == 0)
-            {
-                MessageBox.Show(UiText.T("لا توجد حركات للطباعة.", "There are no transactions to print."));
-                return;
-            }
-
-            try
-            {
-                var printDialog = new PrintDialog();
-                if (printDialog.ShowDialog() != true)
-                    return;
-
-                StatementGrid.UpdateLayout();
-                printDialog.PrintVisual(StatementGrid, $"User Statement - {UserSummaryText.Text}");
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"{UiText.T("تعذرت طباعة كشف الحساب", "Could not print the account statement")}: {ex.Message}",
-                    UiText.T("خطأ", "Error"), MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-        }
+            => AccountingReportExporter.Show(PreviewAction.Print, BuildReport, this);
 
         private async void StatementGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
         {

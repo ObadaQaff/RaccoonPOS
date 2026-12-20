@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using RaccoonWarehouse.Domain.Accounting.Enums;
@@ -45,6 +46,46 @@ namespace RaccoonWarehouse.Domain.Accounting.Accounts
 
             var candidate = $"{numericPrefix}{childIndex.ToString(CultureInfo.InvariantCulture)}";
             return candidate.PadRight(CodeLength, '0');
+        }
+
+        /// <summary>
+        /// Next free child code under parentCode. Uses P1..P9 first; when all nine
+        /// are taken it continues with P01..P09, then P001..P009 ... (never collides
+        /// with the parent's own code or with any sibling's subtree). Null = no room left.
+        /// </summary>
+        public static string? NextChildCode(string parentCode, IEnumerable<string?> existingCodes)
+        {
+            var prefix = NormalizePrefix(parentCode);
+            var used = new HashSet<string>(
+                existingCodes.Where(c => !string.IsNullOrWhiteSpace(c)).Select(c => c!.Trim()),
+                StringComparer.Ordinal);
+
+            for (var zeros = 0; prefix.Length + zeros + 1 <= CodeLength; zeros++)
+            {
+                for (var digit = 1; digit <= 9; digit++)
+                {
+                    var candidate = (prefix + new string('0', zeros) + digit.ToString(CultureInfo.InvariantCulture))
+                        .PadRight(CodeLength, '0');
+                    if (!used.Contains(candidate))
+                        return candidate;
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// A manually typed child code must be 10 digits, start with the parent's
+        /// prefix and differ from the parent's own code.
+        /// </summary>
+        public static bool IsValidChildCode(string? code, string parentCode)
+        {
+            if (!IsFlatAccountCode(code))
+                return false;
+
+            var prefix = NormalizePrefix(parentCode);
+            return code!.StartsWith(prefix, StringComparison.Ordinal)
+                   && code.TrimEnd('0').Length > prefix.Length;
         }
 
         public static bool IsFlatAccountCode(string? code)

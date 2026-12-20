@@ -5,6 +5,7 @@ using RaccoonWarehouse.Application.Service.Generic;
 using RaccoonWarehouse.Application.Service.Users;
 using RaccoonWarehouse.Core.Common;
 using RaccoonWarehouse.Core.Interface;
+using RaccoonWarehouse.Core.Permissions;
 using RaccoonWarehouse.Data;
 using RaccoonWarehouse.Domain.Enums;
 using RaccoonWarehouse.Domain.FinancialTransactions;
@@ -16,6 +17,9 @@ using RaccoonWarehouse.Domain.Reports.Financial.Filters;
 using RaccoonWarehouse.Domain.Reports.Sales.Dtos;
 using RaccoonWarehouse.Domain.Users;
 using RaccoonWarehouse.Domain.Vouchers;
+using RaccoonWarehouse.Domain.Accounting.Enums;
+using RaccoonWarehouse.Domain.Accounting.JournalEntries;
+using RaccoonWarehouse.Domain.Settings;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -31,20 +35,23 @@ namespace RaccoonWarehouse.Application.Service.FinancialTransactions
         private readonly IMapper _mapper;
         private IUserSession _userSession;
         private readonly IAccountingService? _accountingService;
+        private readonly IPermissionService _permissions;
 
-        public FinancialTransactionService(ApplicationDbContext context, IUOW uow, IMapper mapper, IUserSession userSession) : this(context, uow, mapper, userSession, null)
-        {
-        }
-
-        public FinancialTransactionService(ApplicationDbContext context, IUOW uow, IMapper mapper, IUserSession userSession, IAccountingService? accountingService) : base(context, uow, mapper)
+        public FinancialTransactionService(ApplicationDbContext context, IUOW uow, IMapper mapper,
+            IUserSession userSession, IAccountingService? accountingService, IPermissionService permissions) : base(context, uow, mapper)
         {
             _userSession = userSession;
             _uow = uow;
             _mapper = mapper;
             _accountingService = accountingService;
+            _permissions = permissions;
         }
         public async Task<Result<FinancialTransactionReadDto>> PostAsync(FinancialPostDto dto)
         {
+            if (dto.CashierSessionId.HasValue
+                && !_permissions.HasPermission("Sales.PointOfSale.CashOperations", PermissionLevel.Manage))
+                return Result<FinancialTransactionReadDto>.Fail("Permission denied for POS cash operations.");
+
             // 1) Validations
             if (dto.Amount <= 0)
                 return Result<FinancialTransactionReadDto>.Fail("Amount must be greater than zero.");
@@ -144,6 +151,17 @@ namespace RaccoonWarehouse.Application.Service.FinancialTransactions
 
             if (!transactions.Any())
                 return Result.Ok("No transactions found to void.");
+
+            // Check every transaction's entry can be reversed before voiding any of them.
+            if (_accountingService != null)
+            {
+                foreach (var transaction in transactions)
+                {
+                    var editable = await _accountingService.EnsureDocumentEditableAsync("FinancialTransaction", transaction.Id, null);
+                    if (!editable.Success)
+                        return Result.Fail(editable.Message);
+                }
+            }
 
             var jordanTimeZone = TimeZoneInfo.FindSystemTimeZoneById("Jordan Standard Time");
 
@@ -541,64 +559,73 @@ namespace RaccoonWarehouse.Application.Service.FinancialTransactions
             var from = filter.From.Date;
             var to = filter.To.Date.AddDays(1).AddTicks(-1);
 
-            // =========================
-            // 1) Revenue/COGS from Invoices
-            // =========================
-            var invoiceRepo = _uow.GetRepository<Invoice>();
+            // Read the posted ledger, like the trial balance: posted entries only, reversals excluded.
+            var defaults = new Dictionary<string, string>
+            {
+                [AccountingService.SalesRevenueAccountCodeKey] = "4110000000",
+                [AccountingService.SalesReturnsAccountCodeKey] = "4120000000",
+                [AccountingService.SalesDiscountAccountCodeKey] = "4130000000",
+                [AccountingService.CostOfGoodsSoldAccountCodeKey] = "5110000000"
+            };
+            var keys = defaults.Keys.ToList();
+            var configured = await _uow.GetRepository<AppSetting>().GetAllAsQueryable()
+                .Where(x => keys.Contains(x.Key))
+                .ToDictionaryAsync(x => x.Key, x => x.Value);
+            string Code(string key) => configured.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value) ? value.Trim() : defaults[key];
 
-            var invQ = invoiceRepo.GetAllAsQueryable()
-                .Where(x => x.CreatedDate >= from && x.CreatedDate <= to);
+            var salesCode = Code(AccountingService.SalesRevenueAccountCodeKey);
+            var returnsCode = Code(AccountingService.SalesReturnsAccountCodeKey);
+            var discountCode = Code(AccountingService.SalesDiscountAccountCodeKey);
+            var cogsCode = Code(AccountingService.CostOfGoodsSoldAccountCodeKey);
 
-            if (filter.CashierId.HasValue)
-                invQ = invQ.Where(x => x.CasherId == filter.CashierId.Value);
+            var postedStatus = JournalEntryStatus.Posted;
+            var lines = _uow.GetRepository<JournalEntryLine>().GetAllAsQueryable()
+                .Where(x => x.JournalEntry.Status == postedStatus
+                         && x.JournalEntry.ReferenceType != "Reversal"
+                         && x.JournalEntry.EntryDate >= from && x.JournalEntry.EntryDate <= to
+                         && (x.Account.AccountType == AccountType.Revenue || x.Account.AccountType == AccountType.Expense));
 
-            if (filter.CashierSessionId.HasValue)
-                invQ = invQ.Where(x => x.CashierSessionId == filter.CashierSessionId.Value);
+            if (filter.CashierId.HasValue || filter.CashierSessionId.HasValue)
+            {
+                var invoices = _uow.GetRepository<Invoice>().GetAllAsQueryable();
+                if (filter.CashierId.HasValue)
+                    invoices = invoices.Where(i => i.CasherId == filter.CashierId.Value);
+                if (filter.CashierSessionId.HasValue)
+                    invoices = invoices.Where(i => i.CashierSessionId == filter.CashierSessionId.Value);
+                var invoiceIds = invoices.Select(i => i.Id);
+                lines = lines.Where(x => x.JournalEntry.ReferenceType == "Invoice"
+                                      && x.JournalEntry.ReferenceId.HasValue
+                                      && invoiceIds.Contains(x.JournalEntry.ReferenceId.Value));
+            }
 
-            // Only sale/return invoices affect P&L (adjust if you have other types)
-            var salesQ = invQ.Where(x => x.InvoiceType == InvoiceType.Sale);
-            var returnsQ = invQ.Where(x => x.InvoiceType == InvoiceType.Return);
+            var accounts = await lines
+                .GroupBy(x => new { x.AccountId, x.Account.Code, x.Account.Name, x.Account.AccountType })
+                .Select(g => new { g.Key.Code, g.Key.Name, g.Key.AccountType, Debit = g.Sum(x => x.Debit), Credit = g.Sum(x => x.Credit) })
+                .ToListAsync();
 
-            var totalSales = await salesQ.SumAsync(x => (decimal?)x.SubTotal) ?? 0m;
-            var totalDiscounts = await salesQ.SumAsync(x => (decimal?)(x.DiscountAmount ?? 0m)) ?? 0m;
+            decimal CreditBalance(string code) => accounts.Where(a => a.Code == code).Sum(a => a.Credit - a.Debit);
+            decimal DebitBalance(string code) => accounts.Where(a => a.Code == code).Sum(a => a.Debit - a.Credit);
 
-            var totalReturns = 0m;
-            if (filter.IncludeReturns)
-                totalReturns = await returnsQ.SumAsync(x => (decimal?)x.SubTotal) ?? 0m;
-
-            // ✅ NetSales rule (قبل الضريبة)
-            var netSales = (totalSales - totalReturns) - totalDiscounts;
-
-            // COGS (نحسبها من Invoice.TotalCOGS لو موجودة ومخزنة)
-            var totalCogs = await salesQ.SumAsync(x => (decimal?)x.TotalCOGS) ?? 0m;
-
+            var totalSales = CreditBalance(salesCode);
+            var totalReturns = filter.IncludeReturns ? DebitBalance(returnsCode) : 0m;
+            var totalDiscounts = DebitBalance(discountCode);
+            var netSales = totalSales - totalReturns - totalDiscounts;
+            var totalCogs = DebitBalance(cogsCode);
             var grossProfit = netSales - totalCogs;
 
-            // =========================
-            // 2) Expenses from FinancialTransactions (OUT)
-            // =========================
-            var ftRepo = _uow.GetRepository<FinancialTransaction>();
+            var mainCodes = new HashSet<string> { salesCode, returnsCode, discountCode, cogsCode };
+            var otherIncome = accounts
+                .Where(a => a.AccountType == AccountType.Revenue && !mainCodes.Contains(a.Code))
+                .Select(a => new { a.Code, a.Name, Amount = a.Credit - a.Debit })
+                .Where(a => a.Amount != 0).OrderBy(a => a.Code).ToList();
+            var expenses = accounts
+                .Where(a => a.AccountType == AccountType.Expense && !mainCodes.Contains(a.Code))
+                .Select(a => new { a.Code, a.Name, Amount = a.Debit - a.Credit })
+                .Where(a => a.Amount != 0).OrderBy(a => a.Code).ToList();
 
-            var ftQ = ftRepo.GetAllAsQueryable()
-                .Where(x => x.TransactionDate >= from && x.TransactionDate <= to)
-                .Where(x => x.Direction == TransactionDirection.Out)
-                .Where(x => x.SourceType == FinancialSourceType.Expense);
-
-            if (!filter.IncludeVoidedTransactions)
-                ftQ = ftQ.Where(x => x.Status != FinancialTransactionStatus.Voided); // عدّل اسم الحقل إذا مختلف
-
-            if (filter.CashierId.HasValue)
-                ftQ = ftQ.Where(x => x.CashierId == filter.CashierId.Value);
-
-            if (filter.CashierSessionId.HasValue)
-                ftQ = ftQ.Where(x => x.CashierSessionId == filter.CashierSessionId.Value);
-
-            var expensesList = await ftQ.ToListAsync();
-
-            // Normalize expense amounts (لو عندك سالب/موجب)
-            decimal totalExpenses = expensesList.Sum(x => Math.Abs(x.Amount));
-
-            var netProfit = grossProfit - totalExpenses;
+            var totalOtherIncome = otherIncome.Sum(a => a.Amount);
+            var totalExpenses = expenses.Sum(a => a.Amount);
+            var netProfit = grossProfit + totalOtherIncome - totalExpenses;
 
             decimal grossMargin = netSales == 0 ? 0 : Math.Round((grossProfit / netSales) * 100m, 2);
             decimal netMargin = netSales == 0 ? 0 : Math.Round((netProfit / netSales) * 100m, 2);
@@ -609,20 +636,14 @@ namespace RaccoonWarehouse.Application.Service.FinancialTransactions
                 TotalReturns = totalReturns,
                 TotalDiscounts = totalDiscounts,
                 NetSales = netSales,
-
                 TotalCOGS = totalCogs,
                 GrossProfit = grossProfit,
-
                 TotalExpenses = totalExpenses,
                 NetProfit = netProfit,
-
                 GrossMarginPercent = grossMargin,
                 NetMarginPercent = netMargin
             };
 
-            // =========================
-            // 3) Rows breakdown
-            // =========================
             var rows = new List<ProfitLossRowDto>
             {
                 new ProfitLossRowDto{ Section="Revenue", Item="Sales Before Tax", Amount=totalSales },
@@ -634,26 +655,11 @@ namespace RaccoonWarehouse.Application.Service.FinancialTransactions
                 new ProfitLossRowDto{ Section="COGS", Item="Gross Profit", Amount= grossProfit },
             };
 
-            // Expenses breakdown by SourceType
-            var bySource = expensesList
-                .GroupBy(x => x.SourceType)
-                .Select(g => new
-                {
-                    SourceType = g.Key.ToString(),
-                    Amount = g.Sum(x => Math.Abs(x.Amount))
-                })
-                .OrderByDescending(x => x.Amount)
-                .ToList();
+            foreach (var a in otherIncome)
+                rows.Add(new ProfitLossRowDto { Section = "Other Income", Item = $"{a.Code} - {a.Name}", Amount = a.Amount });
 
-            foreach (var s in bySource)
-            {
-                rows.Add(new ProfitLossRowDto
-                {
-                    Section = "Expenses",
-                    Item = s.SourceType,
-                    Amount = -s.Amount
-                });
-            }
+            foreach (var a in expenses)
+                rows.Add(new ProfitLossRowDto { Section = "Expenses", Item = $"{a.Code} - {a.Name}", Amount = -a.Amount });
 
             rows.Add(new ProfitLossRowDto { Section = "Expenses", Item = "Total Expenses", Amount = -totalExpenses });
             rows.Add(new ProfitLossRowDto { Section = "Other", Item = "Net Profit", Amount = netProfit });
@@ -751,6 +757,9 @@ namespace RaccoonWarehouse.Application.Service.FinancialTransactions
             var invoices = await invoiceRepo.GetAllAsQueryable()
                 .Where(x => x.CreatedDate >= fromDate && x.CreatedDate <= toDate)
                 .Where(x => x.InvoiceType == InvoiceType.Sale)
+                .Where(x => x.Status == null ||
+                            x.Status == InvoiceStatus.Completed ||
+                            x.Status == InvoiceStatus.Posted)
                 .Select(x => new { x.Id, x.SubTotal, Discount = x.DiscountAmount ?? 0m })
                 .ToListAsync();
 

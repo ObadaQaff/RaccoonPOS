@@ -1,6 +1,7 @@
 using RaccoonWarehouse.Application.Service.Accounting;
 using RaccoonWarehouse.Application.Service.Settings;
 using RaccoonWarehouse.Common.Loading;
+using IPermissionService = RaccoonWarehouse.Core.Permissions.IPermissionService;
 using RaccoonWarehouse.Domain.Accounting.Enums;
 using RaccoonWarehouse.Domain.Accounting.JournalEntries.DTOs;
 using RaccoonWarehouse.Domain.Enums;
@@ -13,6 +14,9 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using RaccoonWarehouse.Helpers.Reports;
+using System.Collections.Generic;
+using System.Linq;
 
 namespace RaccoonWarehouse.Accounting
 {
@@ -22,6 +26,7 @@ namespace RaccoonWarehouse.Accounting
         private readonly IAccountingFeatureService _featureService;
         private readonly ILoadingService _loadingService;
         private readonly SourceDocumentNavigationService _sourceDocumentNavigationService;
+        private readonly IPermissionService? _permissions;
         private int? _initialEntryId;
 
         public ObservableCollection<JournalEntryListItem> Entries { get; } = new();
@@ -30,8 +35,12 @@ namespace RaccoonWarehouse.Accounting
             IAccountingService accountingService,
             IAccountingFeatureService featureService,
             ILoadingService loadingService,
-            SourceDocumentNavigationService sourceDocumentNavigationService)
+            SourceDocumentNavigationService sourceDocumentNavigationService,
+            IPermissionService? permissions = null)
         {
+            // GeneralLedgerReport builds this window with "new" (4 arguments), so fall back to the app container.
+            _permissions = permissions
+                ?? (System.Windows.Application.Current as RaccoonWarehouse.App)?.ServiceProvider.GetService(typeof(IPermissionService)) as IPermissionService;
             _accountingService = accountingService;
             _featureService = featureService;
             _loadingService = loadingService;
@@ -108,6 +117,7 @@ namespace RaccoonWarehouse.Accounting
 
                 if (!result.Success)
                 {
+                    _loadingService.Hide();
                     MessageBox.Show(result.Message ?? UiText.T("تعذر تحميل سجل القيود.", "Failed to load journal entries."));
                     return;
                 }
@@ -142,6 +152,7 @@ namespace RaccoonWarehouse.Accounting
             }
             catch (Exception ex)
             {
+                _loadingService.Hide();
                 MessageBox.Show($"{UiText.T("حدث خطأ أثناء تحميل سجل القيود", "An error occurred while loading journal entries")}: {ex.Message}");
             }
             finally
@@ -152,6 +163,11 @@ namespace RaccoonWarehouse.Accounting
 
         private async void ReverseSelectedBtn_Click(object sender, RoutedEventArgs e)
         {
+            if (_permissions != null && !_permissions.Can("Accounting.FinancialTransactions", PermissionOperation.Delete))
+            {
+                MessageBox.Show(UiText.T("ليس لديك صلاحية لتنفيذ هذه العملية.", "You do not have permission to perform this operation."), UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
             if (JournalEntriesGrid.SelectedItem is not JournalEntryListItem selected)
             {
                 MessageBox.Show(UiText.T("يرجى اختيار قيد أولاً.", "Please select an entry first."));
@@ -182,6 +198,7 @@ namespace RaccoonWarehouse.Accounting
                 var result = await _accountingService.ReverseJournalEntryAsync(selected.Id, reason);
                 if (!result.Success)
                 {
+                    _loadingService.Hide();
                     MessageBox.Show(result.Message ?? UiText.T("تعذر عكس القيد.", "Failed to reverse the entry."));
                     return;
                 }
@@ -195,6 +212,7 @@ namespace RaccoonWarehouse.Accounting
             }
             catch (Exception ex)
             {
+                _loadingService.Hide();
                 MessageBox.Show($"{UiText.T("حدث خطأ أثناء عكس القيد", "An error occurred while reversing the entry")}: {ex.Message}");
             }
             finally
@@ -234,7 +252,7 @@ namespace RaccoonWarehouse.Accounting
             if (JournalEntriesGrid.SelectedItem is not JournalEntryListItem selected)
                 return;
 
-            EntryCreatedDateText.Text = selected.CreatedDate.ToString("yyyy-MM-dd HH:mm");
+            EntryCreatedDateText.Text = selected.CreatedDate.ToString("yyyy-MM-dd hh:mm tt", System.Globalization.CultureInfo.InvariantCulture);
             EntryPaymentMethodText.Text = selected.PaymentDetails.Count == 0
                 ? UiText.T("غير متوفر", "Not available")
                 : string.Join("، ", selected.PaymentDetails
@@ -284,6 +302,22 @@ namespace RaccoonWarehouse.Accounting
         private void BackBtn_Click(object sender, RoutedEventArgs e)
         {
             Close();
+        }
+
+        private void ExportBtn_Click(object sender, RoutedEventArgs e)
+            => AccountingReportExporter.Run(sender, BuildReport, this);
+
+        private ReportData BuildReport()
+        {
+            var report = new ReportData { Title = "سجل القيود", FileName = "JournalEntries" }
+                .AddInfo("من تاريخ", FromDatePicker.SelectedDate?.ToString("dd/MM/yyyy"))
+                .AddInfo("إلى تاريخ", ToDatePicker.SelectedDate?.ToString("dd/MM/yyyy"))
+                .AddInfo("الحالة", StatusComboBox.Text)
+                .AddInfo("بحث بالحساب", AccountSearchTextBox.Text)
+                .AddInfo("بحث بالمرجع", ReferenceSearchTextBox.Text)
+                .AddInfo("النتائج", ResultCountText.Text);
+            report.Sections.Add(AccountingReportExporter.FromDataGrid(JournalEntriesGrid));
+            return report;
         }
 
         private async void JournalEntriesGrid_MouseDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)

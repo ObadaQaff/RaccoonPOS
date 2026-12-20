@@ -165,7 +165,7 @@ public partial class InsuranceInvoiceWindow : Window
             return;
         if (_userSession.CurrentCashierSession is not CashierSessionReadDto session)
         {
-            MessageBox.Show(UiText.T("لا توجد جلسة كاشير مفتوحة.", "There is no open cashier session."));
+            MessageBox.Show(UiText.T("لا توجد جلسة الصيدلي مفتوحة.", "There is no open pharmacist session."));
             return;
         }
         _loading.Show();

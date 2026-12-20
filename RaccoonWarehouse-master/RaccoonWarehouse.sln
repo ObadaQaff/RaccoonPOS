@@ -17,6 +17,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RaccoonWarehouse.Tests", ".
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "RaccoonWarehouse.Modules.Reports", "..\RaccoonWarehouse.Modules.Reports\RaccoonWarehouse.Modules.Reports.csproj", "{3A959B75-CEDB-4AA3-9FBA-72D2747BE5A5}"
 EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "RaccoonWarehouse.ImportTool", "..\RaccoonWarehouse.ImportTool\RaccoonWarehouse.ImportTool.csproj", "{6F5A5C62-6B8A-4E1D-A70A-704D6E3A97F2}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -51,6 +53,10 @@ Global
 		{3A959B75-CEDB-4AA3-9FBA-72D2747BE5A5}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{3A959B75-CEDB-4AA3-9FBA-72D2747BE5A5}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{3A959B75-CEDB-4AA3-9FBA-72D2747BE5A5}.Release|Any CPU.Build.0 = Release|Any CPU
+		{6F5A5C62-6B8A-4E1D-A70A-704D6E3A97F2}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6F5A5C62-6B8A-4E1D-A70A-704D6E3A97F2}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6F5A5C62-6B8A-4E1D-A70A-704D6E3A97F2}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6F5A5C62-6B8A-4E1D-A70A-704D6E3A97F2}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

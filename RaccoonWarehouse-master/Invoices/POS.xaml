@@ -415,8 +415,22 @@
                                 <TextBlock Grid.Column="2" Text="فاتورة جديدة" Style="{StaticResource SidebarButtonText}"/>
                             </Grid>
                         </Button>
-                        <Button Style="{StaticResource SidebarSuccessBtn}"
-                                Click="OpenInsuranceInvoiceBtn_Click" ToolTip="فاتورة تأمين / Insurance invoice">
+                        <Button x:Name="PurchaseInvoiceBtn"
+                                Style="{StaticResource SidebarActionBtn}"
+                                Click="OpenPurchaseInvoiceBtn_Click"
+                                ToolTip="فاتورة مشتريات">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="8"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <iconPacks:PackIconMaterial Kind="CartPlus" Width="18" Height="18" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="2" Text="فاتورة مشتريات" Style="{StaticResource SidebarButtonText}"/>
+                            </Grid>
+                        </Button>
+                        <Button x:Name="InsuranceInvoiceBtn" Style="{StaticResource SidebarSuccessBtn}"
+                                Click="OpenInsuranceInvoiceBtn_Click" ToolTip="فاتورة تأمين">
                             <Grid>
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="8"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                 <iconPacks:PackIconMaterial Kind="ShieldPlus" Width="18" Height="18" VerticalAlignment="Center"/>
@@ -459,7 +473,7 @@
                                 <TextBlock Grid.Column="2" Text="إنهاء كاش" Style="{StaticResource SidebarButtonText}"/>
                             </Grid>
                         </Button>
-                        <Button Style="{StaticResource SidebarWarningBtn}"
+                        <Button x:Name="HoldSaleBtn" Style="{StaticResource SidebarWarningBtn}"
                                 Click="HoldSaleBtn_Click" ToolTip="انتظار (F5)">
                             <Grid>
                                 <Grid.ColumnDefinitions>
@@ -471,7 +485,7 @@
                                 <TextBlock Grid.Column="2" Text="انتظار" Style="{StaticResource SidebarButtonText}"/>
                             </Grid>
                         </Button>
-                        <Button Style="{StaticResource SidebarActionBtn}"
+                        <Button x:Name="ResumeHoldBtn" Style="{StaticResource SidebarActionBtn}"
                                 Click="ResumeHoldBtn_Click" ToolTip="استئناف (F6)">
                             <Grid>
                                 <Grid.ColumnDefinitions>
@@ -495,7 +509,7 @@
                                 <TextBlock Grid.Column="2" Text="طباعة" Style="{StaticResource SidebarButtonText}"/>
                             </Grid>
                         </Button>
-                        <Button Style="{StaticResource SidebarWarningBtn}"
+                        <Button x:Name="ExchangeItemBtn" Style="{StaticResource SidebarWarningBtn}"
                                 Click="ExchangeItemBtn_Click" ToolTip="استبدال (Shift+F2)">
                             <Grid>
                                 <Grid.ColumnDefinitions>
@@ -507,7 +521,7 @@
                                 <TextBlock Grid.Column="2" Text="استبدال" Style="{StaticResource SidebarButtonText}"/>
                             </Grid>
                         </Button>
-                        <Button Style="{StaticResource SidebarDangerBtn}"
+                        <Button x:Name="ReturnItemBtn" Style="{StaticResource SidebarDangerBtn}"
                                 Click="ReturnItemBtn_Click" ToolTip="مرتجع (F10)">
                             <Grid>
                                 <Grid.ColumnDefinitions>
@@ -519,7 +533,7 @@
                                 <TextBlock Grid.Column="2" Text="مرتجع" Style="{StaticResource SidebarButtonText}"/>
                             </Grid>
                         </Button>
-                        <Button Style="{StaticResource SidebarWarningBtn}"
+                        <Button x:Name="DiscountBtn" Style="{StaticResource SidebarWarningBtn}"
                                 Click="DiscountBtn_Click" ToolTip="خصم (F11)">
                             <Grid>
                                 <Grid.ColumnDefinitions>
@@ -531,7 +545,7 @@
                                 <TextBlock Grid.Column="2" Text="خصم" Style="{StaticResource SidebarButtonText}"/>
                             </Grid>
                         </Button>
-                        <Button Style="{StaticResource SidebarActionBtn}"
+                        <Button x:Name="OpenReceiptBtn" Style="{StaticResource SidebarActionBtn}"
                                 Click="OpenReceipt_Click" ToolTip="مقبوضات (F7)">
                             <Grid>
                                 <Grid.ColumnDefinitions>
@@ -543,7 +557,7 @@
                                 <TextBlock Grid.Column="2" Text="مقبوضات" Style="{StaticResource SidebarButtonText}"/>
                             </Grid>
                         </Button>
-                        <Button Style="{StaticResource SidebarDangerBtn}"
+                        <Button x:Name="OpenPaymentBtn" Style="{StaticResource SidebarDangerBtn}"
                                 Click="OpenPayment_Click" ToolTip="مدفوعات">
                             <Grid>
                                 <Grid.ColumnDefinitions>
@@ -567,7 +581,7 @@
                                 <TextBlock Grid.Column="2" Text="ملخص الشفت" Style="{StaticResource SidebarButtonText}"/>
                             </Grid>
                         </Button>
-                        <Button Style="{StaticResource SidebarActionBtn}"
+                        <Button x:Name="ChangePaymentMethodBtn" Style="{StaticResource SidebarActionBtn}"
                                 Click="ChangePaymentMethodBtn_Click"
                                 ToolTip="تغيير طريقة الدفع">
                             <Grid>
@@ -639,7 +653,7 @@
 
                     <!-- Cashier -->
                     <StackPanel Grid.Column="0" MinWidth="78" Margin="0,0,16,0" VerticalAlignment="Center">
-                        <TextBlock Text="الكاشير" FontSize="11" Foreground="{StaticResource AppMutedTextBrush}" Margin="0,0,0,2"/>
+                        <TextBlock Text="الصيدلي" FontSize="11" Foreground="{StaticResource AppMutedTextBrush}" Margin="0,0,0,2"/>
                         <TextBlock x:Name="CashierName" Text="{Binding CurrentCasherName}"
                                    FontSize="14" FontWeight="SemiBold"
                                    Foreground="{StaticResource AppTextBrush}"
@@ -797,6 +811,7 @@
                                 <Border Style="{StaticResource ShortcutChip}"><StackPanel Orientation="Horizontal"><TextBlock Text="F7" FontWeight="Bold" Foreground="{StaticResource AppPrimaryDarkBrush}"/><TextBlock Text="  Receipts" Margin="5,0,0,0" Foreground="{StaticResource AppTextBrush}"/></StackPanel></Border>
                                 <Border Style="{StaticResource ShortcutChip}"><StackPanel Orientation="Horizontal"><TextBlock Text="Ctrl+F7" FontWeight="Bold" Foreground="{StaticResource AppPrimaryDarkBrush}"/><TextBlock Text="  Payments" Margin="5,0,0,0" Foreground="{StaticResource AppTextBrush}"/></StackPanel></Border>
                                 <Border Style="{StaticResource ShortcutChip}"><StackPanel Orientation="Horizontal"><TextBlock Text="F8" FontWeight="Bold" Foreground="{StaticResource AppPrimaryDarkBrush}"/><TextBlock Text="  Product card" Margin="5,0,0,0" Foreground="{StaticResource AppTextBrush}"/></StackPanel></Border>
+                                <Border x:Name="PurchaseInvoiceShortcutChip" Style="{StaticResource ShortcutChip}"><StackPanel Orientation="Horizontal"><TextBlock Text="Ctrl+F8" FontWeight="Bold" Foreground="{StaticResource AppPrimaryDarkBrush}"/><TextBlock Text="  Purchase invoice" Margin="5,0,0,0" Foreground="{StaticResource AppTextBrush}"/></StackPanel></Border>
                                 <Border Style="{StaticResource ShortcutChip}"><StackPanel Orientation="Horizontal"><TextBlock Text="F9" FontWeight="Bold" Foreground="{StaticResource AppPrimaryDarkBrush}"/><TextBlock Text="  Print" Margin="5,0,0,0" Foreground="{StaticResource AppTextBrush}"/></StackPanel></Border>
                                 <Border Style="{StaticResource ShortcutChip}"><StackPanel Orientation="Horizontal"><TextBlock Text="F10" FontWeight="Bold" Foreground="#A33A4A"/><TextBlock Text="  Return" Margin="5,0,0,0" Foreground="{StaticResource AppTextBrush}"/></StackPanel></Border>
                                 <Border Style="{StaticResource ShortcutChip}"><StackPanel Orientation="Horizontal"><TextBlock Text="Ctrl+F10" FontWeight="Bold" Foreground="{StaticResource AppPrimaryDarkBrush}"/><TextBlock Text="  Shift report" Margin="5,0,0,0" Foreground="{StaticResource AppTextBrush}"/></StackPanel></Border>

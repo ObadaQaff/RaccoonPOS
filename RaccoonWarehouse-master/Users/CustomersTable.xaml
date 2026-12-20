@@ -234,7 +234,8 @@
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="رقم المستخدم" Binding="{Binding UserNumber}" Width="110"/>
                         <DataGridTextColumn Header="الاسم" Binding="{Binding Name}" Width="2*"/>
-                        <DataGridTextColumn Header="الدور" Binding="{Binding Role}" Width="1.1*"/>
+                        <DataGridTextColumn xmlns:localization="clr-namespace:RaccoonWarehouse.Localization"
+                                            Header="الدور" Binding="{Binding Role, Mode=OneWay, Converter={x:Static localization:UserRoleDisplayConverter.Instance}}" Width="1.1*"/>
                         <DataGridTextColumn Header="الهاتف" Binding="{Binding PhoneNumber}" Width="1.2*"/>
                         <DataGridTextColumn Header="الحد الائتماني" Binding="{Binding CreditLimit, StringFormat={}{0:N2}}" Width="1.2*"/>
                         <DataGridTextColumn Header="الرصيد الحالي" Binding="{Binding CurrentBalance, StringFormat={}{0:N2}}" Width="1.2*"/>

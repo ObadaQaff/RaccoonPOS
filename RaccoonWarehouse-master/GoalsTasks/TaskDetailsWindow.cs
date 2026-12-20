@@ -1,14 +1,13 @@
 using Microsoft.Win32;
 using RaccoonWarehouse.Core.GoalsTasks;
 using RaccoonWarehouse.Core.Permissions;
+using RaccoonWarehouse.Application.Service.Users;
 using RaccoonWarehouse.Domain.Enums;
 using RaccoonWarehouse.Domain.GoalsTasks;
 using RaccoonWarehouse.Helpers.Localization;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
-using System.Windows.Media;
 
 namespace RaccoonWarehouse.GoalsTasks;
 
@@ -20,130 +19,337 @@ public sealed class TaskDetailsWindow : Window
             ? Item.Text
             : Item.Text == "TaskCreated" ? UiText.T("تم إنشاء المهمة", "Task created") : WorkUi.Message(Item.Text);
         public string Author => string.IsNullOrWhiteSpace(Item.AuthorName) ? $"#{Item.AuthorUserId}" : Item.AuthorName;
-        public string Date => Item.CreatedDate.ToLocalTime().ToString("g");
+        public string Date => Item.CreatedDate.ToLocalTime().ToString("dd/MM/yyyy hh:mm tt", System.Globalization.CultureInfo.InvariantCulture);
         public string? FileName => Item.FileName;
     }
 
-    public TaskDetailsWindow(IGoalsTasksService service, IPermissionService permissions, WorkTask task,
+    public TaskDetailsWindow(IGoalsTasksService service, IPermissionService permissions, IUserSession session, WorkTask task,
         Func<WorkTask?, WorkTask?, Task> editTask)
     {
-        WorkUi.Prepare(this, UiText.T("تفاصيل المهمة", "Task Details"), 1180);
-        Height = 860;
-        MinWidth = 1050;
+        var shell = new WorkShell(this, UiText.T("تفاصيل المهمة", "Task Details"), 1180, 860);
+        MinWidth = 900;
+        MinHeight = 560;
+        shell.Title.Text = task.Title;
+        var number = new TextBlock { Foreground = WorkUi.Paint("#145477"), FontWeight = FontWeights.Bold };
+        shell.HeaderEnd.Children.Add(new Border
+        {
+            Child = number, Background = WorkUi.Paint("#FFFFFF"), CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(10, 3, 10, 3), VerticalAlignment = VerticalAlignment.Center
+        });
 
-        var panel = WorkUi.Form(this);
-        panel.Margin = new Thickness(24);
-        var heading = new TextBlock { Text = $"#{task.Id} — {task.Title}", FontSize = 30, FontWeight = FontWeights.Bold, TextWrapping = TextWrapping.Wrap, Foreground = Brush("AppTextBrush") };
-        var description = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 15, Foreground = Brush("AppMutedTextBrush"), Margin = new Thickness(0, 8, 0, 0) };
-        var status = StyledChoices(Enum.GetValues<WorkStatus>().Select(x => new WorkUi.Option<WorkStatus>(x, WorkUi.Status(x))), task.Status);
-        var ownerText = new TextBlock();
-        var reviewerText = new TextBlock();
-        var goalText = new TextBlock();
-        var dueText = new TextBlock();
+        // Two columns: the work on the start side, the task data on the end side.
+        var layout = new Grid();
+        layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(310) });
+        var main = new StackPanel { Margin = new Thickness(0, 0, 14, 0) };
+        var side = new StackPanel();
+        Grid.SetColumn(side, 1);
+        layout.Children.Add(main);
+        layout.Children.Add(side);
+        shell.Body.Children.Add(layout);
 
-        var header = new Border { Background = Brush("AppSurfaceBrush"), BorderBrush = Brush("AppBorderBrush"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(20), Padding = new Thickness(24), Effect = System.Windows.Application.Current.FindResource("DropShadowSoft") as System.Windows.Media.Effects.DropShadowEffect };
-        var headerPanel = new StackPanel();
-        headerPanel.Children.Add(heading);
-        headerPanel.Children.Add(description);
-        var meta = new UniformGrid { Columns = 4, Margin = new Thickness(0, 22, 0, 0) };
-        meta.Children.Add(MetaCard(UiText.T("الموظف المسؤول", "Assignee"), ownerText));
-        meta.Children.Add(MetaCard(UiText.T("المراجع", "Reviewer"), reviewerText));
-        meta.Children.Add(MetaCard(UiText.T("الهدف", "Goal"), goalText));
-        meta.Children.Add(MetaCard(UiText.T("تاريخ الاستحقاق", "Due date"), dueText));
-        headerPanel.Children.Add(meta);
-        var statusPanel = new StackPanel { Margin = new Thickness(0, 20, 0, 0) };
-        statusPanel.Children.Add(new TextBlock { Text = UiText.T("الحالة", "Status"), FontWeight = FontWeights.SemiBold, Foreground = Brush("AppMutedTextBrush"), Margin = new Thickness(0, 0, 0, 6) });
-        statusPanel.Children.Add(status);
-        headerPanel.Children.Add(statusPanel);
-        header.Child = headerPanel;
-        panel.Children.Add(header);
+        // ---- Status ----
+        var statusCard = shell.Card(UiText.T("الحالة", "Status"), main);
+        var steps = new WrapPanel();
+        statusCard.Children.Add(steps);
+        var statusHint = new TextBlock
+        {
+            Text = UiText.T("اضغط على الحالة المحددة بالأزرق لنقل المهمة إليها.", "Click a status outlined in blue to move the task to it."),
+            FontSize = 12, Foreground = WorkUi.Paint("#5B6B7A"), Margin = new Thickness(0, 2, 0, 0)
+        };
+        statusCard.Children.Add(statusHint);
 
-        var actions = new WrapPanel { FlowDirection = UiText.CurrentFlowDirection, Margin = new Thickness(0, 8, 0, 16) };
-        panel.Children.Add(actions);
-        var children = ModernGrid(("#", "Id"), (UiText.T("العنوان", "Title"), "Title"), (UiText.T("الموظف المسؤول", "Assignee"), "AssignedEmployee.FullName"));
-        children.MinHeight = 140;
-        var entries = ModernGrid((UiText.T("التاريخ", "Date"), "Date"), (UiText.T("المستخدم", "User"), "Author"), (UiText.T("التفاصيل", "Details"), "Text"), (UiText.T("المرفق", "Attachment"), "FileName"));
-        entries.MinHeight = 180;
-        panel.Children.Add(Section(UiText.T("المهام الفرعية", "Subtasks"), children));
-        panel.Children.Add(Section(UiText.T("التعليقات وسجل النشاط", "Comments and activity"), entries));
+        // ---- Description ----
+        var descriptionCard = shell.Card(UiText.T("الوصف", "Description"), main);
+        var description = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 14, Foreground = WorkUi.Paint("#1F2D3A") };
+        descriptionCard.Children.Add(description);
 
-        var comment = WorkUi.Text(null, 4000, true); comment.MinHeight = 140; comment.FontSize = 15;
-        var commentSection = new Border { Background = Brush("AppSurfaceBrush"), BorderBrush = Brush("AppBorderBrush"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(18), Padding = new Thickness(20), Margin = new Thickness(0, 0, 0, 16) };
-        var commentPanel = new StackPanel();
-        commentPanel.Children.Add(new TextBlock { Text = UiText.T("تعليق جديد", "New comment"), FontSize = 19, FontWeight = FontWeights.Bold, Foreground = Brush("AppTextBrush"), Margin = new Thickness(0, 0, 0, 10) });
+        // ---- Checklist ----
+        var checklistCard = shell.Card(UiText.T("قائمة الفحص", "Checklist"), main);
+        var checklistTitle = (TextBlock)checklistCard.Children[0];
+        var checklistItems = new StackPanel();
+        checklistCard.Children.Add(checklistItems);
+        var checklistAdd = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
+        var newItem = WorkUi.Text(null, 300);
+        newItem.SetResourceReference(StyleProperty, "Doc.InputBox");
+        newItem.FontSize = 14;
+        newItem.ToolTip = UiText.T("بند جديد", "New item");
+        checklistCard.Children.Add(checklistAdd);
+
+        // ---- Subtasks ----
+        var subtasksCard = shell.Card(UiText.T("المهام الفرعية", "Subtasks"), main);
+        var subtasks = new StackPanel();
+        subtasksCard.Children.Add(subtasks);
+
+        // ---- Comments and activity ----
+        var timelineCard = shell.Card(UiText.T("التعليقات وسجل النشاط", "Comments and activity"), main);
+        var commentPanel = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
+        var comment = WorkUi.Text(null, 4000, true);
+        comment.SetResourceReference(StyleProperty, "Doc.InputBox");
+        comment.Height = double.NaN; comment.MinHeight = 76; comment.FontSize = 14; comment.VerticalContentAlignment = VerticalAlignment.Top;
+        comment.ToolTip = UiText.T("اكتب تعليقاً", "Write a comment");
         commentPanel.Children.Add(comment);
-        var commentButtons = new WrapPanel { FlowDirection = UiText.CurrentFlowDirection }; commentPanel.Children.Add(commentButtons); commentSection.Child = commentPanel; panel.Children.Add(commentSection);
+        var commentButtons = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
+        commentPanel.Children.Add(commentButtons);
+        timelineCard.Children.Add(commentPanel);
+        var timeline = new StackPanel();
+        timelineCard.Children.Add(timeline);
+
+        // ---- Task data ----
+        var info = shell.Card(UiText.T("بيانات المهمة", "Task data"), side);
+        var chips = new WrapPanel { Margin = new Thickness(0, 0, 0, 4) };
+        info.Children.Add(chips);
+        TextBlock Meta(string label)
+        {
+            var caption = new TextBlock { Text = label, Margin = new Thickness(0, 10, 0, 2) };
+            caption.SetResourceReference(StyleProperty, "Doc.FieldLabel");
+            info.Children.Add(caption);
+            var value = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 15, FontWeight = FontWeights.SemiBold, Foreground = WorkUi.Paint("#1F2D3A") };
+            info.Children.Add(value);
+            return value;
+        }
+        var ownerText = Meta(UiText.T("الموظف المسؤول", "Assignee"));
+        var reviewerText = Meta(UiText.T("المراجع", "Reviewer"));
+        var goalText = Meta(UiText.T("الهدف", "Goal"));
+        var dueText = Meta(UiText.T("تاريخ الاستحقاق", "Due date"));
+
+        Button editButton = null!, subtaskButton = null!, cancelButton = null!;
+
+        async Task ChangeStatus(WorkStatus target)
+        {
+            await shell.Save(() => service.ChangeStatusAsync(task.Id, task.Version, target));
+            await Reload();
+        }
 
         async Task Reload()
         {
-            task = await service.GetTaskAsync(task.Id);
-            heading.Text = $"#{task.Id} — {task.Title}";
+            task = await shell.Load(() => service.GetTaskAsync(task.Id));
+            var allowedStatuses = await shell.Load(() => service.GetAllowedStatusesAsync(task.Id));
+            var entryRows = (await shell.Load(() => service.GetEntriesAsync(task.Id))).Select(x => new EntryRow(x)).ToList();
+            var children = await shell.Load(() => service.GetSubtasksAsync(task.Id));
+            var checks = await shell.Load(() => service.GetChecklistAsync(task.Id));
+
+            Title = task.Title;
+            shell.Title.Text = task.Title;
+            shell.SetSubtitle(task.ParentTask != null ? UiText.T("مهمة فرعية من: ", "Subtask of: ") + task.ParentTask.Title : null);
+            number.Text = $"#{task.Id}";
             description.Text = string.IsNullOrWhiteSpace(task.Description) ? UiText.T("لا يوجد وصف للمهمة.", "No task description.") : task.Description;
-            status.SelectedValue = task.Status;
-            ownerText.Text = task.AssignedEmployee?.FullName ?? UiText.T("غير محدد", "Not assigned");
+
+            // Status bar: current = filled, allowed = blue outline (clickable), the rest = grey.
+            steps.Children.Clear();
+            if (task.Status == WorkStatus.Cancelled)
+                steps.Children.Add(WorkUi.Chip(WorkUi.Status(WorkStatus.Cancelled), WorkUi.StatusColors(WorkStatus.Cancelled)));
+            var canMove = false;
+            foreach (var step in Enum.GetValues<WorkStatus>().Where(x => x != WorkStatus.Cancelled))
+            {
+                var current = step == task.Status;
+                var allowed = !current && allowedStatuses.Contains(step);
+                canMove |= allowed;
+                var pill = new Button { Content = WorkUi.Status(step), IsEnabled = allowed };
+                pill.SetResourceReference(StyleProperty, "Work.StepButton");
+                if (current)
+                {
+                    pill.Background = WorkUi.Paint("#2478D4"); pill.BorderBrush = WorkUi.Paint("#1E6A9E"); pill.Foreground = WorkUi.Paint("#FFFFFF");
+                }
+                else if (allowed)
+                {
+                    pill.Background = WorkUi.Paint("#FFFFFF"); pill.BorderBrush = WorkUi.Paint("#2478D4"); pill.Foreground = WorkUi.Paint("#2478D4");
+                    pill.Cursor = System.Windows.Input.Cursors.Hand;
+                    var target = step;
+                    pill.Click += async (_, _) => await WorkUi.RunUi(this, () => ChangeStatus(target));
+                }
+                steps.Children.Add(pill);
+            }
+            statusHint.Visibility = canMove ? Visibility.Visible : Visibility.Collapsed;
+
+            // Checklist: the assignee ticks items; a manager also adds and removes them.
+            var canManage = permissions.HasPermission("GoalsTasks.TeamTasks", PermissionLevel.Manage);
+            var myAssignee = session.CurrentUserId.HasValue && task.AssignedEmployee?.UserId == session.CurrentUserId;
+            var editable = task.Status is not (WorkStatus.Done or WorkStatus.Cancelled or WorkStatus.PendingReview);
+            var canTick = editable && (canManage || (myAssignee && permissions.HasPermission("GoalsTasks.MyTasks", PermissionLevel.Manage)));
+            checklistItems.Children.Clear();
+            checklistTitle.Text = UiText.T("قائمة الفحص", "Checklist") + (checks.Count > 0 ? $"  ({checks.Count(x => x.IsDone)}/{checks.Count})" : "");
+            foreach (var check in checks)
+            {
+                var row = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
+                if (canManage && editable)
+                {
+                    var itemId = check.Id;
+                    var remove = shell.AddButton(new StackPanel(), "×", "Work.SmallGhostButton", async () =>
+                    {
+                        await shell.Save(() => service.RemoveChecklistItemAsync(itemId));
+                        await Reload();
+                    });
+                    ((Panel)remove.Parent).Children.Remove(remove);
+                    remove.ToolTip = UiText.T("حذف البند", "Remove item");
+                    DockPanel.SetDock(remove, Dock.Right);
+                    row.Children.Add(remove);
+                }
+                var box = new CheckBox
+                {
+                    IsChecked = check.IsDone, IsEnabled = canTick, VerticalContentAlignment = VerticalAlignment.Center,
+                    Content = new TextBlock
+                    {
+                        Text = check.Text + (check.IsDone && check.DoneBy != null ? $"   ·   {check.DoneBy}" : ""),
+                        TextWrapping = TextWrapping.Wrap, FontSize = 14,
+                        Foreground = WorkUi.Paint(check.IsDone ? "#5B6B7A" : "#1F2D3A"),
+                        TextDecorations = check.IsDone ? TextDecorations.Strikethrough : null
+                    }
+                };
+                var id = check.Id;
+                box.Click += async (_, _) => await WorkUi.RunUi(this, async () =>
+                {
+                    await shell.Save(() => service.SetChecklistItemAsync(id, box.IsChecked == true));
+                    await Reload();
+                });
+                row.Children.Add(box);
+                checklistItems.Children.Add(row);
+            }
+            checklistAdd.Visibility = canManage && editable ? Visibility.Visible : Visibility.Collapsed;
+            ((FrameworkElement)checklistCard.Parent).Visibility = checks.Count > 0 || (canManage && editable) ? Visibility.Visible : Visibility.Collapsed;
+
+            // Task data
+            chips.Children.Clear();
+            chips.Children.Add(WorkUi.Chip(WorkUi.Priority(task.Priority), WorkUi.PriorityColors(task.Priority)));
+            var overdue = task.DueDate?.Date < DateTime.Today && task.Status is not (WorkStatus.Done or WorkStatus.Cancelled);
+            if (overdue) chips.Children.Add(WorkUi.Chip(UiText.T("متأخرة", "Overdue"), ("#C62828", "#FDE8E8")));
+            var names = task.Assignees.Select(x => x.Employee?.FullName).Prepend(task.AssignedEmployee?.FullName)
+                .Where(x => !string.IsNullOrWhiteSpace(x)).Distinct().ToList();
+            ownerText.Text = names.Count > 0 ? string.Join(UiText.T("، ", ", "), names) : UiText.T("غير محدد", "Not assigned");
             reviewerText.Text = task.ReviewerEmployee?.FullName ?? UiText.T("بدون مراجع", "No reviewer");
             goalText.Text = task.Goal?.Title ?? UiText.T("مهمة مستقلة", "Standalone task");
-            dueText.Text = task.DueDate.HasValue ? task.DueDate.Value.ToString("d") : UiText.T("بدون موعد", "No due date");
-            entries.ItemsSource = (await service.GetEntriesAsync(task.Id)).Select(x => new EntryRow(x)).ToList();
-            var mine = !permissions.HasPermission("GoalsTasks.TeamTasks", PermissionLevel.View);
-            children.ItemsSource = (await service.GetTasksAsync(mine)).Where(x => x.ParentTaskId == task.Id).ToList();
+            dueText.Text = WorkUi.Date(task.DueDate);
+            dueText.Foreground = WorkUi.Paint(overdue ? "#C62828" : "#1F2D3A");
+
+            // Subtasks: each row opens the subtask.
+            subtasks.Children.Clear();
+            ((FrameworkElement)subtasksCard.Parent).Visibility = children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            foreach (var child in children)
+            {
+                var row = new DockPanel();
+                var chip = WorkUi.Chip(WorkUi.Status(child.Status), WorkUi.StatusColors(child.Status));
+                chip.Margin = new Thickness(8, 0, 0, 0);
+                DockPanel.SetDock(chip, Dock.Right);
+                row.Children.Add(chip);
+                var text = new StackPanel();
+                text.Children.Add(new TextBlock { Text = $"#{child.Id}  {child.Title}", FontWeight = FontWeights.Bold, TextWrapping = TextWrapping.Wrap });
+                text.Children.Add(new TextBlock
+                {
+                    Text = string.Join("   ·   ", new[] { child.AssignedEmployee?.FullName, child.DueDate.HasValue ? WorkUi.Date(child.DueDate) : null }.Where(x => !string.IsNullOrWhiteSpace(x))),
+                    FontSize = 12, Foreground = WorkUi.Paint("#5B6B7A")
+                });
+                row.Children.Add(text);
+                var open = new Button { Content = row, Margin = new Thickness(0, 0, 0, 6) };
+                open.SetResourceReference(StyleProperty, "Work.CardButton");
+                var childId = child.Id;
+                open.Click += async (_, _) => await WorkUi.RunUi(this, async () =>
+                {
+                    var detail = await shell.Load(() => service.GetTaskAsync(childId));
+                    new TaskDetailsWindow(service, permissions, session, detail, editTask) { Owner = this }.ShowDialog();
+                    await Reload();
+                });
+                subtasks.Children.Add(open);
+            }
+
+            // Timeline, newest first.
+            timeline.Children.Clear();
+            if (entryRows.Count == 0)
+                timeline.Children.Add(new TextBlock { Text = UiText.T("لا يوجد نشاط بعد.", "No activity yet."), Foreground = WorkUi.Paint("#8A9AA5"), FontSize = 13 });
+            foreach (var entry in entryRows)
+            {
+                var item = new StackPanel { Margin = new Thickness(0, 0, 0, 10) };
+                var head = new WrapPanel();
+                head.Children.Add(new TextBlock { Text = entry.Author, FontWeight = FontWeights.Bold, FontSize = 13, Foreground = WorkUi.Paint("#1F2D3A") });
+                head.Children.Add(new TextBlock { Text = entry.Date, FontSize = 12, Foreground = WorkUi.Paint("#5B6B7A"), Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+                item.Children.Add(head);
+                var activity = entry.Item.Kind == WorkEntryKind.Activity;
+                if (!string.IsNullOrWhiteSpace(entry.Text))
+                    item.Children.Add(new TextBlock
+                    {
+                        Text = entry.Text, TextWrapping = TextWrapping.Wrap, FontSize = activity ? 13 : 14,
+                        Foreground = WorkUi.Paint(activity ? "#5B6B7A" : "#1F2D3A"), Margin = new Thickness(0, 2, 0, 0)
+                    });
+                if (entry.FileName != null)
+                {
+                    var file = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
+                    file.Children.Add(new TextBlock { Text = entry.FileName, Foreground = WorkUi.Paint("#2478D4"), FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) });
+                    var entryId = entry.Item.Id;
+                    var fileName = entry.FileName;
+                    shell.AddButton(file, UiText.T("حفظ المرفق", "Save attachment"), "Work.SmallGhostButton", async () =>
+                    {
+                        var picker = new SaveFileDialog { FileName = Path.GetFileName(fileName) };
+                        if (picker.ShowDialog(this) != true) return;
+                        var content = await shell.Load(() => service.GetAttachmentAsync(entryId));
+                        await File.WriteAllBytesAsync(picker.FileName, content);
+                    });
+                    item.Children.Add(file);
+                }
+                item.Children.Add(new Border { Height = 1, Background = WorkUi.Paint("#EEF2F6"), Margin = new Thickness(0, 10, 0, 0) });
+                timeline.Children.Add(item);
+            }
+
+            // What this user may do (the service checks again on every action).
+            var manager = permissions.HasPermission("GoalsTasks.TeamTasks", PermissionLevel.Manage);
+            var actorId = session.CurrentUserId;
+            var assignee = actorId.HasValue && task.AssignedEmployee?.UserId == actorId.Value;
+            var reviewer = actorId.HasValue && task.ReviewerEmployee?.UserId == actorId.Value;
+            var myManage = permissions.HasPermission("GoalsTasks.MyTasks", PermissionLevel.Manage);
+            var canComment = manager || (myManage && (assignee || reviewer));
+            var open2 = task.Status is not (WorkStatus.Done or WorkStatus.Cancelled or WorkStatus.PendingReview);
+            editButton.Visibility = manager && open2 ? Visibility.Visible : Visibility.Collapsed;
+            subtaskButton.Visibility = manager && open2 ? Visibility.Visible : Visibility.Collapsed;
+            cancelButton.Visibility = task.Status != WorkStatus.Cancelled && allowedStatuses.Contains(WorkStatus.Cancelled) ? Visibility.Visible : Visibility.Collapsed;
+            commentPanel.Visibility = canComment ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        WorkUi.Button(actions, UiText.T("تحديث الحالة", "Update status"), async () => { await service.ChangeStatusAsync(task.Id, task.Version, (WorkStatus)status.SelectedValue); await Reload(); }, this);
-        WorkUi.Button(actions, UiText.T("تحديث", "Refresh"), Reload, this);
-        if (permissions.HasPermission("GoalsTasks.TeamTasks", PermissionLevel.Manage))
+        // ---- Checklist add row ----
+        var addItem = shell.AddButton(checklistAdd, UiText.T("إضافة بند", "Add item"), "Work.SmallButton", async () =>
         {
-            WorkUi.Button(actions, UiText.T("تعديل المهمة", "Edit task"), async () => { await editTask(task, null); await Reload(); }, this);
-            WorkUi.Button(actions, UiText.T("إضافة مهمة فرعية", "Add subtask"), async () => { await editTask(null, task); await Reload(); }, this);
-        }
-        WorkUi.Button(commentButtons, UiText.T("إضافة تعليق", "Add comment"), async () => { await service.AddEntryAsync(task.Id, comment.Text); comment.Clear(); await Reload(); }, this);
-        WorkUi.Button(commentButtons, UiText.T("إرفاق ملف", "Attach file"), async () =>
+            var text = newItem.Text;
+            await shell.Save(() => service.AddChecklistItemAsync(task.Id, text));
+            newItem.Clear();
+            await Reload();
+        });
+        addItem.Margin = new Thickness(8, 0, 0, 0);
+        DockPanel.SetDock(addItem, Dock.Right);
+        checklistAdd.Children.Remove(addItem);
+        checklistAdd.Children.Add(addItem);
+        checklistAdd.Children.Add(newItem);
+
+        // ---- Comment buttons ----
+        shell.AddButton(commentButtons, UiText.T("إضافة تعليق", "Add comment"), "Work.SmallButton", async () =>
         {
-            var picker = new OpenFileDialog(); if (picker.ShowDialog(this) != true) return;
+            var text = comment.Text;
+            await shell.Save(() => service.AddEntryAsync(task.Id, text));
+            comment.Clear();
+            await Reload();
+        });
+        shell.AddButton(commentButtons, UiText.T("إرفاق ملف", "Attach file"), "Work.SmallGhostButton", async () =>
+        {
+            var picker = new OpenFileDialog();
+            if (picker.ShowDialog(this) != true) return;
             if (new FileInfo(picker.FileName).Length > 5 * 1024 * 1024) throw new WorkValidationException("InvalidEntry");
-            await service.AddEntryAsync(task.Id, comment.Text, Path.GetFileName(picker.FileName), await File.ReadAllBytesAsync(picker.FileName)); comment.Clear(); await Reload();
-        }, this);
-        WorkUi.Button(commentButtons, UiText.T("حفظ المرفق المحدد", "Save selected attachment"), async () =>
+            var content = await File.ReadAllBytesAsync(picker.FileName);
+            var text = comment.Text;
+            await shell.Save(() => service.AddEntryAsync(task.Id, text, Path.GetFileName(picker.FileName), content));
+            comment.Clear();
+            await Reload();
+        });
+
+        // ---- Bottom bar ----
+        editButton = shell.Action(UiText.T("تعديل المهمة", "Edit task"), "Work.ActionButton", async () => { await editTask(task, null); await Reload(); });
+        subtaskButton = shell.Action(UiText.T("إضافة مهمة فرعية", "Add subtask"), "Work.ActionGhostButton", async () => { await editTask(null, task); await Reload(); });
+        shell.Action(UiText.T("تحديث", "Refresh"), "Work.ActionGhostButton", Reload);
+        cancelButton = shell.Action(UiText.T("إلغاء المهمة", "Cancel task"), "Work.ActionDangerButton", async () =>
         {
-            if (entries.SelectedItem is not EntryRow { Item.FileName: not null } selected) return;
-            var picker = new SaveFileDialog { FileName = Path.GetFileName(selected.Item.FileName) };
-            if (picker.ShowDialog(this) == true) await File.WriteAllBytesAsync(picker.FileName, await service.GetAttachmentAsync(selected.Item.Id));
-        }, this);
-        Loaded += async (_, _) => await WorkUi.Run(this, Reload);
-    }
+            var answer = MessageBox.Show(this,
+                UiText.T("هل تريد إلغاء هذه المهمة؟", "Cancel this task?"),
+                UiText.T("إلغاء المهمة", "Cancel task"), MessageBoxButton.YesNo, MessageBoxImage.Question);
+            if (answer == MessageBoxResult.Yes) await ChangeStatus(WorkStatus.Cancelled);
+        });
+        shell.Action(UiText.T("إغلاق", "Close"), "Work.ActionGhostButton", () => { Close(); return Task.CompletedTask; });
+        editButton.Visibility = subtaskButton.Visibility = cancelButton.Visibility = Visibility.Collapsed;
 
-    private static Brush Brush(string key) => (Brush)System.Windows.Application.Current.FindResource(key);
-
-    private static Border MetaCard(string label, TextBlock value)
-    {
-        value.FontSize = 16; value.FontWeight = FontWeights.SemiBold; value.Foreground = Brush("AppTextBrush"); value.TextWrapping = TextWrapping.Wrap;
-        var content = new StackPanel(); content.Children.Add(new TextBlock { Text = label, FontSize = 12, Foreground = Brush("AppMutedTextBrush") }); content.Children.Add(value);
-        return new Border { Background = Brush("AppPanelSoftBrush"), CornerRadius = new CornerRadius(12), Padding = new Thickness(14), Margin = new Thickness(0, 0, 10, 0), Child = content };
-    }
-
-    private static Border Section(string title, UIElement content)
-    {
-        var panel = new StackPanel(); panel.Children.Add(new TextBlock { Text = title, FontSize = 17, FontWeight = FontWeights.Bold, Foreground = Brush("AppTextBrush"), Margin = new Thickness(0, 0, 0, 8) }); panel.Children.Add(content);
-        return new Border { Background = Brush("AppSurfaceBrush"), BorderBrush = Brush("AppBorderBrush"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(16), Padding = new Thickness(16), Margin = new Thickness(0, 0, 0, 12), Child = panel };
-    }
-
-    private static ComboBox StyledChoices<T>(IEnumerable<WorkUi.Option<T>> options, T selected)
-    {
-        var combo = new ComboBox
-        {
-            ItemsSource = options, DisplayMemberPath = "Label", SelectedValuePath = "Value", SelectedValue = selected,
-            Height = 46, FontSize = 15, MinWidth = 220, HorizontalContentAlignment = HorizontalAlignment.Right
-        };
-        combo.SetResourceReference(Control.StyleProperty, "AppComboBoxStyle");
-        return combo;
-    }
-
-    private static DataGrid ModernGrid(params (string Label, string Path)[] columns)
-    {
-        var grid = WorkUi.Grid(columns); grid.MinHeight = 140; grid.FontSize = 13; grid.RowHeight = 40; grid.ColumnHeaderHeight = 40; grid.Margin = new Thickness(0, 2, 0, 0); grid.GridLinesVisibility = DataGridGridLinesVisibility.Horizontal; grid.HorizontalGridLinesBrush = Brush("AppBorderBrush"); grid.RowHeaderWidth = 0; grid.AlternationCount = 2; grid.Background = Brush("AppSurfaceBrush"); grid.BorderBrush = Brush("AppBorderBrush"); grid.BorderThickness = new Thickness(1); grid.HeadersVisibility = DataGridHeadersVisibility.Column; grid.CanUserResizeRows = false;
-        var header = new Style(typeof(DataGridColumnHeader)); header.Setters.Add(new Setter(Control.BackgroundProperty, Brush("AppPanelSoftBrush"))); header.Setters.Add(new Setter(Control.ForegroundProperty, Brush("AppTextBrush"))); header.Setters.Add(new Setter(Control.FontWeightProperty, FontWeights.SemiBold)); header.Setters.Add(new Setter(Control.FontSizeProperty, 13.0)); header.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(10, 0, 10, 0))); header.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty, HorizontalAlignment.Center)); header.Setters.Add(new Setter(Control.BorderBrushProperty, Brush("AppBorderBrush"))); header.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(0, 0, 0, 1))); grid.ColumnHeaderStyle = header;
-        var cells = new Style(typeof(DataGridCell)); cells.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(10, 0, 10, 0))); cells.Setters.Add(new Setter(Control.VerticalContentAlignmentProperty, VerticalAlignment.Center)); cells.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(0))); grid.CellStyle = cells;
-        var rows = new Style(typeof(DataGridRow)); rows.Setters.Add(new Setter(Control.MinHeightProperty, 40.0)); rows.Setters.Add(new Setter(Control.ForegroundProperty, Brush("AppTextBrush"))); rows.Setters.Add(new Setter(Control.BorderBrushProperty, Brush("AppBorderBrush"))); rows.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(0, 0, 0, 1))); var alternate = new Trigger { Property = ItemsControl.AlternationIndexProperty, Value = 1 }; alternate.Setters.Add(new Setter(Control.BackgroundProperty, Brush("AppPageBackgroundBrush"))); rows.Triggers.Add(alternate); var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true }; hover.Setters.Add(new Setter(Control.BackgroundProperty, Brush("AppPanelSoftBrush"))); rows.Triggers.Add(hover); var selected = new Trigger { Property = DataGridRow.IsSelectedProperty, Value = true }; selected.Setters.Add(new Setter(Control.BackgroundProperty, Brush("AppPrimaryBrush"))); selected.Setters.Add(new Setter(Control.ForegroundProperty, Brushes.White)); rows.Triggers.Add(selected); grid.RowStyle = rows;
-        return grid;
+        Loaded += async (_, _) => await WorkUi.RunUi(this, Reload);
     }
 }

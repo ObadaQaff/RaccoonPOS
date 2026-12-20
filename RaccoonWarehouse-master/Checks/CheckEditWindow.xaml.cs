@@ -3,18 +3,21 @@ using RaccoonWarehouse.Helpers.Localization;
 using System;
 using System.Globalization;
 using System.Windows;
+using System.Windows.Media;
 
 namespace RaccoonWarehouse.Invoices
 {
     public partial class CheckEditWindow : Window
     {
         private readonly CheckWriteDto _check;
+        private readonly bool _amountLocked;
 
-        public CheckEditWindow(CheckWriteDto check)
+        public CheckEditWindow(CheckWriteDto check, bool amountLocked = false)
         {
 
             InitializeComponent();
             _check = check;
+            _amountLocked = amountLocked;
             Loaded += CheckEditWindow_Loaded;
         }
 
@@ -43,6 +46,16 @@ namespace RaccoonWarehouse.Invoices
             CheckDueDatePicker.SelectedDate = _check.DueDate;
             CheckAmountBox.Text = _check.Amount.ToString("0.###", CultureInfo.CurrentCulture);
             CheckNotesBox.Text = _check.Notes ?? string.Empty;
+
+            if (_amountLocked)
+            {
+                // The amount is posted in the source document's entry; it is changed there.
+                CheckAmountBox.IsReadOnly = true;
+                CheckAmountBox.Background = new SolidColorBrush(Color.FromRgb(0xEE, 0xF3, 0xF6));
+                var lockHelp = CheckHelpTexts.AmountLocked;
+                AmountLockHelp.SetHelp(lockHelp.Title, lockHelp.Text);
+                AmountLockHelp.Visibility = Visibility.Visible;
+            }
         }
 
         private void SaveButton_Click(object sender, RoutedEventArgs e)
@@ -57,8 +70,10 @@ namespace RaccoonWarehouse.Invoices
                 return;
             }
 
-            if (!decimal.TryParse(CheckAmountBox.Text, NumberStyles.Number, CultureInfo.CurrentCulture, out var amount) ||
-                amount <= 0)
+            var amount = _check.Amount;
+            if (!_amountLocked &&
+                (!decimal.TryParse(CheckAmountBox.Text, NumberStyles.Number, CultureInfo.CurrentCulture, out amount) ||
+                 amount <= 0))
             {
                 MessageBox.Show(
                     UiText.T("يرجى إدخال مبلغ صالح للشيك.", "Please enter a valid check amount."),

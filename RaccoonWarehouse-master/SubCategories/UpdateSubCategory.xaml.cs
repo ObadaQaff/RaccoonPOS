@@ -4,6 +4,8 @@ using RaccoonWarehouse.Application.Service.Categories;
 using RaccoonWarehouse.Application.Service.SubCategories;
 using RaccoonWarehouse.Common.Loading;
 using RaccoonWarehouse.Domain.SubCategories.DTOs;
+using RaccoonWarehouse.Core.Permissions;
+using PermissionOperation = RaccoonWarehouse.Domain.Enums.PermissionOperation;
 using RaccoonWarehouse.Helpers.Localization;
 using System;
 using System.Threading.Tasks;
@@ -19,12 +21,17 @@ namespace RaccoonWarehouse.SubCategories
         private readonly ILoadingService _loadingService;
         private SubCategoryWriteDto _writeDto;
 
+        private const string PermissionArea = "Inventory.Categories";
+        private readonly IPermissionService _permissions;
+
         public UpdateSubCategory(
             ISubCategoryService subCategoryService,
             ICategoryService categoryService,
             IMapper mapper,
-            ILoadingService loadingService)
+            ILoadingService loadingService,
+            IPermissionService permissions)
         {
+            _permissions = permissions;
             _writeDto = new SubCategoryWriteDto();
             _subCategoryService = subCategoryService;
             _mapper = mapper;
@@ -33,6 +40,7 @@ namespace RaccoonWarehouse.SubCategories
 
             InitializeComponent();
             UiText.ApplyWindow(this);
+            if (!_permissions.Can(PermissionArea, PermissionOperation.Edit)) UpdateSubCategoryBtn.Visibility = Visibility.Collapsed;
         }
 
         private void BackBtn_Click(object sender, RoutedEventArgs e)
@@ -82,8 +90,18 @@ namespace RaccoonWarehouse.SubCategories
             }
         }
 
+        private bool EnsureAllowed(PermissionOperation operation)
+        {
+            if (_permissions.Can(PermissionArea, operation)) return true;
+            MessageBox.Show(
+                UiText.T("ليس لديك صلاحية لتنفيذ هذه العملية.", "You do not have permission to perform this operation."),
+                UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+
         private async void UpdateSubCategoryBtn_Click(object sender, RoutedEventArgs e)
         {
+            if (!EnsureAllowed(PermissionOperation.Edit)) return;
             if (string.IsNullOrWhiteSpace(SubCategoryName.Text) || ParentCategoryCombo.SelectedValue == null)
             {
                 MessageBox.Show(

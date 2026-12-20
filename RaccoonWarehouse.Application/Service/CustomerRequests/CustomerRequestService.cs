@@ -1,6 +1,8 @@
 using AutoMapper;
 using Microsoft.EntityFrameworkCore;
+using RaccoonWarehouse.Application.Service.Permissions;
 using RaccoonWarehouse.Application.Service.PurchaseRequests;
+using RaccoonWarehouse.Core.Permissions;
 using RaccoonWarehouse.Application.Service.Users;
 using RaccoonWarehouse.Core.Common;
 using RaccoonWarehouse.Core.Interface;
@@ -32,11 +34,15 @@ public sealed class CustomerRequestService : ICustomerRequestService
     private readonly IUserSession _session;
     private readonly IPurchaseRequestService _purchaseRequests;
 
-    public CustomerRequestService(ApplicationDbContext db, IMapper mapper, IUserSession session, IPurchaseRequestService purchaseRequests)
-    { _db = db; _mapper = mapper; _session = session; _purchaseRequests = purchaseRequests; }
+    private readonly IPermissionService? _permissions;
+    private const string RequestsArea = "Customers.CustomerRequests";
+
+    public CustomerRequestService(ApplicationDbContext db, IMapper mapper, IUserSession session, IPurchaseRequestService purchaseRequests, IPermissionService? permissions = null)
+    { _db = db; _mapper = mapper; _session = session; _purchaseRequests = purchaseRequests; _permissions = permissions; }
 
     public async Task<Result<CustomerRequestDto>> CreateAsync(CustomerRequestWriteDto dto)
     {
+        if (!PermissionGuard.Allows(_permissions, RequestsArea, PermissionOperation.Create)) return Result<CustomerRequestDto>.Fail(PermissionGuard.DeniedMessage);
         if (dto.CustomerId <= 0 || dto.Lines.Count == 0)
             return Result<CustomerRequestDto>.Fail("يجب اختيار العميل وإضافة مادة واحدة على الأقل.");
         if (dto.Lines.Any(x => string.IsNullOrWhiteSpace(x.ItemName) || x.Quantity <= 0 || x.UnitPrice < 0))
@@ -72,6 +78,7 @@ public sealed class CustomerRequestService : ICustomerRequestService
 
     public async Task<Result<CustomerRequestDto>> ApproveAsync(int id)
     {
+        if (!PermissionGuard.Allows(_permissions, RequestsArea, PermissionOperation.Post)) return Result<CustomerRequestDto>.Fail(PermissionGuard.DeniedMessage);
         var row = await _db.CustomerRequests.Include(x => x.Lines).FirstOrDefaultAsync(x => x.Id == id);
         if (row == null || row.Status != CustomerRequestStatus.Submitted) return Result<CustomerRequestDto>.Fail("لا يمكن اعتماد هذا الطلب.");
         row.Status = CustomerRequestStatus.Approved; row.ApprovedBy = _session.CurrentUser?.Id; row.ApprovedDate = DateTime.Now; row.UpdatedDate = DateTime.Now;
@@ -80,6 +87,7 @@ public sealed class CustomerRequestService : ICustomerRequestService
 
     public async Task<Result<CustomerRequestDto>> CancelAsync(int id)
     {
+        if (!PermissionGuard.Allows(_permissions, RequestsArea, PermissionOperation.Post)) return Result<CustomerRequestDto>.Fail(PermissionGuard.DeniedMessage);
         var row = await _db.CustomerRequests.Include(x => x.Lines).FirstOrDefaultAsync(x => x.Id == id);
         if (row == null || row.Status == CustomerRequestStatus.Cancelled || row.SalesStatus == CustomerRequestSalesStatus.Sold) return Result<CustomerRequestDto>.Fail("لا يمكن إلغاء هذا الطلب.");
         row.Status = CustomerRequestStatus.Cancelled; row.CancelledBy = _session.CurrentUser?.Id; row.CancelledDate = DateTime.Now; row.UpdatedDate = DateTime.Now;
@@ -88,6 +96,7 @@ public sealed class CustomerRequestService : ICustomerRequestService
 
     public async Task<Result<CustomerRequestDto>> UpdateReceivingAsync(int id, CustomerRequestReceivingStatus status, IReadOnlyDictionary<int, decimal> receivedQuantities)
     {
+        if (!PermissionGuard.Allows(_permissions, RequestsArea, PermissionOperation.Edit)) return Result<CustomerRequestDto>.Fail(PermissionGuard.DeniedMessage);
         var row = await _db.CustomerRequests.Include(x => x.Lines).FirstOrDefaultAsync(x => x.Id == id);
         if (row == null) return Result<CustomerRequestDto>.Fail("طلب العميل غير موجود.");
         foreach (var line in row.Lines)

@@ -1,4 +1,5 @@
 using RaccoonWarehouse.Application.Service.Purchases;
+using RaccoonWarehouse.Application.Service.ProductUnits;
 using AutoMapper;
 using Microsoft.EntityFrameworkCore;
 using RaccoonWarehouse.Application.Service.Accounting;
@@ -115,7 +116,7 @@ namespace RaccoonWarehouse.Application.Service.Invoices
                 if (returnPaymentValidation != null)
                     return Result<InvoiceWriteDto>.Fail(returnPaymentValidation);
 
-                await NormalizeInvoiceLinesAsync(dto.InvoiceLines);
+                await NormalizeInvoiceLinesAsync(dto.InvoiceLines, dto.InvoiceType, dto.IsPOS == true);
 
                 // 1) احسب قيم السطور (Tax/Cost/Profit) قبل الحفظ
                 foreach (var l in dto.InvoiceLines)
@@ -364,6 +365,14 @@ namespace RaccoonWarehouse.Application.Service.Invoices
                         and not InvoiceStatus.Unknown
                         and not InvoiceStatus.InProcess;
 
+                    // A posted purchase in a locked/closed period must stay unchanged.
+                    if (_accountingService != null && purchaseHadPostedAccounting)
+                    {
+                        var editable = await _accountingService.EnsureDocumentEditableAsync("Invoice", existingInvoice.Id, dto.CreatedDate);
+                        if (!editable.Success)
+                            return Result<InvoiceWriteDto>.Fail(editable.Message);
+                    }
+
                     existingInvoice.InvoiceNumber = dto.InvoiceNumber;
                     existingInvoice.SupplierId = dto.SupplierId;
                     existingInvoice.CreatedDate = dto.CreatedDate;
@@ -411,7 +420,7 @@ namespace RaccoonWarehouse.Application.Service.Invoices
                 if (returnPaymentValidation != null)
                     return Result<InvoiceWriteDto>.Fail(returnPaymentValidation);
 
-                await NormalizeInvoiceLinesAsync(dto.InvoiceLines);
+                await NormalizeInvoiceLinesAsync(dto.InvoiceLines, dto.InvoiceType, dto.IsPOS == true);
                 ApplyInvoiceTotals(dto, existingInvoice.CreatedDate);
                 var insuranceValidation = ValidateInsuranceBilling(dto);
                 if (insuranceValidation != null)
@@ -443,6 +452,11 @@ namespace RaccoonWarehouse.Application.Service.Invoices
                 var existingLines = existingInvoice.InvoiceLines?.ToList() ?? new List<InvoiceLine>();
                 var existingPayments = existingInvoice.Payments?.ToList() ?? new List<InvoicePayment>();
                 var existingChecks = existingInvoice.Checks?.ToList() ?? new List<Check>();
+                // A check that already moved (deposited, cleared, bounced, cancelled) has its own
+                // posted entries; the invoice may only be saved with the same checks, which are kept.
+                var keepProcessedChecks = existingChecks.Any(x => x.Status != CheckStatus.Pending);
+                if (keepProcessedChecks && !RaccoonWarehouse.Application.Service.Checks.CheckWorkflow.SameChecks(existingChecks, dto.Checks))
+                    return Result<InvoiceWriteDto>.Fail(RaccoonWarehouse.Application.Service.Checks.CheckWorkflow.ProcessedChecksLockedMessage);
                 var existingJordanStatus = existingInvoice.JordanEInvoiceStatus;
                 var existingJordanReference = existingInvoice.JordanEInvoiceReference;
                 var existingJordanUuid = existingInvoice.JordanEInvoiceUuid;
@@ -455,7 +469,23 @@ namespace RaccoonWarehouse.Application.Service.Invoices
                 var existingSupplierUuid = existingInvoice.SupplierJoFotaraUuid;
                 var existingSupplierQr = existingInvoice.SupplierJoFotaraQr;
 
+                // Check before saving that the old entry can be reversed and the new one posted,
+                // so an invoice in a locked/closed period is never changed without its accounting.
+                var willPostAccounting = dto.Status is not InvoiceStatus.Draft
+                    && dto.Status is not InvoiceStatus.OnHold;
+                if (_accountingService != null && (hadPostedAccounting || willPostAccounting))
+                {
+                    var editable = await _accountingService.EnsureDocumentEditableAsync(
+                        "Invoice",
+                        existingInvoice.Id,
+                        willPostAccounting ? dto.CreatedDate : null);
+                    if (!editable.Success)
+                        return Result<InvoiceWriteDto>.Fail(editable.Message);
+                }
+
                 _mapper.Map(dto, existingInvoice);
+                if (keepProcessedChecks)
+                    existingInvoice.Checks = existingChecks;
                 existingInvoice.CreatedDate = dto.CreatedDate;
                 existingInvoice.UpdatedDate = dto.UpdatedDate;
                 existingInvoice.JordanEInvoiceStatus = existingJordanStatus;
@@ -474,12 +504,13 @@ namespace RaccoonWarehouse.Application.Service.Invoices
                     _context.Set<InvoiceLine>().RemoveRange(existingLines);
                 if (existingPayments.Count > 0)
                     _context.Set<InvoicePayment>().RemoveRange(existingPayments);
-                if (existingChecks.Count > 0)
+                if (existingChecks.Count > 0 && !keepProcessedChecks)
                     _context.Set<Check>().RemoveRange(existingChecks);
 
                 existingInvoice.InvoiceLines = new List<InvoiceLine>();
                 existingInvoice.Payments = new List<InvoicePayment>();
-                existingInvoice.Checks = new List<Check>();
+                if (!keepProcessedChecks)
+                    existingInvoice.Checks = new List<Check>();
 
                 await using var updateTransaction = await _uow.BeginTransactionAsync();
                 await _uow.CommitAsync();
@@ -509,7 +540,10 @@ namespace RaccoonWarehouse.Application.Service.Invoices
                 }
 
                 var checkRepo = _uow.GetRepository<Check>();
-                foreach (var checkDto in dto.Checks ?? Enumerable.Empty<Domain.Checks.DTOs.CheckWriteDto>())
+                var checksToAdd = keepProcessedChecks
+                    ? Enumerable.Empty<Domain.Checks.DTOs.CheckWriteDto>()
+                    : dto.Checks ?? Enumerable.Empty<Domain.Checks.DTOs.CheckWriteDto>();
+                foreach (var checkDto in checksToAdd)
                 {
                     var check = _mapper.Map<Check>(checkDto);
                     check.Id = 0;
@@ -867,7 +901,10 @@ namespace RaccoonWarehouse.Application.Service.Invoices
             return true;
         }
 
-        private async Task NormalizeInvoiceLinesAsync(IEnumerable<InvoiceLineWriteDto> lines)
+        private async Task NormalizeInvoiceLinesAsync(
+            IEnumerable<InvoiceLineWriteDto> lines,
+            InvoiceType invoiceType,
+            bool isPos)
         {
             var lineList = lines?.Where(l => l != null).ToList();
             if (lineList == null || lineList.Count == 0)
@@ -893,19 +930,72 @@ namespace RaccoonWarehouse.Application.Service.Invoices
             var unitRepo = _uow.GetRepository<ProductUnit>();
             var factors = await unitRepo.GetAllAsQueryable()
                 .Where(pu => unitIds.Contains(pu.Id))
-                .Select(pu => new { pu.Id, pu.QuantityPerUnit })
-                .ToDictionaryAsync(
-                    pu => pu.Id,
-                    pu => pu.QuantityPerUnit > 0 ? pu.QuantityPerUnit : 1m);
+                .Select(pu => new
+                {
+                    pu.Id,
+                    pu.QuantityPerUnit,
+                    pu.AllowFractionalSale,
+                    pu.FractionalPartsPerUnit,
+                    pu.SalePrice,
+                    pu.PurchasePrice,
+                    pu.FractionalSalePrice,
+                    pu.FractionalSaleCost
+                })
+                .ToDictionaryAsync(pu => pu.Id);
 
             foreach (var line in lineList)
             {
+                var unitFound = factors.TryGetValue(line.ProductUnitId, out var unit);
                 var factor = line.SourcePurchaseLineId.HasValue && line.QuantityPerUnitSnapshot > 0m
                     ? line.QuantityPerUnitSnapshot
-                    : factors.TryGetValue(line.ProductUnitId, out var quantityPerUnit) ? quantityPerUnit : 1m;
+                    : unitFound && unit.QuantityPerUnit > 0m ? unit.QuantityPerUnit : 1m;
+
+                var completeUnits = 0m;
+                var remainderPieces = 0m;
+                var usesNormalizedRetailQuantity = isPos && invoiceType == InvoiceType.Sale && line.Quantity > 0m;
+                var isFractionalSaleLine = invoiceType is InvoiceType.Sale or InvoiceType.Return or InvoiceType.Exchange &&
+                    unitFound &&
+                    unit.AllowFractionalSale &&
+                    unit.FractionalPartsPerUnit >= 2m &&
+                    unit.FractionalPartsPerUnit == decimal.Truncate(unit.FractionalPartsPerUnit) &&
+                    unit.FractionalSalePrice is > 0m &&
+                    line.Quantity != decimal.Truncate(line.Quantity) &&
+                    (usesNormalizedRetailQuantity
+                        ? ProductUnitService.TrySplitNormalizedRetailQuantity(
+                            line.Quantity, unit.FractionalPartsPerUnit, out completeUnits, out remainderPieces)
+                        : ProductUnitService.TrySplitPartialQuantity(
+                            Math.Abs(line.Quantity), unit.FractionalPartsPerUnit, out completeUnits, out remainderPieces)) &&
+                    remainderPieces > 0m;
+
+                if (isFractionalSaleLine)
+                {
+                    var mixedSaleTotal = completeUnits * unit!.SalePrice +
+                                         remainderPieces * unit.FractionalSalePrice!.Value;
+                    line.UnitPrice = mixedSaleTotal / Math.Abs(line.Quantity);
+
+                    if (unit.FractionalSaleCost is >= 0m)
+                    {
+                        var mixedCostTotal = completeUnits * unit.PurchasePrice +
+                                             remainderPieces * unit.FractionalSaleCost!.Value;
+                        line.UnitCost = mixedCostTotal / Math.Abs(line.Quantity);
+                    }
+                }
 
                 line.QuantityPerUnitSnapshot = factor;
-                line.BaseQuantity = line.Quantity * factor;
+                if (isFractionalSaleLine && usesNormalizedRetailQuantity &&
+                    ProductUnitService.TryConvertNormalizedRetailQuantityToBaseQuantity(
+                        line.Quantity, unit!.FractionalPartsPerUnit, factor, out var normalizedBaseQuantity))
+                {
+                    line.BaseQuantity = normalizedBaseQuantity;
+                }
+                else
+                {
+                    line.BaseQuantity = isFractionalSaleLine &&
+                        ProductUnitService.TryConvertPartialQuantityToBaseQuantity(
+                            Math.Abs(line.Quantity), unit!.FractionalPartsPerUnit, factor, out var fractionalBaseQuantity)
+                        ? line.Quantity < 0m ? -fractionalBaseQuantity : fractionalBaseQuantity
+                        : line.Quantity * factor;
+                }
                 line.FreeQuantity = Math.Max(0m, line.FreeQuantity);
                 line.LineDiscountAmount = Math.Max(0m, line.LineDiscountAmount);
             }
@@ -999,8 +1089,19 @@ namespace RaccoonWarehouse.Application.Service.Invoices
             {
                 var factor = line.QuantityPerUnitSnapshot > 0 ? line.QuantityPerUnitSnapshot : 1m;
                 line.QuantityPerUnitSnapshot = factor;
-                line.BaseQuantity = line.Quantity * factor;
                 var isPurchaseInvoice = invoice.InvoiceType is InvoiceType.Purchase or InvoiceType.PurchaseReturn;
+
+                // NormalizeInvoiceLinesAsync already calculates the physical
+                // base quantity for retail fractional notation (for example,
+                // 2.001 means 2 complete units plus one piece). Preserve that
+                // value instead of treating the shorthand as an ordinary
+                // decimal quantity during invoice-total recalculation.
+                var isFractionalSaleLine = !isPurchaseInvoice &&
+                    line.Quantity != decimal.Truncate(line.Quantity) &&
+                    line.BaseQuantity != 0m;
+                if (!isFractionalSaleLine)
+                    line.BaseQuantity = line.Quantity * factor;
+
                 // Purchase invoice totals are based on the purchase cost snapshot.
                 // UnitPrice is the sale-price snapshot and must not be used here.
                 var unitAmount = isPurchaseInvoice ? line.UnitCost : line.UnitPrice;
@@ -1131,6 +1232,30 @@ namespace RaccoonWarehouse.Application.Service.Invoices
             if (mapped != null)
                 await AttachPartiesAsync(new[] { mapped });
             return mapped;
+        }
+
+        public async Task<List<InvoiceLineReadDto>> GetFractionalProductLinesAsync(
+            IEnumerable<int> invoiceIds,
+            int productId)
+        {
+            var ids = invoiceIds?
+                .Where(id => id > 0)
+                .Distinct()
+                .ToList() ?? new List<int>();
+
+            if (ids.Count == 0 || productId <= 0)
+                return new List<InvoiceLineReadDto>();
+
+            var lines = await _context.Set<InvoiceLine>()
+                .AsNoTracking()
+                .Where(line => ids.Contains(line.InvoiceId) && line.ProductId == productId)
+                .Include(line => line.Product)
+                .Include(line => line.ProductUnit)
+                .ToListAsync();
+
+            return _mapper.Map<List<InvoiceLineReadDto>>(lines
+                .Where(line => line.Quantity != decimal.Truncate(line.Quantity) && line.BaseQuantity != 0m)
+                .ToList());
         }
 
         private async Task AttachPartiesAsync(IEnumerable<InvoiceReadDto> invoices)
@@ -2020,6 +2145,10 @@ namespace RaccoonWarehouse.Application.Service.Invoices
 
 
         Task<InvoiceReadDto?> GetFullInvoiceByIdAsync(int id);
+
+        Task<List<InvoiceLineReadDto>> GetFractionalProductLinesAsync(
+            IEnumerable<int> invoiceIds,
+            int productId);
 
         Task<Result<bool>> SaveSupplierJoFotaraReferenceAsync(int invoiceId, string? number, string? uuid, string? qr);
 

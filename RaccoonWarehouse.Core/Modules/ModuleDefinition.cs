@@ -2,7 +2,8 @@ namespace RaccoonWarehouse.Core.Modules
 {
     public sealed record ModuleActionDefinition(
         string Key,
-        string DisplayLabel);
+        string DisplayLabel,
+        string? Description = null);
 
     public sealed record ModuleGroupDefinition(
         string Title,

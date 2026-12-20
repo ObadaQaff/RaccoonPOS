@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using RaccoonWarehouse.Application.Service.Products;
 using RaccoonWarehouse.Application.Service.ProductUnits;
+using RaccoonWarehouse.Application.Service.Sales;
 using RaccoonWarehouse.Domain.InvoiceLines.DTOs;
 using RaccoonWarehouse.Domain.Products.DTOs;
 using RaccoonWarehouse.Domain.ProductUnits.DTOs;
@@ -17,7 +18,11 @@ public partial class POS
     private bool _partialSaleSetupOpen;
     private bool _partialSaleResolutionInProgress;
     private bool _partialSaleWindowClosed;
-    private sealed record PartialSaleResolution(bool Success, decimal Quantity);
+    private sealed record PartialSaleResolution(
+        bool Success,
+        decimal Quantity,
+        decimal FullPackageQuantity = 0m,
+        decimal RemainderQuantity = 0m);
 
     private void PartialSaleUnitsChanged(int productId, IReadOnlyList<ProductUnitReadDto>? units)
     {
@@ -243,16 +248,20 @@ public partial class POS
             return new(false, input);
         }
         var parts = source.FractionalPartsPerUnit;
-        if (parts < 2m || !ProductUnitService.TryConvertPartialQuantity(input, parts, out var quantity))
+        if (parts < 2m || !ProductUnitService.TrySplitPartialQuantity(
+                input, parts, out var fullPackages, out var remainderPieces))
         {
             ShowInvalidPartialSaleQuantity();
             return new(false, input);
         }
 
+        var remainderQuantity = remainderPieces > 0m ? remainderPieces / 1000m : 0m;
+        var normalizedQuantity = fullPackages + remainderQuantity;
+
         // Keep the main unit on the invoice row. The decimal input is a shortcut
         // for a partial quantity, while the conversion metadata is used to
-        // calculate base quantity, price, and cost. This keeps the POS editor
-        // showing 0.001 / 0.010 instead of changing the row to Tape quantity 1 / 10.
+        // calculate base quantity, price, and cost. The normalized quantity
+        // can contain complete units plus a remainder, such as 1.001.
         var oldPercentage = line.LineDiscountIsPercentage ? line.LineDiscountPercent : 0m;
         var product = line.SelectedProduct ?? new ProductReadDto { Id = line.ProductId, Name = line.ProductName };
         product.ProductUnits = units.ToList();
@@ -261,9 +270,23 @@ public partial class POS
         line.ProductUnit = MapProductUnit(source);
         line.UnitNameSnapshot = source.Unit?.Name ?? line.UnitNameSnapshot;
         line.QuantityPerUnitSnapshot = source.QuantityPerUnit;
-        line.Quantity = input;
-        if (!ProductUnitService.TryConvertPartialQuantityToBaseQuantity(
-                input,
+        line.Quantity = normalizedQuantity;
+        if (remainderPieces <= 0m)
+        {
+            line.Quantity = fullPackages;
+            line.BaseQuantity = fullPackages * source.QuantityPerUnit;
+            PosPerformanceLogger.WriteQuantityTrace("pos.normalized", line.ProductId, source.Id,
+                line.Quantity, line.BaseQuantity, source.QuantityPerUnit,
+                $"invoice_number={_currentInvoice?.InvoiceNumber}\tinput={input}\tinput_scale={(decimal.GetBits(input)[3] >> 16) & 0xFF}\tparts_per_unit={source.FractionalPartsPerUnit}\twhole={fullPackages}\tremainder_pieces={remainderPieces}");
+            line.UnitPrice = source.SalePrice;
+            line.UnitCost = source.PurchasePrice;
+            line.PartialSaleResolved = false;
+            RecalculateLineFromCurrentValues(line);
+            return new(true, fullPackages, fullPackages, 0m);
+        }
+
+        if (!ProductUnitService.TryConvertNormalizedRetailQuantityToBaseQuantity(
+                normalizedQuantity,
                 source.FractionalPartsPerUnit,
                 source.QuantityPerUnit,
                 out var baseQuantity))
@@ -272,14 +295,18 @@ public partial class POS
             return new(false, input);
         }
         line.BaseQuantity = baseQuantity;
-        // Tape.SalePrice and Tape.PurchasePrice are the saved prices for one
-        // tape. Keep the row quantity in the main-unit decimal shortcut, but
-        // derive the equivalent row price from the actual converted tape
-        // quantity so the line total always uses the saved Tape price.
-        var partialSalePrice = fractionalSalePrice.Value * quantity;
-        var partialSaleCost = fractionalSaleCost.Value * quantity;
-        line.UnitPrice = partialSalePrice / input;
-        line.UnitCost = partialSaleCost / input;
+        PosPerformanceLogger.WriteQuantityTrace("pos.normalized", line.ProductId, source.Id,
+            line.Quantity, baseQuantity, source.QuantityPerUnit,
+            $"invoice_number={_currentInvoice?.InvoiceNumber}\tinput={input}\tinput_scale={(decimal.GetBits(input)[3] >> 16) & 0xFF}\tparts_per_unit={source.FractionalPartsPerUnit}\twhole={fullPackages}\tremainder_pieces={remainderPieces}");
+        // Persist equivalent values because invoice and stock layers calculate
+        // totals as Quantity * UnitPrice. The equivalent value includes both
+        // complete packages and the remaining pieces.
+        var mixedSaleTotal = fullPackages * source.SalePrice +
+                             fractionalSalePrice.Value * remainderPieces;
+        var mixedCostTotal = fullPackages * source.PurchasePrice +
+                             fractionalSaleCost.Value * remainderPieces;
+        line.UnitPrice = mixedSaleTotal / normalizedQuantity;
+        line.UnitCost = mixedCostTotal / normalizedQuantity;
         line.PartialSaleResolved = true;
         if (line.LineDiscountIsPercentage && !_invoiceDiscountRows.ContainsKey(line))
             line.LineDiscountAmount = Math.Round(input * line.UnitPrice * oldPercentage / 100m,
@@ -287,7 +314,7 @@ public partial class POS
         _hydratedProducts[line.ProductId] = product;
         _hydratedProductUnits[line.ProductId] = units.ToList();
         RecalculateLineFromCurrentValues(line);
-        return new(true, input);
+        return new(true, normalizedQuantity, fullPackages, remainderQuantity);
     }
 
     private static bool TryGetPartialSaleUnits(

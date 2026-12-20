@@ -19,6 +19,10 @@ namespace RaccoonWarehouse.Accounting.ViewModels
         public bool IsPosting { get; set; }
         public bool IsActive { get; set; }
         public int? ParentAccountId { get; set; }
+        public bool AllowManualEntry { get; set; } = true;
+
+        [ObservableProperty]
+        private bool isVisible = true;
 
         [ObservableProperty]
         private bool isExpanded;
@@ -40,6 +44,8 @@ namespace RaccoonWarehouse.Accounting.ViewModels
         public string DisplayCode => string.IsNullOrWhiteSpace(AccountCode) ? Code : AccountCode;
         public string DisplayText => $"[{DisplayCode}] {Name}";
         public string PostingIcon => IsPosting ? "●" : "▶";
+        public string StatusText => IsActive ? "الحالة: نشط" : "الحالة: معطّل";
+        public string PostingText => IsPosting ? "النوع: حساب ترحيل" : "النوع: مجموعة";
 
         public Brush CategoryBrush => (AccountCategory ?? string.Empty).ToLowerInvariant() switch
         {
@@ -68,6 +74,13 @@ namespace RaccoonWarehouse.Accounting.ViewModels
 
         public void TouchVisuals()
         {
+            OnPropertyChanged(nameof(Name));
+            OnPropertyChanged(nameof(Description));
+            OnPropertyChanged(nameof(IsActive));
+            OnPropertyChanged(nameof(IsPosting));
+            OnPropertyChanged(nameof(AllowManualEntry));
+            OnPropertyChanged(nameof(StatusText));
+            OnPropertyChanged(nameof(PostingText));
             OnPropertyChanged(nameof(DisplayCode));
             OnPropertyChanged(nameof(DisplayText));
             OnPropertyChanged(nameof(PostingIcon));

@@ -9,6 +9,21 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Remove="buildcheck\**" />
+    <Compile Remove="permissioncheck\**" />
+    <Compile Remove="isolated-*\**" />
+    <Compile Remove="artifacts\**" />
+    <EmbeddedResource Remove="buildcheck\**" />
+    <EmbeddedResource Remove="permissioncheck\**" />
+    <EmbeddedResource Remove="isolated-*\**" />
+    <EmbeddedResource Remove="artifacts\**" />
+    <None Remove="buildcheck\**" />
+    <None Remove="permissioncheck\**" />
+    <None Remove="isolated-*\**" />
+    <None Remove="artifacts\**" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\RaccoonWarehouse.Data\RaccoonWarehouse.Data.csproj" />
     <ProjectReference Include="..\RaccoonWarehouse.Domain\RaccoonWarehouse.Domain.csproj" />
   </ItemGroup>

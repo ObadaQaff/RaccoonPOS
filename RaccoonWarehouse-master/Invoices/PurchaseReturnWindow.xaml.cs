@@ -3,6 +3,7 @@ using RaccoonWarehouse.Application.Service.Sales;
 using RaccoonWarehouse.Application.Service.Stocks;
 using RaccoonWarehouse.Application.Service.Users;
 using RaccoonWarehouse.Core.Common;
+using RaccoonWarehouse.Core.Permissions;
 using RaccoonWarehouse.Domain.Enums;
 using RaccoonWarehouse.Domain.Checks.DTOs;
 using RaccoonWarehouse.Domain.InvoiceLines.DTOs;
@@ -23,6 +24,7 @@ public partial class PurchaseReturnWindow : Window
     private readonly ISaleCheckoutService _checkoutService;
     private readonly IUserService _userService;
     private readonly IUserSession _userSession;
+    private readonly IPermissionService _permissions;
     private readonly ObservableCollection<PurchaseReturnRow> _invoices = new();
     private readonly ObservableCollection<SupplierFilterOption> _supplierOptions = new();
     private readonly ObservableCollection<PurchaseReturnLineRow> _lines = new();
@@ -33,8 +35,10 @@ public partial class PurchaseReturnWindow : Window
         IInvoiceService invoiceService,
         ISaleCheckoutService checkoutService,
         IUserService userService,
-        IUserSession userSession)
+        IUserSession userSession,
+        IPermissionService permissions)
     {
+        _permissions = permissions;
         InitializeComponent();
         UiText.ApplyWindow(this);
         _invoiceService = invoiceService;
@@ -165,7 +169,9 @@ public partial class PurchaseReturnWindow : Window
             }
 
             SelectedInvoiceText.Text = UiText.T($"الفاتورة: {source.InvoiceNumber}", $"Invoice: {source.InvoiceNumber}");
-            PaymentMethodText.Text = UiText.T($"الدفع: {GetPaymentName(source.PaymentType)}", $"Payment: {GetPaymentName(source.PaymentType)}");
+            PaymentMethodText.Text = source.PaymentType == PaymentType.Check
+                ? UiText.T("الدفع: شيك ← المرتجع يُخصم من رصيد المورد", "Payment: check → the return is deducted from the supplier balance")
+                : UiText.T($"الدفع: {GetPaymentName(source.PaymentType)}", $"Payment: {GetPaymentName(source.PaymentType)}");
             SupplierText.Text = UiText.T($"المورد رقم: {source.SupplierId?.ToString() ?? "غير محدد"}", $"Supplier ID: {source.SupplierId?.ToString() ?? "Not specified"}");
             LinesGrid.IsEnabled = _lines.Count > 0;
         }
@@ -189,6 +195,11 @@ public partial class PurchaseReturnWindow : Window
     {
         if (_busy || _sourceInvoice == null)
             return;
+        if (!_permissions.Can("Purchasing.PurchaseInvoices", PermissionOperation.Create))
+        {
+            ShowError(UiText.T("ليس لديك صلاحية لإنشاء مرتجع مشتريات.", "You do not have permission to create a purchase return."));
+            return;
+        }
 
         LinesGrid.CommitEdit(DataGridEditingUnit.Cell, true);
         LinesGrid.CommitEdit(DataGridEditingUnit.Row, true);
@@ -196,7 +207,7 @@ public partial class PurchaseReturnWindow : Window
         var session = _userSession.CurrentCashierSession;
         if (session == null)
         {
-            ShowError(UiText.T("يجب فتح جلسة كاشير قبل حفظ مرتجع المشتريات.", "An open cashier session is required before saving the purchase return."));
+            ShowError(UiText.T("يجب فتح جلسة الصيدلي قبل حفظ مرتجع المشتريات.", "An open pharmacist session is required before saving the purchase return."));
             return;
         }
 
@@ -216,11 +227,13 @@ public partial class PurchaseReturnWindow : Window
             return;
         }
 
-        var paymentType = _sourceInvoice.PaymentType ?? PaymentType.Cash;
-        var estimatedTotal = EstimateReturnTotal(selectedLines);
-        if (paymentType == PaymentType.Check && (_sourceInvoice.Checks == null || _sourceInvoice.Checks.Count == 0))
+        // A check already handed to the supplier stays as it is; the return is settled on the supplier balance.
+        var paymentType = _sourceInvoice.PaymentType == PaymentType.Check
+            ? PaymentType.Credit
+            : _sourceInvoice.PaymentType ?? PaymentType.Cash;
+        if (paymentType == PaymentType.Credit && !_sourceInvoice.SupplierId.HasValue)
         {
-            ShowError(UiText.T("لا توجد بيانات شيك في الفاتورة الأصلية.", "The original invoice has no check details."));
+            ShowError(UiText.T("الفاتورة الأصلية بدون مورد، فما بينفع يُخصم المرتجع من رصيده.", "The original invoice has no supplier, so the return cannot be deducted from a supplier balance."));
             return;
         }
         var invoice = new InvoiceWriteDto
@@ -239,7 +252,7 @@ public partial class PurchaseReturnWindow : Window
             IsPOS = false,
             InvoiceLines = selectedLines.Select(BuildReturnLine).ToList(),
             Payments = new List<InvoicePaymentWriteDto>(),
-            Checks = paymentType == PaymentType.Check ? BuildReturnChecks(estimatedTotal) : new List<CheckWriteDto>()
+            Checks = new List<CheckWriteDto>()
         };
 
         try
@@ -327,26 +340,6 @@ public partial class PurchaseReturnWindow : Window
             var tax = _sourceInvoice?.CostPriceIncludesTax == true ? Math.Round(lineTotal - subtotal, 3) : 0m;
             return subtotal + tax;
         }), 3);
-    }
-
-    private List<CheckWriteDto> BuildReturnChecks(decimal returnTotal)
-    {
-        var sourceChecks = _sourceInvoice?.Checks?.Where(check => check.Amount > 0m).ToList() ?? new List<CheckWriteDto>();
-        var sourceTotal = sourceChecks.Sum(check => check.Amount);
-        var result = sourceChecks.Select(check => new CheckWriteDto
-        {
-            CheckNumber = check.CheckNumber,
-            BankName = check.BankName,
-            DueDate = check.DueDate,
-            Status = CheckStatus.Pending,
-            Notes = check.Notes,
-            Amount = sourceTotal > 0m ? Math.Round(returnTotal * check.Amount / sourceTotal, 3) : 0m,
-            CreatedDate = DateTime.Now,
-            UpdatedDate = DateTime.Now
-        }).ToList();
-        if (result.Count > 0)
-            result[^1].Amount += returnTotal - result.Sum(check => check.Amount);
-        return result;
     }
 
     private IEnumerable<StockMovementPostDto> BuildStockMovements(InvoiceWriteDto invoice, int invoiceId, RaccoonWarehouse.Domain.Cashiers.DTOs.CashierSessionReadDto session)

@@ -1,6 +1,7 @@
 <Window x:Class="RaccoonWarehouse.Accounting.TrialBalanceReport"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:help="clr-namespace:RaccoonWarehouse.Helpers"
         xmlns:fa="http://schemas.fontawesome.io/icons/"
         Title="ميزان المراجعة"
         Height="900"
@@ -24,7 +25,10 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <StackPanel VerticalAlignment="Center">
-                    <TextBlock Text="ميزان المراجعة" FontSize="34" FontWeight="Bold" Foreground="White"/>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="ميزان المراجعة" FontSize="34" FontWeight="Bold" Foreground="White"/>
+                        <Button help:HelpIcon.Text="ميزان المراجعة يعرض لكل حساب: الرصيد الافتتاحي في بداية الفترة، ومجموع المدين والدائن خلال الفترة، والرصيد في نهايتها (مدين أو دائن).&#x0a;يُبنى من القيود المرحّلة فقط، والقيود المعكوسة وعكسها مستبعدة.&#x0a;الرصيد الافتتاحي = أرصدة بداية السنة المالية + الحركات من بداية السنة حتى (من تاريخ).&#x0a;اضغط مرتين على أي حساب لفتح دفتر الأستاذ له."/>
+                    </StackPanel>
                     <TextBlock Text="مراجعة الأرصدة الافتتاحية والحركة وصافي الرصيد لكل حساب." Margin="0,8,0,0" FontSize="16" Foreground="#D6E7E2"/>
                 </StackPanel>
                 <Border Grid.Column="1" Padding="18,12" CornerRadius="20" Background="#1FFFFFFF" VerticalAlignment="Center">
@@ -59,11 +63,35 @@
                     </StackPanel>
                     <CheckBox x:Name="IncludeZeroCheckBox" Grid.Column="2" VerticalAlignment="Bottom" Margin="0,0,16,8" Content="إظهار الحسابات الصفرية"/>
                     <StackPanel Grid.Column="3" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Bottom">
-                        <Button Width="180" Style="{StaticResource AppHeroButtonStyle}" Click="GenerateBtn_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Width="180" Style="{StaticResource AppHeroButtonStyle}" Click="GenerateBtn_Click">
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                    <fa:ImageAwesome Icon="Table" Width="16" Height="16" Margin="0,0,8,0"
+                                                     Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                                    <TextBlock Text="عرض التقرير"/>
+                                </StackPanel>
+                            </Button>
+                            <Button help:HelpIcon.Text="اختر (من تاريخ) و(إلى تاريخ) ثم اضغط (عرض التقرير).&#x0a;(إظهار الحسابات الصفرية): يعرض أيضاً الحسابات التي ليس لها رصيد ولا حركة.&#x0a;الطباعة وPDF وExcel تصدّر ما يظهر على الشاشة."/>
+                        </StackPanel>
+                        <Button Width="110" Margin="0,0,8,0" Style="{StaticResource AppSecondaryButtonStyle}" Tag="print" Click="ExportBtn_Click">
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                <fa:ImageAwesome Icon="Table" Width="16" Height="16" Margin="0,0,8,0"
+                                <fa:ImageAwesome Icon="Print" Width="16" Height="16" Margin="0,0,8,0"
                                                  Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
-                                <TextBlock Text="عرض التقرير"/>
+                                <TextBlock Text="طباعة"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Width="90" Margin="0,0,8,0" Style="{StaticResource AppSecondaryButtonStyle}" Tag="pdf" Click="ExportBtn_Click">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                <fa:ImageAwesome Icon="FilePdfOutline" Width="16" Height="16" Margin="0,0,8,0"
+                                                 Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                                <TextBlock Text="PDF"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Width="100" Margin="0,0,8,0" Style="{StaticResource AppSecondaryButtonStyle}" Tag="excel" Click="ExportBtn_Click">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                <fa:ImageAwesome Icon="FileExcelOutline" Width="16" Height="16" Margin="0,0,8,0"
+                                                 Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                                <TextBlock Text="Excel"/>
                             </StackPanel>
                         </Button>
                         <Button Width="120" Style="{StaticResource AppSecondaryButtonStyle}" Click="BackBtn_Click">
@@ -91,7 +119,10 @@
                 </Border>
                 <Border Style="{StaticResource AppCardBorderStyle}" Padding="18">
                     <StackPanel>
-                        <TextBlock Text="الحالة" Foreground="#6B7280"/>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="الحالة" Foreground="#6B7280"/>
+                            <Button help:HelpIcon.Text="إجمالي المدين يجب أن يساوي إجمالي الدائن. إذا ظهر (غير متوازن) فهناك قيد غير متوازن أو مشكلة في البيانات يجب مراجعتها."/>
+                        </StackPanel>
                         <TextBlock x:Name="BalancedText" FontSize="24" FontWeight="Bold"/>
                     </StackPanel>
                 </Border>

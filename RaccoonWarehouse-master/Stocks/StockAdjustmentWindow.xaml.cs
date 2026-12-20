@@ -8,6 +8,7 @@ using RaccoonWarehouse.Domain.Products;
 using RaccoonWarehouse.Domain.Products.DTOs;
 using RaccoonWarehouse.Domain.Stock.DTOs;
 using RaccoonWarehouse.Domain.StockAdjustments.DTOs;
+using RaccoonWarehouse.Core.Permissions;
 using RaccoonWarehouse.Helpers.Localization;
 using System;
 using System.Collections.Generic;
@@ -55,8 +56,22 @@ namespace RaccoonWarehouse.Stocks
         private Task? _initialLoadTask;
         private bool _initialDataLoaded;
 
-        public StockAdjustmentWindow(IStockService stockService, IProductService productService, IUserSession userSession, ILoadingService loadingService)
+        private readonly IPermissionService _permissions;
+
+        // Same rule as the dashboard button (Stocks.Adjustment => Inventory.StockOperations, Admin), enforced here because
+        // the window is also opened from the stock report and the lots window.
+        private bool EnsureCanAdjustStock()
         {
+            if (_permissions.HasPermission("Inventory.StockOperations", PermissionLevel.Admin)) return true;
+            MessageBox.Show(
+                UiText.T("ليس لديك صلاحية لتنفيذ هذه العملية.", "You do not have permission to perform this operation."),
+                UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+
+        public StockAdjustmentWindow(IStockService stockService, IProductService productService, IUserSession userSession, ILoadingService loadingService, IPermissionService permissions)
+        {
+            _permissions = permissions;
             _stockService = stockService;
             _productService = productService;
             _userSession = userSession;
@@ -85,6 +100,11 @@ namespace RaccoonWarehouse.Stocks
 
         private async void StockAdjustmentWindow_Loaded(object sender, RoutedEventArgs e)
         {
+            if (!EnsureCanAdjustStock())
+            {
+                Dispatcher.BeginInvoke(new Action(Close));
+                return;
+            }
             _initialLoadTask ??= LoadDataAsync();
             await _initialLoadTask;
         }
@@ -193,6 +213,7 @@ namespace RaccoonWarehouse.Stocks
 
         private async Task SaveAdjustmentAsync()
         {
+            if (!EnsureCanAdjustStock()) return;
             if (BatchComboBox.SelectedItem is not StockBatchLookupDto batch)
             {
                 MessageBox.Show(UiText.T("يرجى اختيار دفعة.", "Please select a batch."), UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);

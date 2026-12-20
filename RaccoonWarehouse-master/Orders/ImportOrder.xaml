@@ -165,7 +165,7 @@
                             <DataGridTextColumn Header="&#x627;&#x644;&#x645;&#x62A;&#x62C;&#x631;" Binding="{Binding ShopName}" Width="*"/>
                             <DataGridTextColumn Header="&#x627;&#x644;&#x623;&#x635;&#x646;&#x627;&#x641;" Binding="{Binding ItemsCount}" Width="100"/>
                             <DataGridTextColumn Header="&#x627;&#x644;&#x625;&#x62C;&#x645;&#x627;&#x644;&#x64A;" Binding="{Binding TotalPrice, StringFormat={}{0:N2}}" Width="120"/>
-                            <DataGridTextColumn Header="&#x627;&#x644;&#x62A;&#x627;&#x631;&#x64A;&#x62E;" Binding="{Binding CreatedDate, StringFormat={}{0:yyyy-MM-dd HH:mm}}" Width="160"/>
+                            <DataGridTextColumn Header="&#x627;&#x644;&#x62A;&#x627;&#x631;&#x64A;&#x62E;" Binding="{Binding CreatedDate, StringFormat={}{0:yyyy-MM-dd hh:mm tt}, ConverterCulture=en-US}" Width="160"/>
                         </DataGrid.Columns>
                     </DataGrid>
 

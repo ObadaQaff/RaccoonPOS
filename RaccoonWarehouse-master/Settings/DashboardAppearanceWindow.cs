@@ -46,6 +46,20 @@ public sealed class DashboardAppearanceWindow : Window
         AddColor(panel, "وسط تدرج العنوان / Header middle color", nameof(DashboardAppearance.HeaderMiddleColor));
         AddColor(panel, "نهاية تدرج العنوان / Header end color", nameof(DashboardAppearance.HeaderEndColor));
         AddText(panel, "عنوان القائمة / Sidebar title", nameof(DashboardAppearance.SidebarTitle));
+        panel.Children.Add(new TextBlock
+        {
+            Text = "يمكن استخدام {0} في عنوان أو نص الترحيب، وسيُستبدل باسم المستخدم. / Use {0} in the welcome title or subtitle to show the user's name.",
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 12, 0, 4)
+        });
+        AddText(panel, "عنوان ترحيب الإدارة بالعربية ({0} للاسم) / Management welcome title (Arabic)", nameof(DashboardAppearance.WelcomeTitleArabic));
+        AddText(panel, "عنوان ترحيب الإدارة بالإنجليزية ({0} للاسم) / Management welcome title (English)", nameof(DashboardAppearance.WelcomeTitleEnglish));
+        AddText(panel, "نص ترحيب الإدارة بالعربية / Management welcome subtitle (Arabic)", nameof(DashboardAppearance.WelcomeSubtitleArabic));
+        AddText(panel, "نص ترحيب الإدارة بالإنجليزية / Management welcome subtitle (English)", nameof(DashboardAppearance.WelcomeSubtitleEnglish));
+        AddText(panel, "عنوان ترحيب الموظف بالعربية ({0} للاسم) / Employee welcome title (Arabic)", nameof(DashboardAppearance.EmployeeWelcomeTitleArabic));
+        AddText(panel, "عنوان ترحيب الموظف بالإنجليزية ({0} للاسم) / Employee welcome title (English)", nameof(DashboardAppearance.EmployeeWelcomeTitleEnglish));
+        AddText(panel, "نص ترحيب الموظف بالعربية / Employee welcome subtitle (Arabic)", nameof(DashboardAppearance.EmployeeWelcomeSubtitleArabic));
+        AddText(panel, "نص ترحيب الموظف بالإنجليزية / Employee welcome subtitle (English)", nameof(DashboardAppearance.EmployeeWelcomeSubtitleEnglish));
 
         var logoRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 12, 0, 8) };
         logoRow.Children.Add(_logo);
@@ -151,11 +165,22 @@ public sealed class DashboardAppearanceWindow : Window
             _value.HeaderMiddleColor = _fields[nameof(DashboardAppearance.HeaderMiddleColor)].Text;
             _value.HeaderEndColor = _fields[nameof(DashboardAppearance.HeaderEndColor)].Text;
             _value.SidebarTitle = _fields[nameof(DashboardAppearance.SidebarTitle)].Text;
+            _value.WelcomeTitleArabic = _fields[nameof(DashboardAppearance.WelcomeTitleArabic)].Text;
+            _value.WelcomeTitleEnglish = _fields[nameof(DashboardAppearance.WelcomeTitleEnglish)].Text;
+            _value.WelcomeSubtitleArabic = _fields[nameof(DashboardAppearance.WelcomeSubtitleArabic)].Text;
+            _value.WelcomeSubtitleEnglish = _fields[nameof(DashboardAppearance.WelcomeSubtitleEnglish)].Text;
+            _value.EmployeeWelcomeTitleArabic = _fields[nameof(DashboardAppearance.EmployeeWelcomeTitleArabic)].Text;
+            _value.EmployeeWelcomeTitleEnglish = _fields[nameof(DashboardAppearance.EmployeeWelcomeTitleEnglish)].Text;
+            _value.EmployeeWelcomeSubtitleArabic = _fields[nameof(DashboardAppearance.EmployeeWelcomeSubtitleArabic)].Text;
+            _value.EmployeeWelcomeSubtitleEnglish = _fields[nameof(DashboardAppearance.EmployeeWelcomeSubtitleEnglish)].Text;
             DashboardAppearanceService.NormalizeAndValidate(_value);
             await _service.SaveAsync(_value);
             foreach (Window window in System.Windows.Application.Current.Windows)
                 if (window is Dashboard dashboard)
+                {
                     dashboard.ApplyAppearance(_value);
+                    await dashboard.RefreshWelcomeAsync();
+                }
             MessageBox.Show("Dashboard appearance saved.");
         }
         catch (Exception ex) { MessageBox.Show(ex.Message); }
@@ -173,6 +198,7 @@ public sealed class DashboardAppearanceWindow : Window
             return;
 
         _value = new DashboardAppearance();
+        DashboardAppearanceService.NormalizeAndValidate(_value);
         foreach (var property in typeof(DashboardAppearance).GetProperties())
             if (_fields.TryGetValue(property.Name, out var field))
                 field.Text = property.GetValue(_value)?.ToString() ?? string.Empty;

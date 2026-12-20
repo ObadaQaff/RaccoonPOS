@@ -8,6 +8,17 @@
         WindowState="Maximized"
         Background="{StaticResource AppPageBackgroundBrush}"
         FlowDirection="RightToLeft">
+    <Window.Resources>
+        <Style x:Key="AdjustmentComboBoxItemStyle" TargetType="ComboBoxItem"
+               BasedOn="{StaticResource AppHrComboBoxItemStyle}">
+            <Style.Triggers>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="{StaticResource AppPanelSoftBrush}"/>
+                    <Setter Property="Foreground" Value="{StaticResource AppTextBrush}"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
     <Grid Background="{StaticResource AppPageBackgroundBrush}">
         <Grid.RowDefinitions>
             <RowDefinition Height="220"/>
@@ -41,6 +52,7 @@
                                 <TextBlock Text="الصنف" Style="{StaticResource AppFieldLabelStyle}"/>
                                 <ComboBox x:Name="ProductComboBox"
                                           Style="{StaticResource AppComboBoxStyle}"
+                                          ItemContainerStyle="{StaticResource AdjustmentComboBoxItemStyle}"
                                           IsEditable="True"
                                           IsTextSearchEnabled="False"
                                           StaysOpenOnEdit="True"
@@ -55,6 +67,7 @@
                                 <TextBlock Text="الدفعة" Style="{StaticResource AppFieldLabelStyle}"/>
                                 <ComboBox x:Name="BatchComboBox"
                                           Style="{StaticResource AppComboBoxStyle}"
+                                          ItemContainerStyle="{StaticResource AdjustmentComboBoxItemStyle}"
                                           IsEditable="True"
                                           IsTextSearchEnabled="False"
                                           StaysOpenOnEdit="True"

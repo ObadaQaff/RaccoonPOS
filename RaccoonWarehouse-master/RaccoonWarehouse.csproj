@@ -18,6 +18,28 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Keep generated verification/build folders out of the WPF default globs. -->
+    <Compile Remove="buildcheck\**" />
+    <Page Remove="buildcheck\**" />
+    <ApplicationDefinition Remove="buildcheck\**" />
+    <EmbeddedResource Remove="buildcheck\**" />
+    <Content Remove="buildcheck\**" />
+    <None Remove="buildcheck\**" />
+    <Compile Remove="isolated-*\**" />
+    <Page Remove="isolated-*\**" />
+    <ApplicationDefinition Remove="isolated-*\**" />
+    <EmbeddedResource Remove="isolated-*\**" />
+    <Content Remove="isolated-*\**" />
+    <None Remove="isolated-*\**" />
+    <Compile Remove="artifacts\**" />
+    <Page Remove="artifacts\**" />
+    <ApplicationDefinition Remove="artifacts\**" />
+    <EmbeddedResource Remove="artifacts\**" />
+    <Content Remove="artifacts\**" />
+    <None Remove="artifacts\**" />
+  </ItemGroup>
+
+  <ItemGroup>
     <None Remove="Assets\Fonts\ARIAL.TTF" />
     <None Remove="Assets\logo.jpg" />
     <None Remove="Assets\logo\Logo newfinal.png" />
@@ -36,6 +58,9 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
     <Content Include="ChatAssistant\Knowledge\ROCCOPOS_HELP.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="ChatAssistant\Knowledge\ROCCOPOS_LEXICON.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
     <Content Include="Localization\LiteralStrings.en.json">
@@ -100,5 +125,11 @@
 	  <None Include="C:\Users\obadaqafisheh\source\repos\ROCCOPOS\RaccoonWarehouse-master\Invoices\.editorconfig" />
 	</ItemGroup>
 
+
+  <ItemGroup>
+    <None Remove="Assets\Fonts\Tajawal\*.ttf" />
+    <Resource Include="Assets\Fonts\Tajawal\*.ttf" />
+    <Content Include="Assets\Fonts\Tajawal\OFL.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 
 </Project>

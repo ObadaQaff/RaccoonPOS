@@ -39,6 +39,7 @@ namespace RaccoonWarehouse.Navigation.Modules
                 "Stocks.Adjustment" or
                 "Orders.Import" or
                 "Reports.Sales" or
+                "Reports.Purchase" or
                 "Reports.CreditSales" or
                 "Reports.InvoiceProfit" or
                 "Reports.InvoiceCostRepairPreview" or
@@ -107,6 +108,9 @@ namespace RaccoonWarehouse.Navigation.Modules
                     break;
                 case "Reports.Sales":
                     context.OpenReportWindow(() => WindowManager.Show<SalesReport>(WindowSizeType.LargeRectangle));
+                    break;
+                case "Reports.Purchase":
+                    context.OpenReportWindow(() => WindowManager.Show<PurchaseReportWindow>(WindowSizeType.LargeRectangle));
                     break;
                 case "Reports.CreditSales":
                     context.OpenReportWindow(() => WindowManager.Show<CreditSalesReport>(WindowSizeType.LargeRectangle));

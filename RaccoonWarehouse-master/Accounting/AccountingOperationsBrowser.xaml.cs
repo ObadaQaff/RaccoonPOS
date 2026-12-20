@@ -1,5 +1,8 @@
 using RaccoonWarehouse.Application.Service.Accounting;
 using RaccoonWarehouse.Common.Loading;
+using IPermissionService = RaccoonWarehouse.Core.Permissions.IPermissionService;
+using PermissionOperation = RaccoonWarehouse.Domain.Enums.PermissionOperation;
+using PermissionLevel = RaccoonWarehouse.Domain.Enums.PermissionLevel;
 using RaccoonWarehouse.Domain.Accounting.Operations;
 using RaccoonWarehouse.Helpers.Localization;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,6 +17,7 @@ public partial class AccountingOperationsBrowser : Window
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly AccountingOperationProcessor _operationProcessor;
     private readonly ILoadingService _loadingService;
+    private readonly IPermissionService _permissions;
     private readonly DispatcherTimer _refreshTimer;
     private bool _isLoading;
 
@@ -22,8 +26,10 @@ public partial class AccountingOperationsBrowser : Window
     public AccountingOperationsBrowser(
         AccountingOperationProcessor operationProcessor,
         ILoadingService loadingService,
-        IServiceScopeFactory scopeFactory)
+        IServiceScopeFactory scopeFactory,
+        IPermissionService permissions)
     {
+        _permissions = permissions;
         _operationProcessor = operationProcessor;
         _loadingService = loadingService;
         _scopeFactory = scopeFactory;
@@ -120,8 +126,19 @@ public partial class AccountingOperationsBrowser : Window
 
     private async void RefreshBtn_Click(object sender, RoutedEventArgs e) => await LoadAsync();
 
+    private const string TransactionsArea = "Accounting.FinancialTransactions";
+
+    // This screen stays section-manager (Admin) only, as before; the operation check lets a detailed role switch one action off.
+    private bool IsDenied(PermissionOperation operation)
+    {
+        if (_permissions.HasPermission(TransactionsArea, PermissionLevel.Admin) && _permissions.Can(TransactionsArea, operation)) return false;
+        MessageBox.Show(UiText.T("ليس لديك صلاحية لتنفيذ هذه العملية.", "You do not have permission to perform this operation."), UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
+        return true;
+    }
+
     private async void ProcessNowBtn_Click(object sender, RoutedEventArgs e)
     {
+        if (IsDenied(PermissionOperation.Post)) return;
         try
         {
             _loadingService.Show();
@@ -145,6 +162,7 @@ public partial class AccountingOperationsBrowser : Window
 
     private async void ApplyBatchBtn_Click(object sender, RoutedEventArgs e)
     {
+        if (IsDenied(PermissionOperation.Post)) return;
         try
         {
             _loadingService.Show();
@@ -168,6 +186,7 @@ public partial class AccountingOperationsBrowser : Window
 
     private async void RetrySelectedBtn_Click(object sender, RoutedEventArgs e)
     {
+        if (IsDenied(PermissionOperation.Post)) return;
         if (OperationsGrid.SelectedItem is not AccountingOperationRow selected)
         {
             MessageBox.Show(UiText.T("يرجى اختيار عملية أولاً.", "Please select an operation first."));
@@ -186,6 +205,7 @@ public partial class AccountingOperationsBrowser : Window
 
     private async void RetryFailedBtn_Click(object sender, RoutedEventArgs e)
     {
+        if (IsDenied(PermissionOperation.Post)) return;
         try
         {
             _loadingService.Show();
@@ -213,6 +233,7 @@ public partial class AccountingOperationsBrowser : Window
 
     private async void DeleteFailedBtn_Click(object sender, RoutedEventArgs e)
     {
+        if (IsDenied(PermissionOperation.Delete)) return;
         if (OperationsGrid.SelectedItem is not AccountingOperationRow selected)
         {
             MessageBox.Show(

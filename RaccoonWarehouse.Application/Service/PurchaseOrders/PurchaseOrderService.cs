@@ -1,6 +1,9 @@
 using AutoMapper;
 using Microsoft.EntityFrameworkCore;
+using RaccoonWarehouse.Application.Service.GoodsReceipts;
 using RaccoonWarehouse.Application.Service.Invoices;
+using RaccoonWarehouse.Application.Service.Permissions;
+using RaccoonWarehouse.Core.Permissions;
 using RaccoonWarehouse.Application.Service.Stocks;
 using RaccoonWarehouse.Application.Service.Users;
 using RaccoonWarehouse.Core.Common;
@@ -23,11 +26,13 @@ namespace RaccoonWarehouse.Application.Service.PurchaseOrders
     public interface IPurchaseOrderService
     {
         Task<Result<PurchaseOrderWriteDto>> CreateAsync(PurchaseOrderWriteDto dto);
+        Task<Result<PurchaseOrderWriteDto>> UpdateAsync(PurchaseOrderWriteDto dto);
         Task<Result<List<PurchaseOrderWriteDto>>> CreateFromPurchaseRequestAsync(int purchaseRequestId);
         Task<Result<List<PurchaseOrderReadDto>>> GetAllAsync();
         Task<Result<PurchaseOrderWriteDto>> GetByIdAsync(int id);
         Task<Result<PurchaseOrderWriteDto>> ApproveAsync(int id);
         Task<Result<PurchaseOrderWriteDto>> RejectAsync(int id, string reason);
+        Task<Result<PurchaseOrderWriteDto>> CancelAsync(int id, string reason);
         Task<Result<PurchaseOrderWriteDto>> MarkPaidAsync(int id, string note);
     }
 
@@ -39,6 +44,9 @@ namespace RaccoonWarehouse.Application.Service.PurchaseOrders
         private readonly IInvoiceService _invoiceService;
         private readonly IStockService _stockService;
         private readonly IUserSession _userSession;
+        private readonly IPermissionService? _permissions;
+        private const string OrdersArea = "Purchasing.PurchaseOrders";
+        private const string RequestsArea = "Purchasing.PurchaseRequests";
 
         public PurchaseOrderService(
             ApplicationDbContext db,
@@ -46,8 +54,10 @@ namespace RaccoonWarehouse.Application.Service.PurchaseOrders
             IMapper mapper,
             IInvoiceService invoiceService,
             IStockService stockService,
-            IUserSession userSession)
+            IUserSession userSession,
+            IPermissionService? permissions = null)
         {
+            _permissions = permissions;
             _db = db;
             _uow = uow;
             _mapper = mapper;
@@ -58,43 +68,10 @@ namespace RaccoonWarehouse.Application.Service.PurchaseOrders
 
         public async Task<Result<PurchaseOrderWriteDto>> CreateAsync(PurchaseOrderWriteDto dto)
         {
-if (dto.Lines == null || dto.Lines.Count == 0)
-                return Result<PurchaseOrderWriteDto>.Fail("A purchase order must contain at least one line.");
-            if (dto.Lines.Any(x => x.ProductId <= 0 || x.ProductUnitId <= 0 || x.Quantity <= 0))
-                return Result<PurchaseOrderWriteDto>.Fail("Every purchase order line must have a product, unit, and positive quantity.");
-
-            var requestLineIds = dto.Lines.Where(x => x.PurchaseRequestLineId.HasValue)
-                .Select(x => x.PurchaseRequestLineId!.Value).Distinct().ToList();
-            if (requestLineIds.Count > 0)
-            {
-                var requestLines = await _db.PurchaseRequestLines
-                    .Include(x => x.PurchaseRequest)
-                    .Where(x => requestLineIds.Contains(x.Id))
-                    .ToListAsync();
-                if (requestLines.Count != requestLineIds.Count)
-                    return Result<PurchaseOrderWriteDto>.Fail("One or more purchase request lines were not found.");
-                if (requestLines.Any(x => x.PurchaseRequest.Status != PurchaseRequestStatus.Approved))
-                    return Result<PurchaseOrderWriteDto>.Fail("Only approved purchase request lines can generate a purchase order.");
-                if (dto.Lines.Any(line => line.PurchaseRequestLineId.HasValue &&
-                    requestLines.First(x => x.Id == line.PurchaseRequestLineId!.Value).ProductId != line.ProductId))
-                    return Result<PurchaseOrderWriteDto>.Fail("Purchase order lines must match their purchase request products.");
-            }
-
-            var unitIds = dto.Lines.Select(line => line.ProductUnitId).Distinct().ToList();
-            var units = await _db.Set<ProductUnit>().Include(unit => unit.Product)
-                .Where(unit => unitIds.Contains(unit.Id)).ToDictionaryAsync(unit => unit.Id);
-            foreach (var line in dto.Lines)
-            {
-                if (!units.TryGetValue(line.ProductUnitId, out var unit) || unit.Product == null
-                    || unit.ProductId != line.ProductId)
-                    return Result<PurchaseOrderWriteDto>.Fail("Every purchase order line must have a product, unit, and positive quantity.");
-                line.TaxExempt = unit.Product.TaxExempt ?? false;
-                line.TaxRate = line.TaxExempt ? 0m : Math.Max(0m, unit.Product.TaxRate ?? 0m);
-                line.QuantityPerUnitSnapshot = unit.QuantityPerUnit > 0m ? unit.QuantityPerUnit : 1m;
-                line.BaseQuantity = line.Quantity * line.QuantityPerUnitSnapshot;
-                if (line.UnitCost == 0m && line.UnitPrice > 0m) line.UnitCost = line.UnitPrice;
-            }
-            CalculateTotals(dto);
+            if (!PermissionGuard.Allows(_permissions, OrdersArea, PermissionOperation.Create)) return Result<PurchaseOrderWriteDto>.Fail(PermissionGuard.DeniedMessage);
+            var lineError = await PrepareLinesAsync(dto);
+            if (lineError != null)
+                return Result<PurchaseOrderWriteDto>.Fail(lineError);
 
             var now = DateTime.Now;
             var entity = _mapper.Map<PurchaseOrder>(dto);
@@ -119,8 +96,125 @@ if (dto.Lines == null || dto.Lines.Count == 0)
             return Result<PurchaseOrderWriteDto>.Ok(_mapper.Map<PurchaseOrderWriteDto>(entity), "Purchase order submitted for approval.");
         }
 
+        public async Task<Result<PurchaseOrderWriteDto>> UpdateAsync(PurchaseOrderWriteDto dto)
+        {
+            if (!PermissionGuard.Allows(_permissions, OrdersArea, PermissionOperation.Edit)) return Result<PurchaseOrderWriteDto>.Fail(PermissionGuard.DeniedMessage);
+            var order = await _db.PurchaseOrders.Include(x => x.Lines).FirstOrDefaultAsync(x => x.Id == dto.Id);
+            if (order == null)
+                return Result<PurchaseOrderWriteDto>.Fail("Purchase order was not found.");
+            if (order.Status is not (PurchaseOrderStatus.Submitted or PurchaseOrderStatus.Rejected))
+                return Result<PurchaseOrderWriteDto>.Fail("Only submitted or rejected purchase orders can be edited.");
+
+            dto.Lines ??= new List<PurchaseOrderLineWriteDto>();
+            var existing = order.Lines.ToDictionary(x => x.Id);
+            foreach (var line in dto.Lines.Where(x => x.Id > 0))
+            {
+                if (!existing.TryGetValue(line.Id, out var old))
+                    return Result<PurchaseOrderWriteDto>.Fail("One or more purchase order lines were not found.");
+                // The purchase-request link cannot be changed from the UI, and its product stays fixed.
+                line.PurchaseRequestLineId = old.PurchaseRequestLineId;
+                if (old.PurchaseRequestLineId.HasValue && old.ProductId != line.ProductId)
+                    return Result<PurchaseOrderWriteDto>.Fail("Purchase order lines must match their purchase request products.");
+            }
+            foreach (var line in dto.Lines.Where(x => x.Id <= 0))
+                line.PurchaseRequestLineId = null;
+
+            dto.CostPriceIncludesTax = order.CostPriceIncludesTax;
+            var lineError = await PrepareLinesAsync(dto);
+            if (lineError != null)
+                return Result<PurchaseOrderWriteDto>.Fail(lineError);
+
+            var now = DateTime.Now;
+            var keptIds = dto.Lines.Where(x => x.Id > 0).Select(x => x.Id).ToHashSet();
+            foreach (var removed in order.Lines.Where(x => !keptIds.Contains(x.Id)).ToList())
+            {
+                order.Lines.Remove(removed);
+                _db.Remove(removed);
+            }
+            foreach (var line in dto.Lines)
+            {
+                if (line.Id > 0)
+                {
+                    var target = existing[line.Id];
+                    _mapper.Map(line, target);
+                    target.UpdatedDate = now;
+                }
+                else
+                {
+                    var added = _mapper.Map<PurchaseOrderLine>(line);
+                    added.Id = 0;
+                    added.CreatedDate = now;
+                    added.UpdatedDate = now;
+                    order.Lines.Add(added);
+                }
+            }
+
+            order.DocumentDate = dto.DocumentDate;
+            order.Notes = dto.Notes;
+            order.DiscountAmount = dto.DiscountAmount;
+            order.SubTotal = dto.SubTotal;
+            order.TotalTax = dto.TotalTax;
+            order.TotalAmount = dto.TotalAmount;
+            if (order.Status == PurchaseOrderStatus.Rejected)
+            {
+                order.Status = PurchaseOrderStatus.Submitted;
+                order.SubmittedBy = _userSession.CurrentUser?.Id;
+                order.RejectedBy = null;
+                order.RejectedDate = null;
+                order.RejectionReason = null;
+            }
+            order.UpdatedDate = now;
+            await _db.SaveChangesAsync();
+            return Result<PurchaseOrderWriteDto>.Ok(_mapper.Map<PurchaseOrderWriteDto>(order), "Purchase order updated and submitted for approval.");
+        }
+
+        // Shared by CreateAsync and UpdateAsync: validates lines, snapshots tax/unit data and recalculates totals.
+        // Returns null when valid, otherwise the error message.
+        private async Task<string?> PrepareLinesAsync(PurchaseOrderWriteDto dto)
+        {
+            if (dto.Lines == null || dto.Lines.Count == 0)
+                return "A purchase order must contain at least one line.";
+            if (dto.Lines.Any(x => x.ProductId <= 0 || x.ProductUnitId <= 0 || x.Quantity <= 0))
+                return "Every purchase order line must have a product, unit, and positive quantity.";
+
+            var requestLineIds = dto.Lines.Where(x => x.PurchaseRequestLineId.HasValue)
+                .Select(x => x.PurchaseRequestLineId!.Value).Distinct().ToList();
+            if (requestLineIds.Count > 0)
+            {
+                var requestLines = await _db.PurchaseRequestLines
+                    .Include(x => x.PurchaseRequest)
+                    .Where(x => requestLineIds.Contains(x.Id))
+                    .ToListAsync();
+                if (requestLines.Count != requestLineIds.Count)
+                    return "One or more purchase request lines were not found.";
+                if (requestLines.Any(x => x.PurchaseRequest.Status != PurchaseRequestStatus.Approved))
+                    return "Only approved purchase request lines can generate a purchase order.";
+                if (dto.Lines.Any(line => line.PurchaseRequestLineId.HasValue &&
+                    requestLines.First(x => x.Id == line.PurchaseRequestLineId!.Value).ProductId != line.ProductId))
+                    return "Purchase order lines must match their purchase request products.";
+            }
+
+            var unitIds = dto.Lines.Select(line => line.ProductUnitId).Distinct().ToList();
+            var units = await _db.Set<ProductUnit>().Include(unit => unit.Product)
+                .Where(unit => unitIds.Contains(unit.Id)).ToDictionaryAsync(unit => unit.Id);
+            foreach (var line in dto.Lines)
+            {
+                if (!units.TryGetValue(line.ProductUnitId, out var unit) || unit.Product == null
+                    || unit.ProductId != line.ProductId)
+                    return "Every purchase order line must have a product, unit, and positive quantity.";
+                line.TaxExempt = unit.Product.TaxExempt ?? false;
+                line.TaxRate = line.TaxExempt ? 0m : Math.Max(0m, unit.Product.TaxRate ?? 0m);
+                line.QuantityPerUnitSnapshot = unit.QuantityPerUnit > 0m ? unit.QuantityPerUnit : 1m;
+                line.BaseQuantity = line.Quantity * line.QuantityPerUnitSnapshot;
+                if (line.UnitCost == 0m && line.UnitPrice > 0m) line.UnitCost = line.UnitPrice;
+            }
+            CalculateTotals(dto);
+            return null;
+        }
+
         public async Task<Result<List<PurchaseOrderWriteDto>>> CreateFromPurchaseRequestAsync(int purchaseRequestId)
         {
+            if (!PermissionGuard.Allows(_permissions, OrdersArea, PermissionOperation.Create) && !PermissionGuard.Allows(_permissions, RequestsArea, PermissionOperation.Post)) return Result<List<PurchaseOrderWriteDto>>.Fail(PermissionGuard.DeniedMessage);
 var request = await _db.PurchaseRequests
                 .Include(x => x.Lines)
                 .FirstOrDefaultAsync(x => x.Id == purchaseRequestId);
@@ -220,8 +314,13 @@ var request = await _db.PurchaseRequests
 
         public async Task<Result<List<PurchaseOrderReadDto>>> GetAllAsync()
         {
-var orders = await _db.PurchaseOrders
-                .AsNoTracking()
+            var ordersQuery = _db.PurchaseOrders.AsNoTracking();
+            if (!PermissionGuard.Allows(_permissions, OrdersArea, PermissionOperation.ViewAll))
+            {
+                var currentUserId = _userSession.CurrentUser?.Id;
+                ordersQuery = ordersQuery.Where(x => x.CreatedBy != null && x.CreatedBy == currentUserId);
+            }
+            var orders = await ordersQuery
                 .Include(x => x.Supplier)
                 .Include(x => x.Lines)
                 .OrderByDescending(x => x.CreatedDate)
@@ -234,10 +333,21 @@ var orders = await _db.PurchaseOrders
                     .Select(product => new Product { Id = product.Id, Name = product.Name, ITEMCODE = product.ITEMCODE })
                     .ToListAsync();
             var catalog = products.ToDictionary(product => product.Id);
+            var poLineIds = orders.SelectMany(order => order.Lines).Select(line => line.Id).ToList();
+            var acceptedByLine = poLineIds.Count == 0
+                ? new Dictionary<int, decimal>()
+                : await _db.GoodsReceiptLines.AsNoTracking()
+                    .Where(x => poLineIds.Contains(x.PurchaseOrderLineId)
+                        && x.GoodsReceipt.Status != GoodsReceiptStatus.Rejected
+                        && x.GoodsReceipt.Status != GoodsReceiptStatus.Reversed)
+                    .GroupBy(x => x.PurchaseOrderLineId)
+                    .Select(g => new { g.Key, Quantity = g.Sum(y => y.QuantityAccepted) })
+                    .ToDictionaryAsync(x => x.Key, x => x.Quantity);
             var rows = _mapper.Map<List<PurchaseOrderReadDto>>(orders);
             var sourceById = orders.ToDictionary(order => order.Id);
             foreach (var row in rows)
             {
+                row.ReceiptProgress = GoodsReceiptService.GetProgress(sourceById[row.Id].Lines, acceptedByLine);
                 row.SetFilterLines(sourceById[row.Id].Lines.Select(line =>
                 {
                     catalog.TryGetValue(line.ProductId, out var product);
@@ -348,6 +458,7 @@ var entity = await _db.PurchaseOrders
 
         public async Task<Result<PurchaseOrderWriteDto>> ApproveAsync(int id)
         {
+            if (!PermissionGuard.Allows(_permissions, OrdersArea, PermissionOperation.Post)) return Result<PurchaseOrderWriteDto>.Fail(PermissionGuard.DeniedMessage);
 var order = await _db.PurchaseOrders.FirstOrDefaultAsync(x => x.Id == id);
             if (order == null)
                 return Result<PurchaseOrderWriteDto>.Fail("Purchase order was not found.");
@@ -369,6 +480,7 @@ var order = await _db.PurchaseOrders.FirstOrDefaultAsync(x => x.Id == id);
 
         public async Task<Result<PurchaseOrderWriteDto>> MarkPaidAsync(int id, string note)
         {
+            if (!PermissionGuard.Allows(_permissions, OrdersArea, PermissionOperation.Post)) return Result<PurchaseOrderWriteDto>.Fail(PermissionGuard.DeniedMessage);
 if (string.IsNullOrWhiteSpace(note))
                 return Result<PurchaseOrderWriteDto>.Fail("A payment note is required.");
 
@@ -422,6 +534,7 @@ if (string.IsNullOrWhiteSpace(note))
 
         public async Task<Result<PurchaseOrderWriteDto>> RejectAsync(int id, string reason)
         {
+            if (!PermissionGuard.Allows(_permissions, OrdersArea, PermissionOperation.Post)) return Result<PurchaseOrderWriteDto>.Fail(PermissionGuard.DeniedMessage);
 var order = await _db.PurchaseOrders.FirstOrDefaultAsync(x => x.Id == id);
             if (order == null)
                 return Result<PurchaseOrderWriteDto>.Fail("Purchase order was not found.");
@@ -436,6 +549,32 @@ var order = await _db.PurchaseOrders.FirstOrDefaultAsync(x => x.Id == id);
             order.UpdatedDate = DateTime.Now;
             await _db.SaveChangesAsync();
             return Result<PurchaseOrderWriteDto>.Ok(_mapper.Map<PurchaseOrderWriteDto>(order), "Purchase order rejected.");
+        }
+
+        // Cancel = documentation only (no stock / accounting). Reuses the Rejected* columns
+        // for who/when/why so no schema change is needed; Status tells them apart.
+        public async Task<Result<PurchaseOrderWriteDto>> CancelAsync(int id, string reason)
+        {
+            if (!PermissionGuard.Allows(_permissions, OrdersArea, PermissionOperation.Delete)) return Result<PurchaseOrderWriteDto>.Fail(PermissionGuard.DeniedMessage);
+            if (string.IsNullOrWhiteSpace(reason))
+                return Result<PurchaseOrderWriteDto>.Fail("A cancellation reason is required.");
+            var order = await _db.PurchaseOrders.FirstOrDefaultAsync(x => x.Id == id);
+            if (order == null)
+                return Result<PurchaseOrderWriteDto>.Fail("Purchase order was not found.");
+            if (order.Status is not (PurchaseOrderStatus.Submitted or PurchaseOrderStatus.Approved))
+                return Result<PurchaseOrderWriteDto>.Fail("Only submitted or approved purchase orders can be cancelled.");
+            var hasReceipts = await _db.GoodsReceipts.AnyAsync(x => x.PurchaseOrderId == id
+                && x.Status != GoodsReceiptStatus.Rejected && x.Status != GoodsReceiptStatus.Reversed);
+            if (hasReceipts)
+                return Result<PurchaseOrderWriteDto>.Fail("This purchase order has goods receipts and cannot be cancelled.");
+            var now = DateTime.Now;
+            order.Status = PurchaseOrderStatus.Cancelled;
+            order.RejectedBy = _userSession.CurrentUser?.Id;
+            order.RejectedDate = now;
+            order.RejectionReason = reason.Trim();
+            order.UpdatedDate = now;
+            await _db.SaveChangesAsync();
+            return Result<PurchaseOrderWriteDto>.Ok(_mapper.Map<PurchaseOrderWriteDto>(order), "Purchase order cancelled.");
         }
     }
 }

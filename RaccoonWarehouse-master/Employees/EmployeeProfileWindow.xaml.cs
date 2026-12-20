@@ -28,13 +28,16 @@ public partial class EmployeeProfileWindow : Window
     private bool _canManageEmployeeProfile;
     private bool _canManageRoles;
     private bool _isSelfProfile;
-    private readonly ObservableCollection<EmployeeShiftDto> _shiftItems = new();
+    // Every shift assignment of the employee (history included) and the templates; the tab shows the weekly pattern.
+    private IReadOnlyList<EmployeeShiftDto> _shiftDetails = Array.Empty<EmployeeShiftDto>();
+    private IReadOnlyList<ShiftTemplateListItemDto> _shiftTemplates = Array.Empty<ShiftTemplateListItemDto>();
+    private bool _shiftsBusy;
     private readonly ObservableCollection<EmployeeBranchDto> _branchItems = new();
     private sealed record UserRoleOption(string Label, UserRole Value)
     {
         public override string ToString() => Label;
     }
-    public EmployeeProfileWindow(IEmployeeService employees, IShiftService shifts, IPermissionManagementService permissionManagement, IUserService users, IPermissionService permissions, IUserSession userSession, ILoadingService loading) { _employees = employees; _shifts = shifts; _permissionManagement = permissionManagement; _users = users; _permissions = permissions; _userSession = userSession; _loading = loading; InitializeComponent(); ShiftsGrid.ItemsSource = _shiftItems; BranchesGrid.ItemsSource = _branchItems; Status.ItemsSource = Enum.GetValues<EmployeeStatus>(); ContractType.ItemsSource = Enum.GetValues<EmploymentContractType>(); ShiftDay.ItemsSource = Enum.GetValues<DayOfWeek>(); UserRoleSelector.ItemsSource = Enum.GetValues<UserRole>().Select(role => new UserRoleOption(GetRoleLabel(role), role)).ToList(); if (ContractStartDate.Parent is FrameworkElement contractStartPanel) contractStartPanel.Visibility = Visibility.Collapsed; ApplyAccessMode(); }
+    public EmployeeProfileWindow(IEmployeeService employees, IShiftService shifts, IPermissionManagementService permissionManagement, IUserService users, IPermissionService permissions, IUserSession userSession, ILoadingService loading) { _employees = employees; _shifts = shifts; _permissionManagement = permissionManagement; _users = users; _permissions = permissions; _userSession = userSession; _loading = loading; InitializeComponent(); ApplyShiftsTabText(); BranchesGrid.ItemsSource = _branchItems; Status.ItemsSource = Enum.GetValues<EmployeeStatus>(); ContractType.ItemsSource = Enum.GetValues<EmploymentContractType>(); UserRoleSelector.ItemsSource = Enum.GetValues<UserRole>().Select(role => new UserRoleOption(GetRoleLabel(role), role)).ToList(); if (ContractStartDate.Parent is FrameworkElement contractStartPanel) contractStartPanel.Visibility = Visibility.Collapsed; ApplyAccessMode(); }
     public async Task InitializeAsync(int? id)
     {
         _id = id;
@@ -53,8 +56,8 @@ public partial class EmployeeProfileWindow : Window
             return;
         }
         var details = await _employees.GetAsync(employeeId) ?? throw new InvalidOperationException("Employee was not found."); var x = details.Employee; _branchItems.Clear(); foreach (var branch in details.Branches) _branchItems.Add(branch);
-        ShiftTemplate.ItemsSource = await _shifts.GetTemplatesAsync();
-        FullName.Text = x.FullName; PhoneNumber.Text = x.PhoneNumber; NationalId.Text = x.NationalId; Email.Text = x.Email; Address.Text = x.Address; MonthlySalary.Text = x.MonthlyBasicSalary.ToString(CultureInfo.InvariantCulture); EmploymentDate.SelectedDate = x.EmploymentDate ?? x.ContractStartDate; Status.SelectedItem = x.Status; ContractEndDate.SelectedDate = x.ContractEndDate; SocialSecurityEnrolled.IsChecked = x.SocialSecurityEnrolled; SocialSecurityNumber.Text = x.SocialSecurityNumber; PrimaryBranch.SelectedValue = x.PrimaryBranchId; await LoadSelectedUserAsync(x.UserId); StatusText.Text = x.Status.ToString(); _shiftItems.Clear(); foreach (var shift in details.Shifts) _shiftItems.Add(shift); await LoadPermissionSummaryAsync(x.UserId);
+        _shiftTemplates = await _shifts.GetTemplatesAsync();
+        FullName.Text = x.FullName; PhoneNumber.Text = x.PhoneNumber; NationalId.Text = x.NationalId; Email.Text = x.Email; Address.Text = x.Address; MonthlySalary.Text = x.MonthlyBasicSalary.ToString(CultureInfo.InvariantCulture); EmploymentDate.SelectedDate = x.EmploymentDate ?? x.ContractStartDate; Status.SelectedItem = x.Status; ContractType.SelectedItem = x.ContractType; JobTitle.Text = x.JobTitle; ContractStartDate.SelectedDate = x.ContractStartDate; ContractEndDate.SelectedDate = x.ContractEndDate; SocialSecurityEnrolled.IsChecked = x.SocialSecurityEnrolled; SocialSecurityNumber.Text = x.SocialSecurityNumber; PrimaryBranch.SelectedValue = x.PrimaryBranchId; await LoadSelectedUserAsync(x.UserId); StatusText.Text = x.Status.ToString(); _shiftDetails = details.Shifts.ToList(); RenderShiftRows(); await LoadPermissionSummaryAsync(x.UserId);
     }
 
     public async Task InitializeForCurrentUserAsync()
@@ -66,16 +69,36 @@ public partial class EmployeeProfileWindow : Window
         var user = userResult.Data ?? throw new InvalidOperationException("The current user was not found.");
         _id = null;
         _isSelfProfile = true;
-        _selectedUser = new EmployeeUserLookupDto(user.Id, user.UserNumber, user.Name, user.PhoneNumber, user.Role);
+        var branches = await _employees.GetBranchesAsync();
+        PrimaryBranch.ItemsSource = branches;
+        AdditionalBranch.ItemsSource = branches;
+        var employeeDetails = await _employees.GetByUserIdAsync(userId);
+        ApplySelectedUser(
+            new EmployeeUserLookupDto(user.Id, user.UserNumber, user.Name, user.PhoneNumber, user.Role),
+            overwriteEmployeeFields: false);
         SetShiftsTabVisible(false);
         FullName.Text = user.Name;
         PhoneNumber.Text = user.PhoneNumber;
+        if (employeeDetails?.Employee is { } employee)
+        {
+            PrimaryBranch.SelectedValue = employee.PrimaryBranchId;
+            NationalId.Text = employee.NationalId ?? string.Empty;
+            Address.Text = employee.Address ?? string.Empty;
+            Email.Text = employee.Email ?? string.Empty;
+        }
         ApplyAccessMode();
+        FullName.IsEnabled = true;
+        PhoneNumber.IsEnabled = true;
+        FullName.IsReadOnly = false;
+        PhoneNumber.IsReadOnly = false;
+        Password.IsEnabled = true;
+        ConfirmPassword.IsEnabled = true;
     }
     private void ApplyAccessMode()
     {
-        _canManageEmployeeProfile = _permissions.HasPermission("Employees.EmployeeProfiles", PermissionLevel.Manage)
-            || _permissions.HasPermission("Employees", PermissionLevel.Manage);
+        _canManageEmployeeProfile = !_isSelfProfile
+            && (_permissions.HasPermission("Employees.EmployeeProfiles", PermissionLevel.Manage)
+                || _permissions.HasPermission("Employees", PermissionLevel.Manage));
         _canManageRoles = _permissions.HasPermission("Users.AccountRoles", PermissionLevel.Admin)
             || _permissions.HasPermission("Users.UserManagement", PermissionLevel.Admin);
         _isSelfProfile = _isSelfProfile
@@ -85,11 +108,11 @@ public partial class EmployeeProfileWindow : Window
 
         FullName.IsEnabled = _canManageEmployeeProfile || _isSelfProfile;
         PhoneNumber.IsEnabled = _canManageEmployeeProfile || _isSelfProfile;
-        NationalId.IsReadOnly = !_canManageEmployeeProfile;
-        Email.IsReadOnly = !_canManageEmployeeProfile;
-        Address.IsReadOnly = !_canManageEmployeeProfile;
+        NationalId.IsReadOnly = !_canManageEmployeeProfile && !_isSelfProfile;
+        Email.IsReadOnly = !_canManageEmployeeProfile && !_isSelfProfile;
+        Address.IsReadOnly = !_canManageEmployeeProfile && !_isSelfProfile;
         UserRoleSelector.IsEnabled = _canManageRoles;
-        PrimaryBranch.IsEnabled = _canManageEmployeeProfile;
+        PrimaryBranch.IsEnabled = _canManageEmployeeProfile && !_isSelfProfile;
         Status.IsEnabled = _canManageEmployeeProfile;
         ContractType.IsEnabled = _canManageEmployeeProfile;
         EmploymentDate.IsEnabled = _canManageEmployeeProfile;
@@ -153,7 +176,8 @@ public partial class EmployeeProfileWindow : Window
                 userId,
                 FullName.Text,
                 PhoneNumber.Text,
-                string.IsNullOrWhiteSpace(Password.Password) ? null : Password.Password);
+                string.IsNullOrWhiteSpace(Password.Password) ? null : Password.Password,
+                NationalId.Text, Address.Text, Email.Text);
             if (!profileResult.Success)
             {
                 MessageBox.Show(string.Join(Environment.NewLine, profileResult.Errors));
@@ -184,7 +208,7 @@ public partial class EmployeeProfileWindow : Window
             return;
         }
 
-        var result = await _employees.SaveAsync(new EmployeeEditDto { Id = _id ?? 0, FullName = FullName.Text, PhoneNumber = PhoneNumber.Text, NationalId = NationalId.Text, Email = Email.Text, Address = Address.Text, MonthlyBasicSalary = salary, EmploymentDate = employmentStartDate, Status = Status.SelectedItem is EmployeeStatus s ? s : EmployeeStatus.Active, ContractType = ContractType.SelectedItem is EmploymentContractType c ? c : EmploymentContractType.Indefinite, ContractStartDate = employmentStartDate, ContractEndDate = ContractEndDate.SelectedDate, SocialSecurityEnrolled = SocialSecurityEnrolled.IsChecked == true, SocialSecurityNumber = SocialSecurityNumber.Text, PrimaryBranchId = primaryBranchId, UserId = _selectedUser?.Id });
+        var result = await _employees.SaveAsync(new EmployeeEditDto { Id = _id ?? 0, FullName = FullName.Text, PhoneNumber = PhoneNumber.Text, NationalId = NationalId.Text, Email = Email.Text, Address = Address.Text, MonthlyBasicSalary = salary, EmploymentDate = employmentStartDate, Status = Status.SelectedItem is EmployeeStatus s ? s : EmployeeStatus.Active, ContractType = ContractType.SelectedItem is EmploymentContractType c ? c : EmploymentContractType.Indefinite, ContractStartDate = ContractStartDate.SelectedDate ?? employmentStartDate, ContractEndDate = ContractEndDate.SelectedDate, JobTitle = JobTitle.Text, SocialSecurityEnrolled = SocialSecurityEnrolled.IsChecked == true, SocialSecurityNumber = SocialSecurityNumber.Text, PrimaryBranchId = primaryBranchId, UserId = _selectedUser?.Id });
         if (!result.Success) { MessageBox.Show(string.Join(Environment.NewLine, result.Errors)); return; } MessageBox.Show(UiText.T("تم حفظ الموظف.", "Employee saved.")); DialogResult = true; Close();
     }
     private async void SelectUser_Click(object sender, RoutedEventArgs e) => await SelectUserAsync(overwriteEmployeeFields: true);
@@ -284,7 +308,7 @@ public partial class EmployeeProfileWindow : Window
     private static string GetRoleLabel(UserRole role) => role switch
     {
         UserRole.Admin => "Admin / مدير",
-        UserRole.Casher => "Casher / كاشير",
+        UserRole.Casher => global::RaccoonWarehouse.Localization.UserRoleDisplayConverter.PharmacistLabel,
         UserRole.Customer => "Customer / عميل",
         UserRole.Supplier => "Supplier / مورد",
         UserRole.Manager => "Manager / مدير مستودع",
@@ -292,31 +316,204 @@ public partial class EmployeeProfileWindow : Window
         UserRole.Doctor => "Doctor / طبيب",
         UserRole.Pharmacy => "Pharmacy / صيدلية",
         UserRole.PharmaceuticalWarehouse => "Pharmaceutical warehouse / مستودع أدوية",
+        UserRole.Delegate => "Sales rep / مندوب",
         _ => role.ToString()
     };
     private async void Deactivate_Click(object sender, RoutedEventArgs e) { if (_id is int id && MessageBox.Show("هل تريد تعطيل هذا الموظف؟", "تأكيد", MessageBoxButton.YesNo) == MessageBoxResult.Yes) { var result = await _employees.DeactivateAsync(id); if (!result.Success) MessageBox.Show(result.Message); else { MessageBox.Show("تم تعطيل الموظف."); Close(); } } }
-    private async void AssignShift_Click(object sender, RoutedEventArgs e)
+    private void ApplyShiftsTabText()
     {
-        if (_id is not int id || ShiftTemplate.SelectedValue is not int templateId || ShiftDay.SelectedItem is not DayOfWeek day)
+        ShiftsHint.Text = UiText.T(
+            "وردية واحدة لكل يوم. التغيير يبدأ من التاريخ المحدد فصاعداً ويتكرر كل أسبوع، والأسابيع السابقة تبقى كما هي. نفس بيانات جدول الدوام الأسبوعي.",
+            "One shift per day. A change applies from the chosen date onward and repeats every week; earlier weeks stay as they were. Same data as the weekly roster.");
+        ShiftFromDateLabel.Text = UiText.T("يبدأ التغيير من تاريخ", "Change applies from");
+        BulkShiftLabel.Text = UiText.T("تعبئة سريعة بوردية", "Quick fill with a shift");
+        FillShiftDaysButton.Content = UiText.T("تعبئة أيام عمل الوردية", "Fill the shift's working days");
+        ShiftDayHeader.Text = UiText.T("اليوم", "Day");
+        ShiftCurrentHeader.Text = UiText.T("الوردية الحالية", "Current shift");
+        ShiftNewHeader.Text = UiText.T("الوردية الجديدة", "New shift");
+        SaveShiftsButton.Content = UiText.T("حفظ الورديات", "Save shifts");
+        ShiftFromDate.SelectedDate = DateTime.Today;
+    }
+
+    // First date on or after "from" that falls on the weekday.
+    private static DateTime NextDateOf(DayOfWeek day, DateTime from)
+        => from.Date.AddDays(((int)day - (int)from.DayOfWeek + 7) % 7);
+
+    // Builds the 7 rows (Saturday first) as the pattern stands on the chosen date.
+    private void RenderShiftRows()
+    {
+        var from = ShiftFromDate.SelectedDate ?? DateTime.Today;
+        var activeTemplates = _shiftTemplates.Where(t => t.IsActive).OrderBy(t => t.Name).ToList();
+        var activeIds = activeTemplates.Select(t => t.Id).ToHashSet();
+        var options = new List<ShiftOption> { new(0, UiText.T("راحة (بدون وردية)", "Rest (no shift)")) };
+        options.AddRange(activeTemplates.Select(t => new ShiftOption(t.Id, ShiftLabel(t.Name, t.StartTime, t.EndTime))));
+
+        BulkShift.ItemsSource = activeTemplates.Select(t => new ShiftOption(t.Id, ShiftLabel(t.Name, t.StartTime, t.EndTime))).ToList();
+        ShiftDaysList.ItemsSource = ShiftDayNames.WeekOrder.Select(day =>
         {
-            MessageBox.Show("يرجى حفظ الموظف واختيار الوردية واليوم أولاً.", "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Information);
+            var date = NextDateOf(day, from);
+            var current = _shiftDetails
+                .Where(a => a.IsActive && a.DayOfWeek == day && activeIds.Contains(a.ShiftTemplateId)
+                    && a.StartDate.Date <= date && (a.EndDate == null || a.EndDate.Value.Date >= date))
+                .OrderBy(a => a.StartTime)
+                .ToList();
+            return new ShiftDayRow(day, current, options);
+        }).ToList();
+
+        var noTemplates = activeTemplates.Count == 0;
+        SaveShiftsButton.IsEnabled = !noTemplates;
+        FillShiftDaysButton.IsEnabled = !noTemplates;
+        if (noTemplates)
+            SetShiftMessage(UiText.T("لا توجد ورديات فعّالة. أضف وردية من شاشة قوالب الورديات أولاً.", "There are no active shifts. Add one from the shift templates screen first."), true);
+    }
+
+    private static string ShiftLabel(string name, TimeSpan start, TimeSpan end)
+        => name + "  (" + RaccoonWarehouse.Helpers.Converters.TimeOfDay12Converter.Format(start) + " – " + RaccoonWarehouse.Helpers.Converters.TimeOfDay12Converter.Format(end) + ")";
+
+    private void SetShiftMessage(string text, bool isError)
+    {
+        ShiftMessage.Text = text;
+        ShiftMessage.Foreground = new System.Windows.Media.SolidColorBrush(isError
+            ? System.Windows.Media.Color.FromRgb(0xC6, 0x28, 0x28)
+            : System.Windows.Media.Color.FromRgb(0x1E, 0x7B, 0x3A));
+    }
+
+    private void ShiftFromDate_Changed(object? sender, SelectionChangedEventArgs e)
+    {
+        // Nothing to show before an employee is loaded (the constructor sets the default date).
+        if (!IsInitialized || ShiftDaysList == null || _id is null)
+            return;
+        ShiftMessage.Text = string.Empty;
+        RenderShiftRows();
+    }
+
+    // Puts the chosen shift on its own working days in the list; nothing is saved until "Save shifts".
+    private void FillShiftDays_Click(object sender, RoutedEventArgs e)
+    {
+        if (BulkShift.SelectedValue is not int templateId || _shiftTemplates.FirstOrDefault(t => t.Id == templateId) is not { } template)
+        {
+            SetShiftMessage(UiText.T("اختر وردية للتعبئة السريعة أولاً.", "Pick a shift for the quick fill first."), true);
             return;
         }
 
+        foreach (var row in ShiftDaysList.Items.OfType<ShiftDayRow>())
+            row.SelectedId = template.WorkingDays.Contains(row.Day) ? templateId : 0;
+        SetShiftMessage(UiText.T("تمت التعبئة. اضغط «حفظ الورديات» للتثبيت.", "Filled. Press \"Save shifts\" to apply."), false);
+    }
+
+    private async void SaveShifts_Click(object sender, RoutedEventArgs e)
+    {
+        if (_shiftsBusy)
+            return;
+        if (_id is not int id)
+        {
+            SetShiftMessage(UiText.T("احفظ الموظف الجديد أولاً ثم أسند الورديات.", "Save the new employee first, then assign shifts."), true);
+            return;
+        }
+        if (ShiftFromDate.SelectedDate is not DateTime from)
+        {
+            SetShiftMessage(UiText.T("اختر تاريخ بداية التغيير.", "Pick the date the change applies from."), true);
+            return;
+        }
+
+        var changed = ShiftDaysList.Items.OfType<ShiftDayRow>().Where(r => r.IsChanged).ToList();
+        if (changed.Count == 0)
+        {
+            SetShiftMessage(UiText.T("لا يوجد تغيير للحفظ. اختر وردية مختلفة ليوم واحد على الأقل.", "Nothing to save. Pick a different shift for at least one day."), true);
+            return;
+        }
+
+        _shiftsBusy = true;
         _loading.Show();
         try
         {
-            var result = await _shifts.SaveAssignmentAsync(new EmployeeShiftAssignmentEditDto { EmployeeId = id, ShiftTemplateId = templateId, DayOfWeek = day });
-            if (!result.Success)
-                MessageBox.Show(string.Join(Environment.NewLine, result.Errors));
-            else
-                await InitializeAsync(id);
+            foreach (var row in changed)
+            {
+                var result = await _shifts.SetRosterCellAsync(id, NextDateOf(row.Day, from), row.SelectedId == 0 ? null : row.SelectedId);
+                if (!result.Success)
+                {
+                    SetShiftMessage(row.DayName + ": " + (result.Errors.Count > 0 ? string.Join(" ", result.Errors) : result.Message), true);
+                    await ReloadShiftsAsync(id);
+                    return;
+                }
+            }
+
+            await ReloadShiftsAsync(id);
+            SetShiftMessage(UiText.T($"تم حفظ ورديات {changed.Count} يوم.", $"Saved the shifts of {changed.Count} day(s)."), false);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            SetShiftMessage(UiText.T("لا تملك صلاحية تعديل الورديات.", "You do not have permission to change shifts."), true);
+        }
+        catch (Exception ex)
+        {
+            SetShiftMessage(ex.Message, true);
         }
         finally
         {
             _loading.Hide();
+            _shiftsBusy = false;
         }
     }
+
+    // Reloads only the shifts so unsaved edits in the other tabs stay as they are.
+    private async Task ReloadShiftsAsync(int id)
+    {
+        var details = await _employees.GetAsync(id);
+        if (details == null)
+            return;
+        _shiftDetails = details.Shifts.ToList();
+        RenderShiftRows();
+    }
+
+    private sealed record ShiftOption(int Id, string Name);
+
+    private sealed class ShiftDayRow : System.ComponentModel.INotifyPropertyChanged
+    {
+        private readonly int _currentId;
+        private readonly bool _hasDuplicates;
+        private int _selectedId;
+
+        public ShiftDayRow(DayOfWeek day, IReadOnlyList<EmployeeShiftDto> current, IReadOnlyList<ShiftOption> options)
+        {
+            Day = day;
+            DayName = ShiftDayNames.Name(day);
+            Options = options;
+            _currentId = current.Count > 0 ? current[0].ShiftTemplateId : 0;
+            // More than one shift on the same day (old data): saving the day keeps only the chosen one.
+            _hasDuplicates = current.Count > 1;
+            _selectedId = _currentId;
+            CurrentText = current.Count == 0
+                ? UiText.T("راحة", "Rest")
+                : string.Join(" + ", current.Select(a => ShiftLabel(a.ShiftName, a.StartTime, a.EndTime)))
+                    + (_hasDuplicates ? UiText.T("  — أكثر من وردية، احفظ اليوم لتصحيحه", "  — more than one shift, save the day to fix it") : string.Empty);
+            CurrentBrush = new System.Windows.Media.SolidColorBrush(_hasDuplicates
+                ? System.Windows.Media.Color.FromRgb(0xC6, 0x28, 0x28)
+                : current.Count == 0 ? System.Windows.Media.Color.FromRgb(0x5B, 0x6B, 0x7A) : System.Windows.Media.Color.FromRgb(0x1F, 0x2A, 0x37));
+        }
+
+        public DayOfWeek Day { get; }
+        public string DayName { get; }
+        public string CurrentText { get; }
+        public System.Windows.Media.Brush CurrentBrush { get; }
+        public IReadOnlyList<ShiftOption> Options { get; }
+        public bool IsChanged => _hasDuplicates || _selectedId != _currentId;
+
+        public int SelectedId
+        {
+            get => _selectedId;
+            set
+            {
+                if (_selectedId == value)
+                    return;
+                _selectedId = value;
+                PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(SelectedId)));
+            }
+        }
+
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+    }
+
     private void SetShiftsTabVisible(bool visible)
     {
         var shiftsTab = ProfileTabs.Items.OfType<System.Windows.Controls.TabItem>().FirstOrDefault(tab => string.Equals(tab.Header?.ToString(), "الورديات", StringComparison.Ordinal));

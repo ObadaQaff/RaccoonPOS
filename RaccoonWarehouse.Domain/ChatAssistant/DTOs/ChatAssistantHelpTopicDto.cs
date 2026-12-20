@@ -14,6 +14,12 @@ public sealed class ChatAssistantHelpTopicDto
     public string? ActionLabelEn { get; init; }
     public string? ActionLabelAr { get; init; }
 
+    // Optional explanations: what the feature is and why it is used.
+    public string? WhatAr { get; init; }
+    public string? WhatEn { get; init; }
+    public string? WhyAr { get; init; }
+    public string? WhyEn { get; init; }
+
     [JsonIgnore]
     public double MatchScore { get; set; }
 

@@ -89,6 +89,18 @@
                 <StackPanel Orientation="Horizontal"
                             HorizontalAlignment="Center"
                             Margin="0,20,0,0">
+                    <Button
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Width="250"
+                            Tag="print" Click="ExportBtn_Click"
+                            Margin="0,0,20,0">
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                            <fa:ImageAwesome Icon="Print" Width="18" Height="18"
+                                             Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                            <TextBlock Text=" طباعة / تصدير" Margin="8,0,0,0"/>
+                        </StackPanel>
+                    </Button>
+
                     <Button x:Name="BackBtn"
                             Style="{StaticResource SecondaryButtonStyle}"
                             Width="200"
@@ -124,7 +136,7 @@
                         <DataGridTextColumn Header="اسم الصنف" Binding="{Binding ItemName}" Width="*"/>
                         <DataGridTextColumn Header="الباركود" Binding="{Binding Barcode}" Width="*"/>
                         <DataGridTextColumn Header="الكمية" Binding="{Binding Quantity, StringFormat={}{0:0.00}}" Width="*"/>
-                        <DataGridTextColumn Header="آخر حركة" Binding="{Binding LastMovementDate}" Width="*"/>
+                        <DataGridTextColumn Header="آخر حركة" Binding="{Binding LastMovementDate, StringFormat='dd/MM/yyyy hh:mm tt', ConverterCulture=en-US}" Width="*"/>
                     </DataGrid.Columns>
                 </DataGrid>
 

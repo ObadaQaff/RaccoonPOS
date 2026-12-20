@@ -46,8 +46,10 @@ namespace RaccoonWarehouse.Application.Service.Accounting
         public const string InventoryAccountCodeKey = "Accounting.AccountCode.Inventory";
         public const string ChecksInHandAccountCodeKey = "Accounting.AccountCode.ChecksInHand";
         public const string IssuedChecksPayableAccountCodeKey = "Accounting.AccountCode.IssuedChecksPayable";
+        public const string ChecksUnderCollectionAccountCodeKey = "Accounting.AccountCode.ChecksUnderCollection";
         public const string OtherReceivablesAccountCodeKey = "Accounting.AccountCode.OtherReceivables";
         public const string OwnerEquityAccountCodeKey = "Accounting.AccountCode.OwnerEquity";
+        public const string OpeningBalanceReferenceType = "OpeningBalance";
         public const string AccountsPayableAccountCodeKey = "Accounting.AccountCode.AccountsPayable";
         public const string OutputTaxAccountCodeKey = "Accounting.AccountCode.OutputTax";
         public const string OtherPayablesAccountCodeKey = "Accounting.AccountCode.OtherPayables";
@@ -157,9 +159,10 @@ namespace RaccoonWarehouse.Application.Service.Accounting
 
             var totalDebit = effectiveLines.Sum(x => x.Debit);
             var totalCredit = effectiveLines.Sum(x => x.Credit);
-            if (totalDebit <= 0 || totalCredit <= 0 || Math.Round(totalDebit, 2) != Math.Round(totalCredit, 2))
+            // Balanced to the fils (3 decimals), not to 2 decimals.
+            if (totalDebit <= 0 || totalCredit <= 0 || Math.Round(totalDebit - totalCredit, 3) != 0m)
             {
-                return Result<JournalEntryReadDto>.Fail("Journal entry is not balanced.");
+                return Result<JournalEntryReadDto>.Fail($"القيد غير متوازن: المدين {totalDebit:N3} والدائن {totalCredit:N3}.");
             }
 
             var accountIds = effectiveLines.Select(x => x.AccountId).Distinct().ToList();
@@ -177,12 +180,47 @@ namespace RaccoonWarehouse.Application.Service.Accounting
                 return Result<JournalEntryReadDto>.Fail("Journal lines must use active posting accounts only.");
             }
 
+            // Manual entries (no source document): respect AllowManualEntry and require a party on AR/AP lines.
+            // System postings (invoices, vouchers, stock, ...) are not affected.
+            var isManualEntry = string.IsNullOrWhiteSpace(dto.ReferenceType);
+            var isOpeningEntry = string.Equals(dto.ReferenceType, OpeningBalanceReferenceType, StringComparison.OrdinalIgnoreCase);
+            if (isManualEntry)
+            {
+                var blocked = accounts.Where(x => !x.AllowManualEntry).ToList();
+                if (blocked.Count > 0)
+                {
+                    return Result<JournalEntryReadDto>.Fail(
+                        "الحسابات التالية لا تقبل قيوداً يدوية: " + string.Join("، ", blocked.Select(x => $"{x.Code} - {x.Name}")));
+                }
+            }
+
+            // Manual and opening-balance entries must name the customer/supplier on AR/AP lines.
+            if (isManualEntry || isOpeningEntry)
+            {
+                var receivableId = await PartyLedgerMovements.GetControlAccountIdAsync(_context, UserRole.Customer);
+                var payableId = await PartyLedgerMovements.GetControlAccountIdAsync(_context, UserRole.Supplier);
+                var missingParty = effectiveLines.FirstOrDefault(x =>
+                    (x.AccountId == receivableId || x.AccountId == payableId)
+                    && x.PartyUserId == null && x.CustomerId == null && x.SupplierId == null);
+                if (missingParty != null)
+                {
+                    var partyAccount = accounts.First(x => x.Id == missingParty.AccountId);
+                    return Result<JournalEntryReadDto>.Fail($"اختر العميل/المورد لسطر حساب الذمم {partyAccount.Code} - {partyAccount.Name}.");
+                }
+            }
+
             var now = GetJordanNow();
             var entryDate = dto.EntryDate == default ? now : dto.EntryDate;
             var postingLockDate = await GetPostingLockDateAsync();
             if (postingLockDate.HasValue && entryDate.Date <= postingLockDate.Value.Date)
             {
                 return Result<JournalEntryReadDto>.Fail($"Posting is locked through {postingLockDate:yyyy-MM-dd}.");
+            }
+
+            var fiscal = await ResolveFiscalPeriodAsync(entryDate);
+            if (fiscal.Error != null)
+            {
+                return Result<JournalEntryReadDto>.Fail(fiscal.Error);
             }
 
             var taxRateIds = effectiveLines
@@ -202,16 +240,32 @@ namespace RaccoonWarehouse.Application.Service.Accounting
                 return Result<JournalEntryReadDto>.Fail("One or more tax rates were not found or inactive.");
             }
 
+            var costCenterIds = effectiveLines
+                .Where(x => x.CostCenterId.HasValue)
+                .Select(x => x.CostCenterId!.Value)
+                .Distinct()
+                .ToList();
+            if (costCenterIds.Count > 0)
+            {
+                var activeCostCenters = await _context.CostCenters
+                    .CountAsync(x => costCenterIds.Contains(x.Id) && x.IsActive);
+                if (activeCostCenters != costCenterIds.Count)
+                    return Result<JournalEntryReadDto>.Fail("مركز التكلفة غير موجود أو موقوف.");
+            }
+
             LogAccountingTiming("journal validation and account loading", totalTiming, stepTiming);
 
             var entry = new JournalEntry
             {
-                EntryNumber = string.IsNullOrWhiteSpace(dto.EntryNumber) ? GenerateEntryNumber(now) : dto.EntryNumber,
+                // Assigned just before saving, once every validation has passed (avoids burning numbers).
+                EntryNumber = string.Empty,
                 EntryDate = entryDate,
                 Description = AccountingTextLocalizer.ToArabic(dto.Description),
                 Status = JournalEntryStatus.Posted,
                 ReferenceType = dto.ReferenceType,
                 ReferenceId = dto.ReferenceId,
+                FiscalYearId = fiscal.YearId,
+                AccountingPeriodId = fiscal.PeriodId,
                 CreatedDate = now,
                 UpdatedDate = now,
                 Lines = new List<JournalEntryLine>()
@@ -231,7 +285,7 @@ namespace RaccoonWarehouse.Application.Service.Accounting
                         : await _currencyService.GetRateAsync(line.CurrencyId.Value, entryDate);
 
                     foreignAmount = line.ForeignAmount ?? (line.Debit != 0m ? line.Debit : line.Credit);
-                    var convertedAmount = foreignAmount.Value * fxRate.Value;
+                    var convertedAmount = Math.Round(foreignAmount.Value * fxRate.Value, 3, MidpointRounding.AwayFromZero);
                     debit = line.Debit != 0m ? convertedAmount : 0m;
                     credit = line.Credit != 0m ? convertedAmount : 0m;
                 }
@@ -288,6 +342,19 @@ namespace RaccoonWarehouse.Application.Service.Accounting
             }
 
             LogAccountingTiming("journal line construction", totalTiming, stepTiming);
+
+            // Re-check the final entry (after tax lines and currency conversion) before saving.
+            var finalDebit = entry.Lines.Sum(x => x.Debit);
+            var finalCredit = entry.Lines.Sum(x => x.Credit);
+            if (Math.Round(finalDebit - finalCredit, 3) != 0m)
+            {
+                return Result<JournalEntryReadDto>.Fail(
+                    $"القيد غير متوازن بعد احتساب الضريبة/العملة: المدين {finalDebit:N3} والدائن {finalCredit:N3}.");
+            }
+
+            entry.EntryNumber = string.IsNullOrWhiteSpace(dto.EntryNumber)
+                ? await NextEntryNumberAsync(entryDate)
+                : dto.EntryNumber;
 
             await _uow.JournalEntries.AddAsync(entry);
             await _uow.CommitAsync();
@@ -832,7 +899,11 @@ namespace RaccoonWarehouse.Application.Service.Accounting
                 }
                 else
                 {
-                    AddDebit(lines, document.SupplierId.HasValue ? stockLossId : internalConsumptionId, totalAmount, description);
+                    // The expense account follows the reason, not whether a supplier was picked.
+                    var expenseAccountId = document.OperationType == StockOutOperationType.InternalUse
+                        ? internalConsumptionId
+                        : stockLossId;
+                    AddDebit(lines, expenseAccountId, totalAmount, description);
                     AddCredit(lines, inventoryId, totalAmount, description);
                 }
             }
@@ -948,24 +1019,35 @@ namespace RaccoonWarehouse.Application.Service.Accounting
                 .OrderBy(x => x.Code)
                 .ToListAsync();
 
-            var lines = await BuildLedgerLineQuery(filter.IncludePostedOnly)
-                .Where(x => x.EntryDate <= filter.To)
-                .ToListAsync();
+            // Balance = fiscal-year base (opening balances or live carry-forward) + movements since the year start.
+            var fiscalBase = await FiscalBalanceCalculator.GetBaseAsync(_context, filter.To);
+            var yearStart = fiscalBase.YearStart;
+
+            var linesQuery = BuildLedgerLineQuery(filter.IncludePostedOnly)
+                .Where(x => x.EntryDate <= filter.To);
+            if (yearStart.HasValue)
+            {
+                var loadFrom = yearStart.Value < filter.From ? yearStart.Value : filter.From;
+                linesQuery = linesQuery.Where(x => x.EntryDate >= loadFrom);
+            }
+
+            var lines = await linesQuery.ToListAsync();
+            var linesByAccount = lines.ToLookup(x => x.AccountId);
 
             var rows = accounts
                 .Select(account =>
                 {
-                    var accountLines = lines.Where(x => x.AccountId == account.Id).ToList();
-                    var openingBalance = accountLines
-                        .Where(x => x.EntryDate < filter.From)
-                        .Sum(x => x.Debit - x.Credit);
+                    var accountLines = linesByAccount[account.Id].ToList();
                     var periodDebit = accountLines
                         .Where(x => x.EntryDate >= filter.From && x.EntryDate <= filter.To)
                         .Sum(x => x.Debit);
                     var periodCredit = accountLines
                         .Where(x => x.EntryDate >= filter.From && x.EntryDate <= filter.To)
                         .Sum(x => x.Credit);
-                    var closingBalance = openingBalance + periodDebit - periodCredit;
+                    var closingBalance = fiscalBase.For(account.Id) + accountLines
+                        .Where(x => !yearStart.HasValue || x.EntryDate >= yearStart.Value)
+                        .Sum(x => x.Debit - x.Credit);
+                    var openingBalance = closingBalance - (periodDebit - periodCredit);
 
                     return new TrialBalanceRowDto
                     {
@@ -1086,15 +1168,28 @@ namespace RaccoonWarehouse.Application.Service.Accounting
                     .AsNoTracking()
                     .Where(x => scopedAccountIds.Contains(x.Id))
                     .ToDictionaryAsync(x => x.Id);
-                var scopedLines = await BuildLedgerLineQuery(filter.IncludePostedOnly)
+                var scopedBase = await FiscalBalanceCalculator.GetBaseAsync(_context, filter.To);
+                var scopedYearStart = scopedBase.YearStart;
+                var scopedQuery = BuildLedgerLineQuery(filter.IncludePostedOnly)
                     .Where(x => scopedAccountIds.Contains(x.AccountId))
-                    .Where(x => x.EntryDate <= filter.To)
+                    .Where(x => x.EntryDate <= filter.To);
+                if (scopedYearStart.HasValue)
+                {
+                    var loadFrom = scopedYearStart.Value < filter.From ? scopedYearStart.Value : filter.From;
+                    scopedQuery = scopedQuery.Where(x => x.EntryDate >= loadFrom);
+                }
+
+                var scopedLines = await scopedQuery
                     .OrderBy(x => x.EntryDate)
                     .ThenBy(x => x.EntryNumber)
                     .ToListAsync();
 
-                var openingBalance = scopedLines
-                    .Where(x => x.EntryDate < filter.From)
+                // Opening at "From" = closing at "To" (year base + movements since the year start) − period movements.
+                var scopedClosing = scopedBase.For(scopedAccountIds) + scopedLines
+                    .Where(x => !scopedYearStart.HasValue || x.EntryDate >= scopedYearStart.Value)
+                    .Sum(x => x.Debit - x.Credit);
+                var openingBalance = scopedClosing - scopedLines
+                    .Where(x => x.EntryDate >= filter.From && x.EntryDate <= filter.To)
                     .Sum(x => x.Debit - x.Credit);
 
                 var rows = new List<GeneralLedgerRowDto>();
@@ -1137,6 +1232,7 @@ namespace RaccoonWarehouse.Application.Service.Accounting
                     return Result<List<GeneralLedgerAccountDto>>.Ok(new List<GeneralLedgerAccountDto>());
                 }
 
+                await FillInvoiceReferenceNumbersAsync(rows);
                 return Result<List<GeneralLedgerAccountDto>>.Ok(new List<GeneralLedgerAccountDto>
                 {
                     new GeneralLedgerAccountDto
@@ -1164,21 +1260,34 @@ namespace RaccoonWarehouse.Application.Service.Accounting
             }
 
             var accountIds = accounts.Select(x => x.Id).ToList();
-            var lines = await BuildLedgerLineQuery(filter.IncludePostedOnly)
+            var ledgerBase = await FiscalBalanceCalculator.GetBaseAsync(_context, filter.To);
+            var ledgerYearStart = ledgerBase.YearStart;
+            var ledgerQuery = BuildLedgerLineQuery(filter.IncludePostedOnly)
                 .Where(x => accountIds.Contains(x.AccountId))
-                .Where(x => x.EntryDate <= filter.To)
-                .ToListAsync();
+                .Where(x => x.EntryDate <= filter.To);
+            if (ledgerYearStart.HasValue)
+            {
+                var loadFrom = ledgerYearStart.Value < filter.From ? ledgerYearStart.Value : filter.From;
+                ledgerQuery = ledgerQuery.Where(x => x.EntryDate >= loadFrom);
+            }
+
+            var lines = await ledgerQuery.ToListAsync();
+            var linesByAccount = lines.ToLookup(x => x.AccountId);
 
             var ledgers = new List<GeneralLedgerAccountDto>();
             foreach (var account in accounts)
             {
-                var accountLines = lines.Where(x => x.AccountId == account.Id)
+                var accountLines = linesByAccount[account.Id]
                     .OrderBy(x => x.EntryDate)
                     .ThenBy(x => x.EntryNumber)
                     .ToList();
 
-                var openingBalance = accountLines
-                    .Where(x => x.EntryDate < filter.From)
+                // Opening at "From" = closing at "To" (year base + movements since the year start) − period movements.
+                var accountClosing = ledgerBase.For(account.Id) + accountLines
+                    .Where(x => !ledgerYearStart.HasValue || x.EntryDate >= ledgerYearStart.Value)
+                    .Sum(x => x.Debit - x.Credit);
+                var openingBalance = accountClosing - accountLines
+                    .Where(x => x.EntryDate >= filter.From && x.EntryDate <= filter.To)
                     .Sum(x => x.Debit - x.Credit);
 
                 var rows = new List<GeneralLedgerRowDto>();
@@ -1232,7 +1341,28 @@ namespace RaccoonWarehouse.Application.Service.Accounting
                 });
             }
 
+            await FillInvoiceReferenceNumbersAsync(ledgers.SelectMany(x => x.Rows));
             return Result<List<GeneralLedgerAccountDto>>.Ok(ledgers);
+        }
+
+        private async Task FillInvoiceReferenceNumbersAsync(IEnumerable<GeneralLedgerRowDto> rows)
+        {
+            var invoiceRows = rows.Where(x => x.ReferenceType == "Invoice" && x.ReferenceId.HasValue).ToList();
+            if (invoiceRows.Count == 0)
+                return;
+
+            var ids = invoiceRows.Select(x => x.ReferenceId!.Value).Distinct().ToList();
+            var numbers = (await _context.Set<Invoice>().AsNoTracking()
+                    .Where(x => ids.Contains(x.Id))
+                    .Select(x => new { x.Id, x.InvoiceNumber })
+                    .ToListAsync())
+                .ToDictionary(x => x.Id, x => Convert.ToString(x.InvoiceNumber));
+
+            foreach (var row in invoiceRows)
+            {
+                if (numbers.TryGetValue(row.ReferenceId!.Value, out var number) && !string.IsNullOrWhiteSpace(number))
+                    row.ReferenceNumber = number;
+            }
         }
 
         public async Task<Result<BalanceSheetDto>> GetBalanceSheetAsync(BalanceSheetFilterDto filter)
@@ -1244,16 +1374,27 @@ namespace RaccoonWarehouse.Application.Service.Accounting
             }
 
             var accounts = await accountsQuery.OrderBy(x => x.Code).ToListAsync();
-            var lines = await BuildLedgerLineQuery(filter.IncludePostedOnly)
-                .Where(x => x.EntryDate <= filter.AsOfDate)
-                .ToListAsync();
+
+            // Balance = fiscal-year base (prior profit already in retained earnings) + movements since the year start.
+            var sheetBase = await FiscalBalanceCalculator.GetBaseAsync(_context, filter.AsOfDate);
+            var sheetQuery = BuildLedgerLineQuery(filter.IncludePostedOnly)
+                .Where(x => x.EntryDate <= filter.AsOfDate);
+            if (sheetBase.YearStart.HasValue)
+            {
+                var yearStart = sheetBase.YearStart.Value;
+                sheetQuery = sheetQuery.Where(x => x.EntryDate >= yearStart);
+            }
+
+            var lines = await sheetQuery.ToListAsync();
+            var netByAccount = lines
+                .GroupBy(x => x.AccountId)
+                .ToDictionary(g => g.Key, g => g.Sum(x => x.Debit - x.Credit));
 
             var balances = accounts.Select(account => new AccountBalanceProjection
             {
                 Account = account,
-                Balance = lines
-                    .Where(x => x.AccountId == account.Id)
-                    .Sum(x => x.Debit - x.Credit)
+                Balance = sheetBase.For(account.Id)
+                    + (netByAccount.TryGetValue(account.Id, out var net) ? net : 0m)
             }).ToList();
 
             var netIncome = balances
@@ -1274,7 +1415,7 @@ namespace RaccoonWarehouse.Application.Service.Accounting
                 {
                     AccountId = 0,
                     AccountCode = "CURRENT-EARNINGS",
-                    AccountName = "Current Period Earnings",
+                    AccountName = "أرباح السنة الحالية",
                     Balance = netIncome
                 });
                 dto.Equity.Total += netIncome;
@@ -1459,7 +1600,140 @@ namespace RaccoonWarehouse.Application.Service.Accounting
             return details is { Count: > 0 } ? string.Join("\n", details) : null;
         }
 
-        public async Task<Result<JournalEntryReadDto>> ReverseJournalEntryAsync(int journalEntryId, string reason)
+        public Task<Result<JournalEntryReadDto>> ReverseJournalEntryAsync(int journalEntryId, string reason)
+            => ReverseJournalEntryCoreAsync(journalEntryId, reason, fromSourceDocument: false);
+
+        public async Task<(int ReceivableId, int PayableId)> GetPartyControlAccountIdsAsync()
+        {
+            var receivableId = await PartyLedgerMovements.GetControlAccountIdAsync(_context, UserRole.Customer);
+            var payableId = await PartyLedgerMovements.GetControlAccountIdAsync(_context, UserRole.Supplier);
+            return (receivableId, payableId);
+        }
+
+        /// <summary>Posted (not reversed) opening-balance entries.</summary>
+        public Task<int> CountOpeningEntriesAsync()
+        {
+            return _context.JournalEntries
+                .AsNoTracking()
+                .CountAsync(x => x.Status == JournalEntryStatus.Posted && x.ReferenceType == OpeningBalanceReferenceType);
+        }
+
+        /// <summary>
+        /// Resolves the fiscal year and accounting period for a posting date, using the same rules as the
+        /// dashboard writer: LEGACY-only mode keeps entries unlinked and unblocked; once real fiscal years
+        /// exist, the date must fall in one open year and (for real years) one open period.
+        /// </summary>
+        private async Task<(int? YearId, int? PeriodId, string? Error)> ResolveFiscalPeriodAsync(DateTime date)
+        {
+            static (int? YearId, int? PeriodId, string? Error) Error(string message) => (null, null, message);
+
+            var d = date.Date;
+            var years = await _context.FiscalYears.AsNoTracking().ToListAsync();
+            if (years.Count == 0)
+                return (null, null, null);
+
+            var real = years
+                .Where(x => !x.IsLegacy && x.StartDate.Date <= d && x.EndDate.Date >= d)
+                .ToList();
+            if (real.Count > 1)
+                return Error("التاريخ يقع ضمن أكثر من سنة مالية. راجع السنوات المالية.");
+
+            var year = real.SingleOrDefault()
+                ?? years.FirstOrDefault(x => x.IsLegacy && x.StartDate.Date <= d && x.EndDate.Date >= d);
+
+            if (year == null)
+            {
+                // Only LEGACY exists: keep the current behaviour (no link, no block) so sales never stop.
+                if (years.All(x => x.IsLegacy))
+                    return (null, null, null);
+
+                return Error($"التاريخ {d:yyyy-MM-dd} لا يقع ضمن أي سنة مالية. أنشئ السنة المالية أولاً.");
+            }
+
+            if (year.IsClosed || year.Status != FiscalYearStatus.Open)
+                return Error($"السنة المالية {year.Name} مقفلة.");
+
+            var periods = await _context.AccountingPeriods.AsNoTracking()
+                .Where(x => x.FiscalYearId == year.Id && x.StartDate.Date <= d && x.EndDate.Date >= d)
+                .ToListAsync();
+
+            if (periods.Count > 1)
+                return Error("التاريخ يقع ضمن أكثر من فترة محاسبية.");
+
+            if (periods.Count == 1)
+            {
+                var period = periods[0];
+                return period.IsClosed || period.Status != AccountingPeriodStatus.Open
+                    ? Error($"الفترة المحاسبية {period.Name} مقفلة.")
+                    : (year.Id, period.Id, null);
+            }
+
+            // No period covers the date: allowed for LEGACY, required for real years.
+            return year.IsLegacy
+                ? (year.Id, null, null)
+                : Error($"لا توجد فترة محاسبية مفتوحة للتاريخ {d:yyyy-MM-dd}.");
+        }
+
+        /// <summary>
+        /// Checks, before a source document is saved, that its accounting can be reversed and reposted:
+        /// the posted entry's date and today must be open (reversal), and so must the new posting date.
+        /// </summary>
+        public async Task<Result> EnsureDocumentEditableAsync(string referenceType, int referenceId, DateTime? newPostingDate)
+        {
+            var entry = await _context.JournalEntries
+                .AsNoTracking()
+                .Where(x => x.ReferenceType == referenceType
+                    && x.ReferenceId == referenceId
+                    && x.Status == JournalEntryStatus.Posted)
+                .OrderByDescending(x => x.Id)
+                .Select(x => new { x.EntryDate })
+                .FirstOrDefaultAsync();
+
+            if (entry != null)
+            {
+                var original = await GetPostingBlockReasonAsync(entry.EntryDate);
+                if (original != null)
+                    return Result.Fail($"لا يمكن تعديل المستند: قيده بتاريخ {entry.EntryDate:yyyy-MM-dd} — {original}");
+
+                var today = await GetPostingBlockReasonAsync(GetJordanNow());
+                if (today != null)
+                    return Result.Fail($"لا يمكن تعديل المستند: {today}");
+            }
+
+            if (newPostingDate.HasValue && newPostingDate.Value != default)
+            {
+                var target = await GetPostingBlockReasonAsync(newPostingDate.Value);
+                if (target != null)
+                    return Result.Fail($"لا يمكن حفظ المستند بتاريخ {newPostingDate.Value:yyyy-MM-dd}: {target}");
+            }
+
+            return Result.Ok();
+        }
+
+        private async Task<string?> GetPostingBlockReasonAsync(DateTime date)
+        {
+            var lockDate = await GetPostingLockDateAsync();
+            if (lockDate.HasValue && date.Date <= lockDate.Value.Date)
+                return $"الترحيل مقفل حتى {lockDate:yyyy-MM-dd}.";
+
+            return (await ResolveFiscalPeriodAsync(date)).Error;
+        }
+
+        private static bool IsSourceDocumentReference(string? referenceType)
+        {
+            if (string.IsNullOrWhiteSpace(referenceType))
+                return false;
+
+            var value = referenceType.Trim();
+            return value.Equals("Invoice", StringComparison.OrdinalIgnoreCase)
+                || value.Equals("Voucher", StringComparison.OrdinalIgnoreCase)
+                || value.Equals("StockDocument", StringComparison.OrdinalIgnoreCase)
+                || value.Equals("FinancialTransaction", StringComparison.OrdinalIgnoreCase)
+                || value.Equals("StockAdjustment", StringComparison.OrdinalIgnoreCase)
+                || value.StartsWith("Check.", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private async Task<Result<JournalEntryReadDto>> ReverseJournalEntryCoreAsync(int journalEntryId, string reason, bool fromSourceDocument)
         {
             if (journalEntryId <= 0)
             {
@@ -1490,6 +1764,12 @@ namespace RaccoonWarehouse.Application.Service.Accounting
                 return Result<JournalEntryReadDto>.Fail("Reversal entries cannot be reversed again.");
             }
 
+            if (!fromSourceDocument && IsSourceDocumentReference(entry.ReferenceType))
+            {
+                return Result<JournalEntryReadDto>.Fail(
+                    "هذا القيد ناتج عن مستند (فاتورة/سند/مستند مخزون/حركة مالية/شيك). عدّل أو ألغِ المستند نفسه بدل عكس القيد.");
+            }
+
             var existingReversal = await _uow.JournalEntries.GetAllAsQueryable()
                 .AsNoTracking()
                 .FirstOrDefaultAsync(x => x.ReferenceType == "Reversal" && x.ReferenceId == entry.Id);
@@ -1501,9 +1781,25 @@ namespace RaccoonWarehouse.Application.Service.Accounting
 
             var now = GetJordanNow();
             var postingLockDate = await GetPostingLockDateAsync();
-            if (postingLockDate.HasValue && now.Date <= postingLockDate.Value.Date)
+            // A reversal removes the original entry from its own period, so the original date must be open too.
+            if (postingLockDate.HasValue
+                && (entry.EntryDate.Date <= postingLockDate.Value.Date || now.Date <= postingLockDate.Value.Date))
             {
-                return Result<JournalEntryReadDto>.Fail($"Posting is locked through {postingLockDate:yyyy-MM-dd}.");
+                return Result<JournalEntryReadDto>.Fail(
+                    $"لا يمكن العكس: الفترة مقفلة حتى {postingLockDate:yyyy-MM-dd} وتاريخ القيد {entry.EntryDate:yyyy-MM-dd}.");
+            }
+
+            // The reversal removes the original from its own period, so that period must still be open.
+            var originalFiscal = await ResolveFiscalPeriodAsync(entry.EntryDate);
+            if (originalFiscal.Error != null)
+            {
+                return Result<JournalEntryReadDto>.Fail($"لا يمكن العكس: {originalFiscal.Error}");
+            }
+
+            var reversalFiscal = await ResolveFiscalPeriodAsync(now);
+            if (reversalFiscal.Error != null)
+            {
+                return Result<JournalEntryReadDto>.Fail(reversalFiscal.Error);
             }
 
             entry.Status = JournalEntryStatus.Reversed;
@@ -1511,12 +1807,14 @@ namespace RaccoonWarehouse.Application.Service.Accounting
 
             var reversal = new JournalEntry
             {
-                EntryNumber = GenerateEntryNumber(now),
+                EntryNumber = await NextEntryNumberAsync(now),
                 EntryDate = now,
                 Description = $"Reversal of {entry.EntryNumber}: {reason.Trim()}",
                 Status = JournalEntryStatus.Posted,
                 ReferenceType = "Reversal",
                 ReferenceId = entry.Id,
+                FiscalYearId = reversalFiscal.YearId,
+                AccountingPeriodId = reversalFiscal.PeriodId,
                 CreatedDate = now,
                 UpdatedDate = now,
                 Lines = entry.Lines.Select((line, index) => new JournalEntryLine
@@ -1572,7 +1870,7 @@ namespace RaccoonWarehouse.Application.Service.Accounting
             if (entry == null)
                 return Result<JournalEntryReadDto>.Ok(new JournalEntryReadDto(), "No journal entry found for this reference.");
 
-            return await ReverseJournalEntryAsync(entry.Id, reason);
+            return await ReverseJournalEntryCoreAsync(entry.Id, reason, fromSourceDocument: true);
         }
 
         private BalanceSheetSectionDto BuildBalanceSheetSection(
@@ -1661,9 +1959,24 @@ namespace RaccoonWarehouse.Application.Service.Accounting
             public decimal Balance { get; set; }
         }
 
-        private static string GenerateEntryNumber(DateTime now)
+        // Sequential journal number per entry-date year: JE-2026-000001, JE-2026-000002, ...
+        // The counter lives in AppSettings ("JournalEntrySequence:{year}") and is incremented atomically
+        // in SQL Server (UPDLOCK/HOLDLOCK), so two terminals never get the same number. It runs on this
+        // context's connection and joins the caller's transaction, so a rolled-back save rolls the number back.
+        private async Task<string> NextEntryNumberAsync(DateTime entryDate)
         {
-            return $"JE-{now:yyyyMMdd-HHmmssfff}";
+            var key = $"JournalEntrySequence:{entryDate.Year}";
+            var values = await _context.Database.SqlQuery<string>($@"
+IF NOT EXISTS (SELECT 1 FROM dbo.AppSettings WITH (UPDLOCK, HOLDLOCK) WHERE [Key] = {key})
+    INSERT INTO dbo.AppSettings ([Key], [Value], [Description], CreatedDate, UpdatedDate)
+    VALUES ({key}, N'0', N'Journal entry number sequence', SYSDATETIME(), SYSDATETIME());
+UPDATE dbo.AppSettings
+SET [Value] = CAST(CAST([Value] AS bigint) + 1 AS nvarchar(50)), UpdatedDate = SYSDATETIME()
+OUTPUT inserted.[Value] AS [Value]
+WHERE [Key] = {key};").ToListAsync();
+
+            var next = long.Parse(values.Single(), System.Globalization.CultureInfo.InvariantCulture);
+            return $"JE-{entryDate.Year}-{next:000000}";
         }
 
         private async Task<JournalEntryReadDto?> TryGetExistingEntryAsync(string referenceType, int referenceId)
@@ -2010,6 +2323,7 @@ namespace RaccoonWarehouse.Application.Service.Accounting
                 [InputTaxAccountCodeKey] = ("1160000000", "Default input tax account code for accounting posting."),
                 [InventoryAccountCodeKey] = ("1150000000", "Default inventory account code for accounting posting."),
                 [ChecksInHandAccountCodeKey] = ("1180000000", "Default checks in hand account code for accounting posting."),
+                [ChecksUnderCollectionAccountCodeKey] = ("1181000000", "Default checks under collection account code for deposited checks."),
                 [IssuedChecksPayableAccountCodeKey] = ("2140000000", "Default issued checks payable account code for accounting posting."),
                 [OtherReceivablesAccountCodeKey] = ("1170000000", "Default other receivables account code for accounting posting."),
                 [OwnerEquityAccountCodeKey] = ("3110000000", "Default owner equity account code for owner funding receipts."),
@@ -2463,6 +2777,9 @@ namespace RaccoonWarehouse.Application.Service.Accounting
         Task<Result<BalanceSheetDto>> GetBalanceSheetAsync(BalanceSheetFilterDto filter);
         Task<Result<List<JournalEntryReadDto>>> GetJournalEntriesAsync(JournalEntryFilterDto filter);
         Task<Result<JournalEntryReadDto>> ReverseJournalEntryAsync(int journalEntryId, string reason);
+        Task<Result> EnsureDocumentEditableAsync(string referenceType, int referenceId, DateTime? newPostingDate);
         Task<Result<JournalEntryReadDto>> ReverseJournalByReferenceAsync(string referenceType, int referenceId, string reason);
+        Task<(int ReceivableId, int PayableId)> GetPartyControlAccountIdsAsync();
+        Task<int> CountOpeningEntriesAsync();
     }
 }

@@ -50,7 +50,7 @@ namespace RaccoonWarehouse.Helpers.Pdf.Reports
             _rows.Select(x => new List<string>
             {
                 x.InvoiceNumber ?? "-",
-                x.Date.ToString("yyyy/MM/dd"),
+                x.Date.ToString("dd/MM/yyyy hh:mm tt", System.Globalization.CultureInfo.InvariantCulture),
                 x.CustomerName ?? "-",
                 x.Total.ToString("N2"),
                 x.Profit.ToString("N2"),

@@ -8,6 +8,7 @@ using RaccoonWarehouse.Navigation;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Globalization;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading.Tasks;
@@ -15,6 +16,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
+using RaccoonWarehouse.Helpers.Reports;
 
 namespace RaccoonWarehouse.Accounting
 {
@@ -179,8 +181,8 @@ namespace RaccoonWarehouse.Accounting
                 HeaderText.Text = ledger == null
                     ? UiText.T("لا توجد حركة ضمن الفترة المحددة.", "There are no entries in the selected period.")
                     : $"{ledger.AccountCode} - {ledger.AccountName}";
-                OpeningText.Text = ledger?.OpeningBalance.ToString("N2") ?? "0.00";
-                ClosingText.Text = ledger?.ClosingBalance.ToString("N2") ?? "0.00";
+                OpeningText.Text = ledger?.OpeningBalance.ToString("N3", CultureInfo.GetCultureInfo("en-US")) ?? "0.000";
+                ClosingText.Text = ledger?.ClosingBalance.ToString("N3", CultureInfo.GetCultureInfo("en-US")) ?? "0.000";
                 LedgerGrid.ItemsSource = ledger?.Rows;
                 LedgerGrid.UpdateLayout();
                 await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Render);
@@ -199,6 +201,21 @@ namespace RaccoonWarehouse.Accounting
         private void BackBtn_Click(object sender, RoutedEventArgs e)
         {
             Close();
+        }
+
+        private void ExportBtn_Click(object sender, RoutedEventArgs e)
+            => AccountingReportExporter.Run(sender, BuildReport, this);
+
+        private ReportData BuildReport()
+        {
+            var report = new ReportData { Title = "دفتر الأستاذ", FileName = "GeneralLedger" }
+                .AddInfo("الحساب", AccountComboBox.Text)
+                .AddInfo("من تاريخ", FromDatePicker.SelectedDate?.ToString("dd/MM/yyyy"))
+                .AddInfo("إلى تاريخ", ToDatePicker.SelectedDate?.ToString("dd/MM/yyyy"))
+                .AddInfo("الرصيد الافتتاحي", OpeningText.Text)
+                .AddInfo("الرصيد الختامي", ClosingText.Text);
+            report.Sections.Add(AccountingReportExporter.FromDataGrid(LedgerGrid));
+            return report;
         }
 
         private void LedgerGrid_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)

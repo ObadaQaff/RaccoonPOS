@@ -34,11 +34,8 @@ namespace RaccoonWarehouse.Navigation
             }
 
             
-            var resolved = _serviceProvider.GetRequiredService(windowType);
-            if (resolved is not Window window)
-            {
-                throw new InvalidOperationException($"Registered service '{windowType.FullName}' is not a WPF Window.");
-            }
+            // Own scope (own DbContext), disposed when the window closes.
+            var window = ScopedWindowFactory.Create(windowType);
 
             ApplySize(window, size);
             window.Closed += (_, __) => _windows.Remove(windowKey);

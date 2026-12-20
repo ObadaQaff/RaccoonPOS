@@ -19,6 +19,8 @@ using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Data;
 using System.Windows.Threading;
+using RaccoonWarehouse.Helpers.Printing;
+using RaccoonWarehouse.Helpers.Reports;
 
 namespace RaccoonWarehouse.Reports;
 
@@ -614,70 +616,35 @@ public sealed class ProductSalesAverageReport : Window
     private void Export()
     {
         if (_busy || _loadedFilter == null || _rows.Count == 0) return;
-        var dialog = new SaveFileDialog
-        {
-            Filter = "Excel Workbook (*.xlsx)|*.xlsx", DefaultExt = ".xlsx", AddExtension = true,
-            FileName = $"ProductSalesAverage_{DateTime.Today:yyyyMMdd}.xlsx"
-        };
-        if (dialog.ShowDialog(this) != true) return;
-        SetBusy(true);
-        try
-        {
-            using var workbook = new XLWorkbook();
-            var sheet = workbook.Worksheets.Add("Sales Average");
-            sheet.RightToLeft = !UiText.IsEnglish;
-            sheet.Cell(1, 1).Value = UiText.T("متوسط مبيعات الأصناف", "Product Sales Average");
-            sheet.Cell(2, 1).Value = UiText.T("من تاريخ", "From date");
-            sheet.Cell(2, 2).Value = _endExclusive.AddMonths(-_loadedFilter.Months);
-            sheet.Cell(2, 2).Style.DateFormat.Format = "yyyy-mm-dd";
-            sheet.Cell(3, 1).Value = UiText.T("إلى تاريخ", "To date");
-            sheet.Cell(3, 2).Value = _endExclusive.AddDays(-1);
-            sheet.Cell(3, 2).Style.DateFormat.Format = "yyyy-mm-dd";
-            sheet.Cell(4, 1).Value = UiText.T("عدد الأشهر", "Months");
-            sheet.Cell(4, 2).Value = _loadedFilter.Months;
-            sheet.Cell(5, 1).Value = UiText.T("اسم الصنف", "Product name");
-            sheet.Cell(5, 2).Value = _loadedFilter.ProductName ?? "";
-            sheet.Cell(6, 1).Value = "ITEMCODE";
-            sheet.Cell(6, 2).Value = _loadedFilter.ItemCode ?? "";
-            sheet.Cell(7, 1).Value = UiText.T(
+        AccountingReportExporter.Show(PreviewAction.Excel, BuildReport, this);
+    }
+
+    private ReportData BuildReport()
+    {
+        var filter = _loadedFilter!;
+        var report = new ReportData { Title = UiText.T("متوسط مبيعات الأصناف", "Product Sales Average"), FileName = "ProductSalesAverage" }
+            .AddInfo(UiText.T("من تاريخ", "From date"), _endExclusive.AddMonths(-filter.Months).ToString("dd/MM/yyyy"))
+            .AddInfo(UiText.T("إلى تاريخ", "To date"), _endExclusive.AddDays(-1).ToString("dd/MM/yyyy"))
+            .AddInfo(UiText.T("عدد الأشهر", "Months"), filter.Months.ToString())
+            .AddInfo(UiText.T("اسم الصنف", "Product name"), filter.ProductName)
+            .AddInfo("ITEMCODE", filter.ItemCode)
+            .AddInfo(UiText.T("المورد", "Supplier"), _loadedSupplierName)
+            .AddInfo(UiText.T("ملاحظة", "Note"), UiText.T(
                 "المبيعات المكتملة فقط؛ دون المرتجعات أو الكميات المجانية. المبلغ بعد خصم السطر وقبل الضريبة وخصم الفاتورة.",
-                "Finalized sales only; excludes returns and free quantities. Amount is after line discount, before tax and invoice discount.");
-            sheet.Cell(8, 1).Value = UiText.T("المورد", "Supplier");
-            sheet.Cell(8, 2).Value = _loadedSupplierName;
-            string[] headers =
-            [
-                "ITEMCODE", UiText.T("اسم الصنف", "Product name"), UiText.T("الوحدة", "Unit"),
-                UiText.T("إجمالي الكمية المباعة", "Total sold quantity"),
-                UiText.T("متوسط الكمية الشهري", "Average monthly quantity"),
-                UiText.T("قيمة المبيعات", "Sales amount"), UiText.T("آخر بيع", "Last sale")
-            ];
-            for (var col = 0; col < headers.Length; col++) sheet.Cell(9, col + 1).Value = headers[col];
-            var row = 10;
-            // Match the current grid order, including user sorting.
-            foreach (var item in _grid.Items.OfType<ProductSalesAverageRowDto>())
-            {
-                sheet.Cell(row, 1).Value = item.ItemCode?.ToString() ?? "";
-                sheet.Cell(row, 2).Value = item.ProductName ?? "";
-                sheet.Cell(row, 3).Value = item.UnitName ?? "";
-                sheet.Cell(row, 4).Value = item.TotalSoldQuantity;
-                sheet.Cell(row, 5).Value = item.AverageMonthlyQuantity;
-                sheet.Cell(row, 6).Value = item.TotalSalesAmount;
-                if (item.LastSaleDate.HasValue) sheet.Cell(row, 7).Value = item.LastSaleDate.Value;
-                row++;
-            }
-            sheet.Range(9, 1, row - 1, 7).CreateTable();
-            sheet.Range(10, 4, row - 1, 6).Style.NumberFormat.Format = "#,##0.00";
-            sheet.Range(10, 7, row - 1, 7).Style.DateFormat.Format = "yyyy-mm-dd";
-            sheet.Columns(1, 7).AdjustToContents(9, row - 1);
-            sheet.SheetView.FreezeRows(9);
-            workbook.SaveAs(dialog.FileName);
-            MessageBox.Show(this, UiText.T("تم تصدير ملف Excel.", "Excel file exported.") + Environment.NewLine + dialog.FileName);
-        }
-        catch (Exception ex)
+                "Finalized sales only; excludes returns and free quantities. Amount is after line discount, before tax and invoice discount."));
+        string[] headers =
+        [
+            "ITEMCODE", UiText.T("اسم الصنف", "Product name"), UiText.T("الوحدة", "Unit"),
+            UiText.T("إجمالي الكمية المباعة", "Total sold quantity"),
+            UiText.T("متوسط الكمية الشهري", "Average monthly quantity"),
+            UiText.T("قيمة المبيعات", "Sales amount"), UiText.T("آخر بيع", "Last sale")
+        ];
+        // Current grid order, including user sorting.
+        report.Sections.Add(ReportSection.Create(headers, _grid.Items.OfType<ProductSalesAverageRowDto>(), item => new object?[]
         {
-            MessageBox.Show(this, UiText.T("تعذر تصدير ملف Excel.", "Failed to export the Excel file.")
-                + Environment.NewLine + ex.Message, UiText.T("خطأ", "Error"));
-        }
-        finally { SetBusy(false); }
+            item.ItemCode?.ToString(), item.ProductName, item.UnitName, item.TotalSoldQuantity,
+            item.AverageMonthlyQuantity, item.TotalSalesAmount, item.LastSaleDate
+        }));
+        return report;
     }
 }

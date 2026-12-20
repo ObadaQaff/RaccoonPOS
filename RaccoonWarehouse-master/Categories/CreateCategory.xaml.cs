@@ -2,6 +2,8 @@ using AutoMapper;
 using RaccoonWarehouse.Application.Service.Categories;
 using RaccoonWarehouse.Common.Loading;
 using RaccoonWarehouse.Domain.Categories.DTOs;
+using RaccoonWarehouse.Core.Permissions;
+using PermissionOperation = RaccoonWarehouse.Domain.Enums.PermissionOperation;
 using RaccoonWarehouse.Helpers.Localization;
 using System;
 using System.Windows;
@@ -15,14 +17,19 @@ namespace RaccoonWarehouse.Categories
         private readonly IMapper _mapper;
         private readonly ILoadingService _loadingService;
 
-        public CreateCategory(ICategoryService categoryService, IMapper mapper, ILoadingService loadingService)
+        private const string PermissionArea = "Inventory.Categories";
+        private readonly IPermissionService _permissions;
+
+        public CreateCategory(ICategoryService categoryService, IMapper mapper, ILoadingService loadingService, IPermissionService permissions)
         {
+            _permissions = permissions;
             _categoryService = categoryService;
             _mapper = mapper;
             _loadingService = loadingService;
 
             InitializeComponent();
             UiText.ApplyWindow(this);
+            if (!_permissions.Can(PermissionArea, PermissionOperation.Create)) CreateCategoryBtn.Visibility = Visibility.Collapsed;
         }
 
         private void TextBox_TextChanged(object sender, TextChangedEventArgs e)
@@ -34,8 +41,18 @@ namespace RaccoonWarehouse.Categories
             Close();
         }
 
+        private bool EnsureAllowed(PermissionOperation operation)
+        {
+            if (_permissions.Can(PermissionArea, operation)) return true;
+            MessageBox.Show(
+                UiText.T("ليس لديك صلاحية لتنفيذ هذه العملية.", "You do not have permission to perform this operation."),
+                UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+
         private async void Button_Click_1(object sender, RoutedEventArgs e)
         {
+            if (!EnsureAllowed(PermissionOperation.Create)) return;
             var loadingShown = false;
 
             void HideLoadingIfShown()

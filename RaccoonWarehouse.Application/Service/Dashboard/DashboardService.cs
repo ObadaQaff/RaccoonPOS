@@ -23,7 +23,8 @@ namespace RaccoonWarehouse.Application.Service.Dashboard
 
             var postedLines = _context.JournalEntryLines
                 .AsNoTracking()
-                .Where(x => x.JournalEntry.Status == JournalEntryStatus.Posted);
+                .Where(x => x.JournalEntry.Status == JournalEntryStatus.Posted
+                    && x.JournalEntry.ReferenceType != "Reversal");
 
             var monthLines = postedLines.Where(x => x.JournalEntry.EntryDate >= monthStart && x.JournalEntry.EntryDate <= monthEnd);
 

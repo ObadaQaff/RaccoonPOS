@@ -1,6 +1,7 @@
 using RaccoonWarehouse.Data;
 using RaccoonWarehouse.Application.Service.Purchases;
 using RaccoonWarehouse.Core.Interface;
+using RaccoonWarehouse.Core.Permissions;
 #region Usings
 using RaccoonWarehouse.Application.Service.FinancialTransactions;
 using RaccoonWarehouse.Application.Service.Invoices;
@@ -70,6 +71,7 @@ namespace RaccoonWarehouse.Invoices
         private readonly IUserSession _userSession;
         private readonly ILoadingService _loadingService;
         private readonly IPurchaseOrderService _purchaseOrderService;
+        private readonly IPermissionService _permissions;
         private bool _isPurchaseOrderMode;
         private bool _isLoadingUnits = false;
         private int _productSelectionVersion;
@@ -99,8 +101,10 @@ namespace RaccoonWarehouse.Invoices
             IFinancialTransactionService financialService,
             ILoadingService loadingService,
             IPurchaseOrderService purchaseOrderService,
-            IUOW purchaseUow, ApplicationDbContext purchaseDb)
+            IUOW purchaseUow, ApplicationDbContext purchaseDb,
+            IPermissionService permissions)
         {
+            _permissions = permissions;
             _purchaseDb = purchaseDb;
             _purchaseUow = purchaseUow;
             _stockService = stockService;
@@ -211,6 +215,7 @@ namespace RaccoonWarehouse.Invoices
                 // Keep loading visible until both product sources are ready.
                 await Task.WhenAll(catalogWarmTask, LoadProductsAsync());
                 UiText.ApplyTranslations(this);
+                ApplyPurchasePermissions();
             }
             catch (Exception ex)
             {
@@ -338,6 +343,30 @@ namespace RaccoonWarehouse.Invoices
             }
         }
 
+        private void ProductsGrid_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+        {
+            var parentScrollViewer = FindParent<ScrollViewer>(ProductsGrid);
+            if (parentScrollViewer == null)
+                return;
+
+            parentScrollViewer.ScrollToVerticalOffset(parentScrollViewer.VerticalOffset - e.Delta);
+            e.Handled = true;
+        }
+
+        private static T? FindParent<T>(DependencyObject child) where T : DependencyObject
+        {
+            var parent = VisualTreeHelper.GetParent(child);
+            while (parent != null)
+            {
+                if (parent is T match)
+                    return match;
+
+                parent = VisualTreeHelper.GetParent(parent);
+            }
+
+            return null;
+        }
+
         private async Task OpenSelectedProductCardAsync()
         {
             ProductsGrid.CommitEdit(DataGridEditingUnit.Cell, true);
@@ -462,7 +491,7 @@ namespace RaccoonWarehouse.Invoices
             if (session?.Status == SessionStatus.Open)
                 return true;
 
-            MessageBox.Show(UiText.T("لا توجد جلسة كاشير مفتوحة. الرجاء فتح جلسة أولاً.", "There is no open cashier session. Please open a session first."), UiText.T("خطأ", "Error"));
+            MessageBox.Show(UiText.T("لا توجد جلسة الصيدلي مفتوحة. الرجاء فتح جلسة أولاً.", "There is no open pharmacist session. Please open a session first."), UiText.T("خطأ", "Error"));
             return false;
         }
 
@@ -510,7 +539,7 @@ namespace RaccoonWarehouse.Invoices
                 .SelectMany(line =>
                 {
                     var quantityPerUnit = line.QuantityPerUnitSnapshot > 0 ? line.QuantityPerUnitSnapshot : 1m;
-                    var paidBaseQuantity = line.BaseQuantity != 0 ? line.BaseQuantity : line.Quantity * quantityPerUnit;
+                    var paidBaseQuantity = GetAuthoritativeBaseQuantity(line, quantityPerUnit);
                     var freeQuantity = line.BonusPercentage.HasValue ? 0m : line.FreeQuantity;
                     var profileSalePrice = GetProductUnitSalePrice(line.ProductId, line.ProductUnitId);
                     var salePrice = line.SalePrice > 0m ? line.SalePrice : profileSalePrice;
@@ -583,6 +612,25 @@ namespace RaccoonWarehouse.Invoices
 
                     return movements;
                 });
+        }
+
+        private static decimal GetAuthoritativeBaseQuantity(InvoiceLineWriteDto line, decimal quantityPerUnit)
+        {
+            var unit = line.ProductUnit;
+            if (unit?.AllowFractionalSale == true &&
+                unit.FractionalPartsPerUnit >= 2m &&
+                unit.FractionalPartsPerUnit == decimal.Truncate(unit.FractionalPartsPerUnit) &&
+                line.Quantity != decimal.Truncate(line.Quantity) &&
+                ProductUnitService.TryConvertPartialQuantityToBaseQuantity(
+                    Math.Abs(line.Quantity),
+                    unit.FractionalPartsPerUnit,
+                    quantityPerUnit,
+                    out var fractionalBaseQuantity))
+            {
+                return line.Quantity < 0m ? -fractionalBaseQuantity : fractionalBaseQuantity;
+            }
+
+            return line.BaseQuantity != 0 ? line.BaseQuantity : line.Quantity * quantityPerUnit;
         }
 
         private decimal GetProductUnitSalePrice(int productId, int productUnitId)
@@ -1682,6 +1730,7 @@ CreatedDate = InvoiceDatePicker.SelectedDate.Value,
 
         private async Task SavePurchaseInvoiceAsync(bool postInvoice)
         {
+            if (!EnsureCanSavePurchase(postInvoice)) return;
             if (_isSavingPurchase) return;
             _isSavingPurchase = true;
             var savedBeforeAttempt = _currentInvoiceId;
@@ -2074,6 +2123,7 @@ CreatedDate = InvoiceDatePicker.SelectedDate.Value,
                 PostReceiptBtn.Visibility = _currentInvoiceStatus == InvoiceStatus.Draft
                     ? Visibility.Visible
                     : Visibility.Collapsed;
+                ApplyPurchasePermissions();
                 MessageBox.Show(
                     postInvoice
                         ? UiText.T("تم ترحيل فاتورة المشتريات بنجاح.", "Purchase invoice posted successfully.")
@@ -2263,6 +2313,7 @@ CreatedDate = InvoiceDatePicker.SelectedDate.Value,
 
         private async void PrintBtn_Click(object sender, RoutedEventArgs e)
         {
+            if (!_permissions.Can(PurchasePermissionArea, PermissionOperation.Print)) return;
             if (_currentInvoiceId == null)
             {
                 MessageBox.Show(UiText.T("لا توجد فاتورة للطباعة.", "There is no invoice to print."));
@@ -2285,29 +2336,7 @@ CreatedDate = InvoiceDatePicker.SelectedDate.Value,
         }
 
         private void SavePurchaseInvoicePdf(InvoiceReadDto invoice)
-        {
-            var dialog = new Microsoft.Win32.SaveFileDialog
-            {
-                Filter = "PDF File (*.pdf)|*.pdf",
-                FileName = $"PurchaseInvoice_{invoice.InvoiceNumber}.pdf"
-            };
-
-            if (dialog.ShowDialog() == true)
-            {
-                var path = dialog.FileName;
-
-                // نفس SalesInvoice لكن عنوان "فاتورة مشتريات" داخل PdfGenerator
-                PdfGenerator.PurchaseInvoice(invoice, path);
-
-                MessageBox.Show(UiText.T("تم حفظ ملف PDF بنجاح.", "The PDF file was saved successfully."), UiText.T("تم الحفظ", "Saved"), MessageBoxButton.OK, MessageBoxImage.Information);
-
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-                {
-                    FileName = path,
-                    UseShellExecute = true
-                });
-            }
-        }
+            => RaccoonWarehouse.Helpers.Pdf.DocumentPrintRuntime.Preview(new RaccoonWarehouse.Helpers.Pdf.PayInvoiceReport(invoice), this);
 
         private async void SearchInvoiceBtn_Click(object sender, RoutedEventArgs e)
         {
@@ -2444,6 +2473,49 @@ CreatedDate = InvoiceDatePicker.SelectedDate.Value,
             ProductsGrid.IsReadOnly = restrictFinalizedInvoice;
             ChecksBtn.IsEnabled = !restrictFinalizedInvoice;
             PostReceiptBtn.Visibility = isDraft ? Visibility.Visible : Visibility.Collapsed;
+            ApplyPurchasePermissions();
+        }
+
+        private string PurchasePermissionArea => _isPurchaseOrderMode ? "Purchasing.PurchaseOrders" : "Purchasing.PurchaseInvoices";
+
+        private bool CanWriteCurrentPurchase =>
+            _permissions.Can(PurchasePermissionArea, _currentInvoiceId.HasValue ? PermissionOperation.Edit : PermissionOperation.Create);
+
+        private bool CanPostCurrentPurchase =>
+            _permissions.Can(PurchasePermissionArea, PermissionOperation.Post)
+            && (_currentInvoiceId.HasValue || _permissions.Can(PurchasePermissionArea, PermissionOperation.Create));
+
+        // Permissions only ever restrict further; they never re-enable what the invoice status has locked.
+        private void ApplyPurchasePermissions()
+        {
+            var canWrite = CanWriteCurrentPurchase;
+            if (!canWrite)
+            {
+                InvoiceNumberTextBox.IsReadOnly = true;
+                FalconInvoiceNumberTextBox.IsReadOnly = true;
+                SupplierComboBox.IsEnabled = false;
+                InvoiceDatePicker.IsEnabled = false;
+                AddSupplierButton.IsEnabled = false;
+                PaymentMethodComboBox.IsEnabled = false;
+                DiscountTextBox.IsReadOnly = true;
+                CostPriceIncludesTaxCheckBox.IsEnabled = false;
+                SearchProductButton.IsEnabled = false;
+                ProductsGrid.IsReadOnly = true;
+                ChecksBtn.IsEnabled = false;
+            }
+
+            SaveReceiptBtn.Visibility = canWrite ? Visibility.Visible : Visibility.Collapsed;
+            if (!CanPostCurrentPurchase) PostReceiptBtn.Visibility = Visibility.Collapsed;
+            if (!_permissions.Can(PurchasePermissionArea, PermissionOperation.Print)) PrintBtn.Visibility = Visibility.Collapsed;
+        }
+
+        private bool EnsureCanSavePurchase(bool postInvoice)
+        {
+            if (postInvoice ? CanPostCurrentPurchase : CanWriteCurrentPurchase) return true;
+            MessageBox.Show(
+                UiText.T("ليس لديك صلاحية لتنفيذ هذه العملية على هذا المستند.", "You do not have permission to perform this operation on this document."),
+                UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
         }
 
         private bool IsFinalizedExistingPurchaseInvoice =>

@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 
 namespace RaccoonWarehouse.Application.Service.Sales
@@ -14,18 +15,33 @@ namespace RaccoonWarehouse.Application.Service.Sales
             "pos-performance.log");
 
         public static void Write(string operation, long stepMilliseconds, long totalMilliseconds)
+            => Append(LogFilePath, $"{operation}\tstep_ms={stepMilliseconds}\ttotal_ms={totalMilliseconds}");
+
+        [Conditional("DEBUG")]
+        public static void WriteQuantityTrace(
+            string stage, int productId, int productUnitId, decimal quantity,
+            decimal baseQuantity, decimal quantityPerUnit, FormattableString? details = null)
+        {
+            var scale = (decimal.GetBits(quantity)[3] >> 16) & 0xFF;
+            var quantities = FormattableString.Invariant(
+                $"{stage}\tproduct_id={productId}\tproduct_unit_id={productUnitId}\tquantity={quantity}\tscale={scale}\tbase_quantity={baseQuantity}\tfactor={quantityPerUnit}");
+            var logPath = Path.Combine(Path.GetDirectoryName(LogFilePath)!, "pos-quantity-trace.log");
+            Append(logPath, details == null ? quantities : $"{quantities}\t{FormattableString.Invariant(details)}");
+        }
+
+        private static void Append(string logFilePath, string message)
         {
             try
             {
                 lock (Sync)
                 {
-                    var directory = Path.GetDirectoryName(LogFilePath);
+                    var directory = Path.GetDirectoryName(logFilePath);
                     if (!string.IsNullOrWhiteSpace(directory))
                         Directory.CreateDirectory(directory);
 
                     File.AppendAllText(
-                        LogFilePath,
-                        $"{DateTimeOffset.Now:O}\t{operation}\tstep_ms={stepMilliseconds}\ttotal_ms={totalMilliseconds}{Environment.NewLine}");
+                        logFilePath,
+                        $"{DateTimeOffset.Now:O}\t{message}{Environment.NewLine}");
                 }
             }
             catch

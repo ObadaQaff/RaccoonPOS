@@ -2,6 +2,8 @@ using AutoMapper;
 using Microsoft.Extensions.DependencyInjection;
 using RaccoonWarehouse.Application.Service.Units;
 using RaccoonWarehouse.Domain.Units.DTOs;
+using RaccoonWarehouse.Core.Permissions;
+using PermissionOperation = RaccoonWarehouse.Domain.Enums.PermissionOperation;
 using RaccoonWarehouse.Helpers.Localization;
 using RaccoonWarehouse.Navigation;
 using System.Windows;
@@ -13,13 +15,18 @@ namespace RaccoonWarehouse.Units
         private readonly IMapper _mapper;
         private readonly IUnitService _unitService;
 
-        public UnitsTable(IUnitService unitService, IMapper mapper)
+        private const string PermissionArea = "Inventory.Products";
+        private readonly IPermissionService _permissions;
+
+        public UnitsTable(IUnitService unitService, IMapper mapper, IPermissionService permissions)
         {
+            _permissions = permissions;
             _mapper = mapper;
             _unitService = unitService;
 
             InitializeComponent();
             UiText.ApplyWindow(this);
+            if (!_permissions.Can(PermissionArea, PermissionOperation.Create)) CreateCategoryBtn.Visibility = Visibility.Collapsed;
             Load_Units();
         }
 
@@ -46,8 +53,18 @@ namespace RaccoonWarehouse.Units
                 async w => w.Initialize(selectedUnit.Id));
         }
 
+        private bool EnsureAllowed(PermissionOperation operation)
+        {
+            if (_permissions.Can(PermissionArea, operation)) return true;
+            MessageBox.Show(
+                UiText.T("ليس لديك صلاحية لتنفيذ هذه العملية.", "You do not have permission to perform this operation."),
+                UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+
         private async void Delete_Unit(object sender, RoutedEventArgs e)
         {
+            if (!EnsureAllowed(PermissionOperation.Delete)) return;
             if (UnitsTable1.SelectedItem is not UnitReadDto selectedUnit)
                 return;
 
@@ -69,8 +86,7 @@ namespace RaccoonWarehouse.Units
 
         private void CreateCategoryBtn_Click(object sender, RoutedEventArgs e)
         {
-            var createUnit = ((App)System.Windows.Application.Current)
-                .ServiceProvider.GetRequiredService<CreateUnit>();
+            var createUnit = global::RaccoonWarehouse.Navigation.ScopedWindowFactory.Create<CreateUnit>();
             createUnit.ShowDialog();
         }
 

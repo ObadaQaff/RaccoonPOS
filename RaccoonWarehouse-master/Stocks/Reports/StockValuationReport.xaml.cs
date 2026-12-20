@@ -9,6 +9,7 @@ using System;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
+using RaccoonWarehouse.Helpers.Reports;
 
 namespace RaccoonWarehouse.Stocks.Reports
 {
@@ -73,6 +74,14 @@ namespace RaccoonWarehouse.Stocks.Reports
         {
             await LoadReportAsync();
         }
+
+        private void ExportBtn_Click(object sender, RoutedEventArgs e) => AccountingReportExporter.Run(sender, BuildReport, this);
+
+        private ReportData BuildReport()
+            => new ReportData { Title = UiText.T("تقييم المخزون", "Stock valuation"), FileName = "StockValuation" }
+                .AddInfo(UiText.T("المورد", "Supplier"), SupplierComboBox.Text)
+                .AddInfo(UiText.T("إجمالي القيمة", "Total value"), TotalValueTextBlock.Text)
+                .AddSection(AccountingReportExporter.FromDataGrid(ValuationGrid));
 
         private void BackBtn_Click(object sender, RoutedEventArgs e)
         {

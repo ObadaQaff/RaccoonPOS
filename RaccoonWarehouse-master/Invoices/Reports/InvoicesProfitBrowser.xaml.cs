@@ -16,6 +16,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using RaccoonWarehouse.Helpers.Reports;
 
 namespace RaccoonWarehouse.Invoices.Reports
 {
@@ -297,6 +298,22 @@ namespace RaccoonWarehouse.Invoices.Reports
             SelCogsText.Text = "-";
             SelGrossProfitText.Text = "-";
             SelNetProfitText.Text = "-";
+        }
+
+        private void ExportBtn_Click(object sender, RoutedEventArgs e) => AccountingReportExporter.Run(sender, BuildReport, this);
+
+        private ReportData BuildReport()
+        {
+            var report = new ReportData { Title = UiText.T("تحليل ربحية الفواتير", "Invoice profitability"), FileName = "InvoicesProfit" }
+                .AddInfo(UiText.T("من تاريخ", "From date"), FromDatePicker.SelectedDate?.ToString("dd/MM/yyyy"))
+                .AddInfo(UiText.T("إلى تاريخ", "To date"), ToDatePicker.SelectedDate?.ToString("dd/MM/yyyy"))
+                .AddInfo(UiText.T("الزبون", "Customer"), CustomerComboBox.Text)
+                .AddInfo(UiText.T("نوع الفاتورة", "Invoice type"), InvoiceTypeComboBox.Text)
+                .AddInfo(UiText.T("المورد", "Supplier"), SupplierComboBox.Text)
+                .AddSection(AccountingReportExporter.FromDataGrid(InvoicesGrid, UiText.T("الفواتير", "Invoices")));
+            if (LinesGrid.Items.Count > 0)
+                report.AddSection(AccountingReportExporter.FromDataGrid(LinesGrid, UiText.T("أسطر الفاتورة المحددة", "Selected invoice lines")));
+            return report;
         }
 
         private void BackBtn_Click(object sender, RoutedEventArgs e)

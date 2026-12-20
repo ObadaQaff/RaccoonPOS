@@ -1,0 +1,118 @@
+<Window x:Class="RaccoonWarehouse.Delegates.DelegatePerformanceWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:help="clr-namespace:RaccoonWarehouse.Helpers"
+        Title="أداء وعمولات المندوبين" Width="1350" Height="780"
+        WindowStartupLocation="CenterScreen" FlowDirection="RightToLeft"
+        Background="{StaticResource AppPageBackgroundBrush}">
+    <Grid Margin="20">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+        <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+            <TextBlock Text="أداء وعمولات المندوبين" FontSize="26" FontWeight="Bold" Foreground="{StaticResource AppTextBrush}"/>
+            <Button help:HelpIcon.Text="ثلاثة تبويبات: الأداء والعمولة لفترة، الأهداف الشهرية، وخطط العمولة.&#x0a;العمولة هنا محسوبة للعرض فقط: لا تُرحَّل محاسبياً ولا تُضاف للرواتب تلقائياً."/>
+        </StackPanel>
+
+        <TabControl Grid.Row="1" Background="Transparent">
+            <TabItem Header="الأداء والعمولة">
+                <Grid Margin="10">
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <WrapPanel Margin="0,0,0,10">
+                        <StackPanel Margin="0,0,10,0"><TextBlock Text="من" Style="{StaticResource AppFieldLabelStyle}"/><DatePicker x:Name="FromDate" Width="150"/></StackPanel>
+                        <StackPanel Margin="0,0,10,0"><TextBlock Text="إلى" Style="{StaticResource AppFieldLabelStyle}"/><DatePicker x:Name="ToDate" Width="150"/></StackPanel>
+                        <Button Content="عرض" Width="100" VerticalAlignment="Bottom" Style="{StaticResource AppHeroButtonStyle}" Click="ShowPerformance_Click"/>
+                        <Button help:HelpIcon.Text="اختر الفترة ثم (عرض).&#x0a;المبيعات: فواتير البيع المسجّلة باسم المندوب. المرتجعات: فواتير المرتجع. الصافي = المبيعات ناقص المرتجعات.&#x0a;التحصيل: التحصيلات التي رُحّلت بسندات قبض خلال الفترة.&#x0a;نسب التحقيق = المنجز مقسوماً على هدف الأشهر التي تغطيها الفترة.&#x0a;العمولة = مجموع قواعد خطة المندوب: نسبة من الصافي و/أو نسبة من التحصيل، وتُطبّق القاعدة فقط إذا وصل المبلغ حدّها الأدنى." VerticalAlignment="Bottom" Margin="8,0,8,8"/>
+                    </WrapPanel>
+                    <DataGrid x:Name="PerformanceGrid" Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="True" Style="{StaticResource AppModernDataGridStyle}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="المندوب" Binding="{Binding DelegateName}" Width="1.6*"/>
+                            <DataGridTextColumn Header="المبيعات" Binding="{Binding Sales, StringFormat=0.000}" Width="*"/>
+                            <DataGridTextColumn Header="المرتجعات" Binding="{Binding Returns, StringFormat=0.000}" Width="*"/>
+                            <DataGridTextColumn Header="الصافي" Binding="{Binding NetSales, StringFormat=0.000}" Width="*"/>
+                            <DataGridTextColumn Header="تحقيق البيع" Binding="{Binding SalesAchievement}" Width="0.8*"/>
+                            <DataGridTextColumn Header="التحصيل" Binding="{Binding Collections, StringFormat=0.000}" Width="*"/>
+                            <DataGridTextColumn Header="تحقيق التحصيل" Binding="{Binding CollectionAchievement}" Width="0.9*"/>
+                            <DataGridTextColumn Header="طلبيات" Binding="{Binding Orders}" Width="0.6*"/>
+                            <DataGridTextColumn Header="زيارات" Binding="{Binding Visits}" Width="0.6*"/>
+                            <DataGridTextColumn Header="تحقيق الزيارات" Binding="{Binding VisitAchievement}" Width="0.9*"/>
+                            <DataGridTextColumn Header="خطة العمولة" Binding="{Binding PlanName}" Width="1.2*"/>
+                            <DataGridTextColumn Header="العمولة" Binding="{Binding Commission, StringFormat=0.000}" Width="*"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <TextBlock x:Name="PerformanceSummary" Grid.Row="2" Margin="0,10,0,0" Foreground="{StaticResource AppMutedTextBrush}" TextWrapping="Wrap"
+                               Text="العمولة محسوبة للعرض فقط ولا تُرحّل محاسبياً. الأهداف تُحسب من أهداف الأشهر الواقعة ضمن الفترة."/>
+                </Grid>
+            </TabItem>
+
+            <TabItem Header="الأهداف الشهرية">
+                <Grid Margin="10">
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                    <WrapPanel Margin="0,0,0,10">
+                        <StackPanel Margin="0,0,10,0"><TextBlock Text="السنة" Style="{StaticResource AppFieldLabelStyle}"/><TextBox x:Name="YearBox" Width="90" Style="{StaticResource AppTextInputStyle}"/></StackPanel>
+                        <StackPanel Margin="0,0,10,0"><TextBlock Text="الشهر" Style="{StaticResource AppFieldLabelStyle}"/><ComboBox x:Name="MonthCombo" Width="90" Style="{StaticResource AppComboBoxStyle}"/></StackPanel>
+                        <Button Content="عرض" Width="90" Margin="0,0,8,0" VerticalAlignment="Bottom" Style="{StaticResource AppSecondaryButtonStyle}" Click="ShowTargets_Click"/>
+                        <Button Content="حفظ الأهداف" Width="130" VerticalAlignment="Bottom" Style="{StaticResource AppHeroButtonStyle}" Click="SaveTargets_Click"/>
+                        <Button help:HelpIcon.Text="اختر السنة والشهر ثم (عرض)، واكتب لكل مندوب هدف المبيعات وهدف التحصيل وعدد الزيارات مباشرة في الجدول ثم (حفظ الأهداف).&#x0a;الهدف صفر يعني لا يوجد هدف، فلا تُحسب له نسبة تحقيق." VerticalAlignment="Bottom" Margin="8,0,8,8"/>
+                    </WrapPanel>
+                    <DataGrid x:Name="TargetsGrid" Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="False" Style="{StaticResource AppModernDataGridStyle}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="المندوب" Binding="{Binding DelegateName}" IsReadOnly="True" Width="2*"/>
+                            <DataGridTextColumn Header="هدف المبيعات" Binding="{Binding SalesTarget, StringFormat=0.###, UpdateSourceTrigger=LostFocus}" Width="*"/>
+                            <DataGridTextColumn Header="هدف التحصيل" Binding="{Binding CollectionTarget, StringFormat=0.###, UpdateSourceTrigger=LostFocus}" Width="*"/>
+                            <DataGridTextColumn Header="هدف الزيارات" Binding="{Binding VisitTarget, UpdateSourceTrigger=LostFocus}" Width="*"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </TabItem>
+
+            <TabItem Header="خطط العمولة">
+                <Grid Margin="10">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="460"/></Grid.ColumnDefinitions>
+                    <DataGrid x:Name="PlansGrid" Margin="0,0,12,0" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single"
+                              Style="{StaticResource AppModernDataGridStyle}" SelectionChanged="PlansGrid_SelectionChanged">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="الخطة" Binding="{Binding Name}" Width="1.5*"/>
+                            <DataGridTextColumn Header="القواعد" Binding="{Binding RulesText}" Width="3*"/>
+                            <DataGridTextColumn Header="مندوبون" Binding="{Binding DelegateCount}" Width="0.7*"/>
+                            <DataGridCheckBoxColumn Header="فعالة" Binding="{Binding IsActive}" Width="0.6*"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <Border Grid.Column="1" Style="{StaticResource AppCardBorderStyle}" Padding="16">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Top">
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                    <TextBlock x:Name="PlanFormTitle" Text="خطة جديدة" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource AppTextBrush}"/>
+                                    <Button help:HelpIcon.Text="الخطة تحتوي قاعدة أو أكثر تُطبّق معاً، فيمكن إعطاء عمولة على المبيعات وعلى التحصيل في نفس الوقت.&#x0a;كل قاعدة: الأساس (صافي المبيعات أو التحصيل)، النسبة %، وحد أدنى اختياري لا تُحسب القاعدة قبله.&#x0a;تربط الخطة بالمندوب من شاشة تعديل المندوب. لا يمكن حذف خطة مرتبطة بمندوبين."/>
+                                </StackPanel>
+                                <TextBlock Text="اسم الخطة" Style="{StaticResource AppFieldLabelStyle}"/>
+                                <TextBox x:Name="PlanNameBox" Style="{StaticResource AppTextInputStyle}" Margin="0,0,0,8"/>
+                                <TextBlock Text="ملاحظات" Style="{StaticResource AppFieldLabelStyle}"/>
+                                <TextBox x:Name="PlanNotesBox" Style="{StaticResource AppTextInputStyle}" Margin="0,0,0,8"/>
+                                <CheckBox x:Name="PlanActiveCheck" Content="خطة فعالة" IsChecked="True" Margin="0,0,0,10"/>
+                                <TextBlock Text="القواعد (كلها تُطبّق معاً — الحد الأدنى هو أقل مبلغ لتُحسب القاعدة)" TextWrapping="Wrap" Style="{StaticResource AppFieldLabelStyle}"/>
+                            </StackPanel>
+                            <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                    <Button Content="إضافة قاعدة" Width="120" Margin="0,0,8,0" Style="{StaticResource AppSecondaryButtonStyle}" Click="AddRule_Click"/>
+                                    <Button Content="حذف القاعدة" Width="120" Style="{StaticResource AppSecondaryButtonStyle}" Click="RemoveRule_Click"/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Content="حفظ الخطة" Width="120" Margin="0,0,8,0" Style="{StaticResource AppHeroButtonStyle}" Click="SavePlan_Click"/>
+                                    <Button Content="جديد" Width="80" Margin="0,0,8,0" Style="{StaticResource AppSecondaryButtonStyle}" Click="NewPlan_Click"/>
+                                    <Button Content="حذف الخطة" Width="110" Style="{StaticResource AppSecondaryButtonStyle}" Click="DeletePlan_Click"/>
+                                </StackPanel>
+                            </StackPanel>
+                            <DataGrid x:Name="RulesGrid" AutoGenerateColumns="False" IsReadOnly="False" SelectionMode="Single" Style="{StaticResource AppModernDataGridStyle}">
+                                <DataGrid.Columns>
+                                    <DataGridComboBoxColumn x:Name="BasisColumn" Header="الأساس" DisplayMemberPath="Name" SelectedValuePath="Id"
+                                                            SelectedValueBinding="{Binding Basis}" Width="1.4*"/>
+                                    <DataGridTextColumn Header="النسبة %" Binding="{Binding RatePercent, StringFormat=0.###, UpdateSourceTrigger=LostFocus}" Width="*"/>
+                                    <DataGridTextColumn Header="الحد الأدنى" Binding="{Binding MinAmount, StringFormat=0.###, UpdateSourceTrigger=LostFocus}" Width="*"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </DockPanel>
+                    </Border>
+                </Grid>
+            </TabItem>
+        </TabControl>
+    </Grid>
+</Window>

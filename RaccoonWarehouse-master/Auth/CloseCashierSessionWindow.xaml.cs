@@ -230,8 +230,8 @@ namespace RaccoonWarehouse.Auth
 
             e.Cancel = true;
             ShowError(UiText.T(
-                "يجب حفظ وإنهاء جلسة الكاشير قبل إغلاق هذه النافذة.",
-                "You must save and close the cashier session before closing this window."));
+                "يجب حفظ وإنهاء جلسة الصيدلي قبل إغلاق هذه النافذة.",
+                "You must save and close the pharmacist session before closing this window."));
         }
 
         private void ApplyCalculation(CashierSessionSettlementReadDto calculation, bool isSaved)

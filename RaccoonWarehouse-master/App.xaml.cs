@@ -78,6 +78,7 @@ using RaccoonWarehouse.Vouchers;
 using RaccoonWarehouse.Warehouses;
 using RaccoonWarehouse.Notifications;
 using RaccoonWarehouse.Core.Modules;
+using RaccoonWarehouse.Core.Permissions;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -126,7 +127,7 @@ namespace RaccoonWarehouse
             notificationService.NotificationRaised += NotificationService_NotificationRaised;
             WriteRuntimeInfo();
 
-            var loading = ServiceProvider.GetRequiredService<LoadingWindow>();
+            var loading = ScopedWindowFactory.Create<LoadingWindow>();
 
             // ✅ مهم جدًا
             MainWindow = loading;
@@ -149,8 +150,9 @@ namespace RaccoonWarehouse
             }
 
             // 🔐 Login
-            var login = ServiceProvider.GetRequiredService<LoginWindow>();
+            var login = ScopedWindowFactory.Create<LoginWindow>();
             ApplyRuntimeTitle(login);
+            login.Owner = loading; // keeps login above the startup window and reachable from its taskbar button
             var loginResult = login.ShowDialog();
 
             if (loginResult == true)
@@ -175,7 +177,7 @@ namespace RaccoonWarehouse
                 // startup metadata/DDL checks on the hosted database.
                 await InitializeAfterLoginAsync();
 
-                var dashboard = ServiceProvider.GetRequiredService<Dashboard>();
+                var dashboard = ScopedWindowFactory.Create<Dashboard>();
                 ApplyRuntimeTitle(dashboard);
 
                 // ✅ غيّر MainWindow قبل الإغلاق
@@ -284,7 +286,7 @@ namespace RaccoonWarehouse
         {
             Dispatcher.Invoke(() =>
             {
-                var toast = ServiceProvider.GetRequiredService<NotificationToastWindow>();
+                var toast = ScopedWindowFactory.Create<NotificationToastWindow>();
                 toast.ShowNotification(LocalizeNotification(notification));
             });
         }
@@ -393,6 +395,9 @@ namespace RaccoonWarehouse
 
             await db.Database.CanConnectAsync();
             await EnsureAppSettingsTableAsync(db);
+            // Module flags (HR/Employees) must be known before the first login,
+            // otherwise login attendance is skipped silently on a fresh start.
+            await ServiceProvider.GetRequiredService<IModuleStateStore>().LoadAsync();
         }
 
         private async Task InitializeAfterLoginAsync()
@@ -401,6 +406,7 @@ namespace RaccoonWarehouse
             {
                 await InitializeApplicationAsync();
                 ServiceProvider.GetRequiredService<AccountingOperationProcessor>().Start();
+                ServiceProvider.GetRequiredService<DelegateAutoProcessor>().Start();
 
                 await ServiceProvider.GetRequiredService<IPandaOrderSyncService>().StartAsync();
             }
@@ -453,20 +459,6 @@ namespace RaccoonWarehouse
                 // Warm AutoMapper
                 var mapper = scope.ServiceProvider.GetRequiredService<IMapper>();
                 mapper.Map<object>(new object());
-            });
-        }
-
-        // ----------------------------------
-        // 🔹 UI WARMUP (WINDOW CREATION)
-        // ----------------------------------
-        private async Task PreloadWindowsAsync()
-        {
-            // ⚠️ MUST run on UI thread
-            await Dispatcher.InvokeAsync(() =>
-            {
-                // Create windows ONCE (not shown)
-                ServiceProvider.GetRequiredService<Dashboard>();
-                ServiceProvider.GetRequiredService<UsersTable>();
             });
         }
 
@@ -958,7 +950,8 @@ END;";
                 sp.GetRequiredService<ApplicationDbContext>(),
                 sp.GetRequiredService<IUOW>(),
                 sp.GetRequiredService<IMapper>(),
-                sp.GetRequiredService<IAccountingService>()));
+                sp.GetRequiredService<IAccountingService>(),
+                sp.GetRequiredService<IPermissionService>()));
             services.AddScoped<IStockService>(sp => new StockService(
                 sp.GetRequiredService<ApplicationDbContext>(),
                 sp.GetRequiredService<IUOW>(),
@@ -987,6 +980,7 @@ END;";
             services.AddScoped<ICurrencyService, CurrencyService>();
             services.AddScoped<ITaxService, TaxService>();
             services.AddScoped<IAgingReportService, AgingReportService>();
+            services.AddScoped<IVatReportService, VatReportService>();
             services.AddScoped<UserStatementService>();
             services.AddScoped<IUserStatementService>(provider => provider.GetRequiredService<UserStatementService>());
             services.AddScoped<IBankReconciliationService, BankReconciliationService>();
@@ -1003,6 +997,7 @@ END;";
             services.AddScoped<IFiscalYearService, FiscalYearService>();
             services.AddScoped<IOpeningBalanceService, OpeningBalanceService>();
             services.AddScoped<ICostCenterService, CostCenterService>();
+            services.AddScoped<ICostCenterProfitService, CostCenterProfitService>();
             services.AddSingleton<IAccountService, AccountService>();
             services.AddScoped<ILanguageSettingsService, LanguageSettingsService>();
             services.AddScoped<IInventoryCostingSettingsService, InventoryCostingSettingsService>();
@@ -1011,8 +1006,14 @@ END;";
             services.AddScoped<IJordanEInvoiceSettingsService, JordanEInvoiceSettingsService>();
             services.AddScoped<IDelegateService, DelegateService>();
             services.AddScoped<IDelegateFeatureService, DelegateFeatureService>();
+            services.AddScoped<IDelegateSetupService, DelegateSetupService>();
+            services.AddScoped<IDelegateOperationsService, DelegateOperationsService>();
+            services.AddScoped<IDelegatePerformanceService, DelegatePerformanceService>();
+            services.AddScoped<IDelegateDemoDataService, DelegateDemoDataService>();
+            services.AddSingleton<DelegateAutoProcessor>();
             services.AddScoped<IEmployeeService, EmployeeService>();
             services.AddScoped<RaccoonWarehouse.Core.GoalsTasks.IGoalsTasksService, RaccoonWarehouse.Application.Service.GoalsTasks.GoalsTasksService>();
+            services.AddScoped<RaccoonWarehouse.Core.GoalsTasks.IWorkRoutineService, RaccoonWarehouse.Application.Service.GoalsTasks.GoalsTasksService>();
             services.AddTransient<RaccoonWarehouse.GoalsTasks.GoalsWindow>();
             services.AddTransient<RaccoonWarehouse.GoalsTasks.TasksWindow>();
             services.AddTransient<RaccoonWarehouse.GoalsTasks.GoalsTasksSettingsWindow>();
@@ -1020,16 +1021,18 @@ END;";
             services.AddSingleton<IModuleConfiguration>(sp => sp.GetRequiredService<IModuleStateStore>());
             services.AddScoped<IShiftService, ShiftService>();
             services.AddScoped<IHrService, HrService>();
+            services.AddScoped<IAttendanceDayService, AttendanceDayService>();
             services.AddSingleton<ILoadingService, LoadingService>();
             services.AddScoped<ICashierSessionService, CashierSessionService>();
             services.AddScoped<ICashierSessionSettlementService, CashierSessionSettlementService>();
             services.AddScoped<IAuthService, AuthService>();
             services.AddSingleton<INotificationService, NotificationService>();
             services.AddAppModule(new ReportsAppModule());
-            services.AddSingleton<RaccoonWarehouse.Core.ChatAssistant.IChatAssistantSettingsService, RaccoonWarehouse.Application.Service.ChatAssistant.ChatAssistantSettingsService>();
+            services.AddSingleton<RaccoonWarehouse.Application.Service.ChatAssistant.ChatAssistantLexicon>();
+            services.AddScoped<RaccoonWarehouse.Application.Service.ChatAssistant.ChatAssistantPermissionGuard>();
             services.AddSingleton<RaccoonWarehouse.Core.ChatAssistant.IChatAssistantKnowledgeService, RaccoonWarehouse.Application.Service.ChatAssistant.ChatAssistantKnowledgeService>();
             services.AddScoped<RaccoonWarehouse.Core.ChatAssistant.IChatAssistantDataService, RaccoonWarehouse.Application.Service.ChatAssistant.ChatAssistantDataService>();
-            services.AddScoped<RaccoonWarehouse.Core.ChatAssistant.IChatAssistantService, RaccoonWarehouse.Application.Service.ChatAssistant.GeminiChatAssistantService>();
+            services.AddScoped<RaccoonWarehouse.Core.ChatAssistant.IChatAssistantService, RaccoonWarehouse.Application.Service.ChatAssistant.LocalChatAssistantService>();
             services.AddTransient<IModuleDefinitionProvider, ProductsDashboardModule>();
             services.AddTransient<IModuleDefinitionProvider, CategoriesDashboardModule>();
             services.AddTransient<IModuleDefinitionProvider, SalesDashboardModule>();
@@ -1038,6 +1041,7 @@ END;";
             services.AddTransient<IModuleDefinitionProvider, BrandsDashboardModule>();
             services.AddTransient<IModuleDefinitionProvider, SettingsDashboardModule>();
             services.AddTransient<IModuleDefinitionProvider, UsersDashboardModule>();
+            services.AddTransient<IModuleDefinitionProvider, DelegatesDashboardModule>();
             services.AddTransient<IModuleDefinitionProvider, EmployeesDashboardModule>();
             services.AddTransient<IModuleDefinitionProvider, GoalsTasksDashboardModule>();
             services.AddTransient<IDashboardActionHandler, GoalsTasksDashboardActionHandler>();
@@ -1067,17 +1071,27 @@ END;";
             // Views (Windows)
             services.AddTransient<Dashboard>();
             services.AddTransient<MyWorkPanel>();
+            services.AddTransient<EmployeeWorkspacePanel>();
+            services.AddScoped<IEmployeeWorkspaceService, EmployeeWorkspaceService>();
             services.AddTransient<AccountsTable>();
             services.AddTransient<AddAccountDialog>();
             services.AddTransient<CreateJournalEntry>();
             services.AddTransient<JournalEntriesBrowser>();
             services.AddTransient<AccountingOperationsBrowser>();
+            services.AddTransient<FiscalYearsWindow>();
             services.AddTransient<TrialBalanceReport>();
             services.AddTransient<GeneralLedgerReport>();
             services.AddTransient<BalanceSheetReport>();
             services.AddTransient<UserStatementWindow>();
             services.AddTransient<IPartyBalanceReportService, PartyBalanceReportService>();
             services.AddTransient<PartyBalanceReport>();
+            services.AddTransient<AgingReportWindow>();
+            services.AddTransient<VatReportWindow>();
+            services.AddTransient<CostCentersWindow>();
+            services.AddTransient<CostCenterProfitReportWindow>();
+            services.AddTransient<BankAccountsWindow>();
+            services.AddTransient<BankReconciliationWindow>();
+            services.AddTransient<OpeningBalancesWindow>();
             services.AddTransient<ChecksDashboard>();
             services.AddTransient<AccountingFeatureSettingsWindow>();
 
@@ -1087,8 +1101,19 @@ END;";
             services.AddTransient<UpdateUser>();
             services.AddTransient<CreateUser>();
             services.AddTransient<DelegatesTable>();
-            services.AddTransient<CreateDelegate>();
-            services.AddTransient<UpdateDelegate>();
+            services.AddTransient<DelegateEditWindow>();
+            services.AddTransient<SalesRegionsWindow>();
+            services.AddTransient<DelegateProfilesWindow>();
+            services.AddTransient<DelegateCustomersWindow>();
+            services.AddTransient<DelegateOrdersWindow>();
+            services.AddTransient<DelegateOrderDetailsWindow>();
+            services.AddTransient<DelegateCashWindow>();
+            services.AddTransient<DelegateReturnsWindow>();
+            services.AddTransient<DelegateVanStockWindow>();
+            services.AddTransient<DelegateBoardWindow>();
+            services.AddTransient<DelegateVisitsReportWindow>();
+            services.AddTransient<DelegateSalesReportWindow>();
+            services.AddTransient<DelegatePerformanceWindow>();
             services.AddTransient<DelegateDetails>();
             services.AddTransient<DelegateFeatureSettingsWindow>();
             services.AddTransient<EmployeesTable>();
@@ -1142,6 +1167,7 @@ END;";
             services.AddTransient<PayInvoice>();
             services.AddTransient<PurchaseReturnWindow>();
             services.AddTransient<PurchaseOrdersWindow>();
+            services.AddTransient<RaccoonWarehouse.PurchaseOrders.PurchaseOrderEditWindow>();
             services.AddTransient<RaccoonWarehouse.PurchaseRequests.PurchaseRequestsWindow>();
             services.AddTransient<RaccoonWarehouse.PurchaseRequests.PurchaseRequestEditorWindow>();
             services.AddTransient<RaccoonWarehouse.PurchaseRequests.PurchaseRequestApprovalWindow>();
@@ -1215,7 +1241,9 @@ END;";
             services.AddTransient<LoadingWindow>();
             services.AddTransient<NotificationToastWindow>();
             services.AddTransient<RaccoonWarehouse.ChatAssistant.ChatAssistantWindow>();
-            services.AddTransient<RaccoonWarehouse.ChatAssistant.ChatAssistantSettingsWindow>();
+            services.AddTransient<RaccoonWarehouse.ChatAssistant.ChatAssistantActionLauncher>();
+            services.AddTransient<RaccoonWarehouse.ChatAssistant.ChatSuggestionProvider>();
+            services.AddTransient<RaccoonWarehouse.ChatAssistant.ViewModels.ChatViewModel>();
 
             services.AddTransient<ReceiptWindow>();
             services.AddTransient<PaymentWindow>();

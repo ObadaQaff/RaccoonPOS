@@ -11,6 +11,9 @@ using RaccoonWarehouse.Helpers.Localization;
 using RaccoonWarehouse.Helpers;
 using RaccoonWarehouse.Helpers.Pdf;
 using RaccoonWarehouse.Helpers.Pdf.Reports;
+using RaccoonWarehouse.Helpers.Printing;
+using RaccoonWarehouse.Helpers.Reports;
+using System.Globalization;
 using RaccoonWarehouse.Navigation;
 using System;
 using System.Collections.Generic;
@@ -433,7 +436,11 @@ namespace RaccoonWarehouse.Reports
                 GrossProfitText.Text = "0";
 
                 decimal PurchasePaymentTotal(PaymentType paymentType) => data
-                    .Sum(x => x.PaymentAmounts.TryGetValue(paymentType, out var amount) ? Math.Abs(amount) : 0m);
+                    .Sum(x => x.PaymentAmounts.TryGetValue(paymentType, out var amount)
+                        ? (string.Equals(x.InvoiceType, InvoiceType.PurchaseReturn.ToString(), StringComparison.OrdinalIgnoreCase)
+                            ? -Math.Abs(amount)
+                            : Math.Abs(amount))
+                        : 0m);
 
                 CashTotalText.Text = PurchasePaymentTotal(PaymentType.Cash).ToString("N2");
                 VisaTotalText.Text = PurchasePaymentTotal(PaymentType.Visa).ToString("N2");
@@ -528,50 +535,70 @@ namespace RaccoonWarehouse.Reports
             Close();
         }
 
-        private void ExportPdfBtn_Click(object sender, RoutedEventArgs e)
-        {
-            var document = BuildPdfDocument();
-            if (document == null)
-                return;
+        private void ExportPdfBtn_Click(object sender, RoutedEventArgs e) => ShowPreview(PreviewAction.Pdf);
 
-            try
-            {
-                ReportPrintService.ExportPdf(document, this);
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"{UiText.T("خطأ في تصدير التقرير", "Error exporting report")}: {ex.Message}");
-            }
-        }
+        private void PrintBtn_Click(object sender, RoutedEventArgs e) => ShowPreview(PreviewAction.Print);
 
-        private void PrintBtn_Click(object sender, RoutedEventArgs e)
-        {
-            var document = BuildPdfDocument();
-            if (document == null)
-                return;
-
-            try
-            {
-                ReportPrintService.Print(document, this);
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"{UiText.T("خطأ في طباعة التقرير", "Error printing report")}: {ex.Message}");
-            }
-        }
-
-        private SalesSummaryReportDocument? BuildPdfDocument()
+        // Sales / purchase report in the shared preview: print, PDF, Excel, columns and totals check.
+        private void ShowPreview(PreviewAction action)
         {
             if (_currentRows.Count == 0)
             {
                 MessageBox.Show(UiText.T("اعرض التقرير أولاً قبل التصدير أو الطباعة.", "Generate the report before exporting or printing."));
-                return null;
+                return;
             }
+            AccountingReportExporter.Show(action, BuildReport, this);
+        }
 
-            var customerName = _purchaseReportMode
-                ? (SupplierComboBox.SelectedItem as UserReadDto)?.Name ?? UiText.T("الكل", "All")
-                : (CustomerComboBox.SelectedItem as UserReadDto)?.Name ?? UiText.T("الكل", "All");
-            return new SalesSummaryReportDocument(_currentRows, FromDatePicker.SelectedDate, ToDatePicker.SelectedDate, customerName);
+        private static string? ComboText(ComboBox combo)
+            => combo.SelectedItem is ComboBoxItem item ? item.Content?.ToString() : combo.Text;
+
+        private ReportData BuildReport()
+        {
+            var inv = CultureInfo.InvariantCulture;
+            var report = new ReportData
+            {
+                Title = _purchaseReportMode ? UiText.T("تقرير المشتريات", "Purchase Report") : UiText.T("تقرير المبيعات", "Sales Report"),
+                FileName = _purchaseReportMode ? "PurchaseReport" : "SalesReport"
+            }
+            .AddInfo(UiText.T("من تاريخ", "From"), FromDatePicker.SelectedDate?.ToString("dd/MM/yyyy", inv))
+            .AddInfo(UiText.T("إلى تاريخ", "To"), ToDatePicker.SelectedDate?.ToString("dd/MM/yyyy", inv));
+            if (_purchaseReportMode)
+                report.AddInfo(UiText.T("المورد", "Supplier"), ComboText(SupplierComboBox));
+            else
+                report.AddInfo(UiText.T("الزبون", "Customer"), ComboText(CustomerComboBox));
+            report.AddInfo(UiText.T("الصيدلي", "Pharmacist"), ComboText(CashierComboBox))
+                  .AddInfo(UiText.T("نوع الفاتورة", "Invoice type"), ComboText(InvoiceTypeComboBox));
+            if (PosFilterPanel.Visibility == Visibility.Visible)
+                report.AddInfo(UiText.T("مصدر الفاتورة", "Invoice source"), ComboText(PosFilterComboBox));
+            report.AddInfo(UiText.T("طريقة الدفع", "Payment method"), ComboText(PaymentMethodComboBox));
+
+            report.AddSection(AccountingReportExporter.FromDataGrid(SalesReportGrid));
+
+            // Summary as shown on screen: visible cards only (cost/profit stay hidden when hidden), payments, vouchers.
+            var summary = new List<(string Item, string Value)>();
+            foreach (var card in SummaryCardsGrid.Children.OfType<Border>().Where(x => x.Visibility == Visibility.Visible))
+                if (card.Child is StackPanel panel && panel.Children.Count >= 2
+                    && panel.Children[0] is TextBlock label && panel.Children[1] is TextBlock value)
+                    summary.Add((label.Text, value.Text));
+            summary.Add((UiText.T("النقدي", "Cash"), CashTotalText.Text));
+            summary.Add(("Visa", VisaTotalText.Text));
+            summary.Add(("MasterCard", MasterTotalText.Text));
+            summary.Add(("Debit", DebitTotalText.Text));
+            summary.Add(("Check", CheckTotalText.Text));
+            summary.Add(("Mobile", MobileTotalText.Text));
+            summary.Add((UiText.T("آجل", "Credit"), CreditTotalText.Text));
+            if (VoucherSummaryGrid.Visibility == Visibility.Visible)
+            {
+                summary.Add((UiText.T("سندات القبض", "Receipt vouchers"), VoucherReceiptsText.Text));
+                summary.Add((UiText.T("سندات الصرف", "Payment vouchers"), VoucherPaymentsText.Text));
+                summary.Add((UiText.T("صافي السندات", "Voucher net"), VoucherNetText.Text));
+            }
+            return report.AddSection(ReportSection.Create(
+                new[] { UiText.T("البند", "Item"), UiText.T("القيمة", "Value") },
+                summary.Where(x => !string.IsNullOrWhiteSpace(x.Value)),
+                x => new object?[] { x.Item, x.Value },
+                UiText.T("الملخص", "Summary")));
         }
     }
 }

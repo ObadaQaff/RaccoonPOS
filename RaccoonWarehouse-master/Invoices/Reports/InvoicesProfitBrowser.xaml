@@ -149,6 +149,13 @@
                         </StackPanel>
                     </Button>
 
+                    <Button Style="{StaticResource SecondaryButtonStyle}" Width="160" Margin="10,0,0,0" Tag="print" Click="ExportBtn_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <fa:ImageAwesome Icon="Print" Width="16" Height="16"/>
+                            <TextBlock Text=" طباعة / تصدير" Margin="8,0,0,0"/>
+                        </StackPanel>
+                    </Button>
+
                     <Button Style="{StaticResource SecondaryButtonStyle}" Width="110" Margin="10,0,0,0" Click="BackBtn_Click">
                         <StackPanel Orientation="Horizontal">
                             <fa:ImageAwesome Icon="ArrowLeft" Width="16" Height="16"/>
@@ -195,7 +202,7 @@
                               MouseDoubleClick="InvoicesGrid_MouseDoubleClick">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="رقم" Binding="{Binding InvoiceNumber}" Width="110"/>
-                            <DataGridTextColumn Header="التاريخ" Binding="{Binding Date, StringFormat=yyyy-MM-dd HH:mm}" Width="145"/>
+                            <DataGridTextColumn Header="التاريخ" Binding="{Binding Date, StringFormat=yyyy-MM-dd hh:mm tt, ConverterCulture=en-US}" Width="145"/>
                             <DataGridTextColumn Header="الزبون / المورد" Binding="{Binding PartyName}" Width="220"/>
                             <DataGridTextColumn Header="المندوب" Binding="{Binding DelegateName}" Width="140"/>
 

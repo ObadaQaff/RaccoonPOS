@@ -1,3 +1,5 @@
+using RaccoonWarehouse.Core.Interface;
+using RaccoonWarehouse.Data;
 using RaccoonWarehouse.Application.Service.Products;
 using RaccoonWarehouse.Application.Service.ProductUnits;
 using RaccoonWarehouse.Application.Service.StockDocuments;
@@ -17,11 +19,16 @@ using RaccoonWarehouse.Domain.Stock.DTOs;
 using RaccoonWarehouse.Domain.StockDocuments.DTOs;
 using RaccoonWarehouse.Domain.StockItems.DTOs;
 using RaccoonWarehouse.Domain.StockTransactions.DTOs;
+using RaccoonWarehouse.Core.Permissions;
 using RaccoonWarehouse.Helpers.Localization;
 using RaccoonWarehouse.Helpers.pdf;
 using RaccoonWarehouse.Helpers.Pdf;
 using RaccoonWarehouse.Invoices;
+using RaccoonWarehouse.Helpers;
+using RaccoonWarehouse.Navigation;
+using RaccoonWarehouse.Domain.Users.DTOs;
 using System;
+using System.Globalization;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Linq.Expressions;
@@ -40,12 +47,19 @@ namespace RaccoonWarehouse.Stocks
     {
         #region Difinition
         private Dictionary<StockItemWriteDto, int> _itemUnits = new();
+        // Full supplier list; the combo box shows a filtered copy while typing (same as the purchase invoice).
+        private List<UserReadDto> _allSuppliers = new();
+        // Stock available per (product, unit), captured when a line is added from the F1 search.
+        // Used to validate quantity edits in the grid; lines from an opened old voucher are checked by FEFO on save.
+        private readonly Dictionary<(int ProductId, int ProductUnitId), decimal> _availableByUnit = new();
         private readonly IProductService _productService;
         private readonly IProductUnitService _productUnitService;
         private readonly IStockDocumentService _stockDocumentService;
         private readonly IUserService _userService;
         private readonly IWarehouseService _warehouseService;
         private readonly ILoadingService _loadingService;
+        private readonly IUOW _uow;
+        private readonly ApplicationDbContext _db;
         private bool _isLoadingUnits = false;
         public ObservableCollection<ProductUnitWriteDto> GetUnitsForProduct(int productId)
         {
@@ -66,6 +80,23 @@ namespace RaccoonWarehouse.Stocks
         #endregion
 
         #region Constructor
+        private const string StockOperationsArea = "Inventory.StockOperations";
+        private readonly IPermissionService _permissions;
+
+        // Saving a stock document creates it and posts its stock movements in one step.
+        private bool CanSaveStockDocument =>
+            _permissions.Can(StockOperationsArea, PermissionOperation.Post)
+            && _permissions.Can(StockOperationsArea, _currentDocumentId.HasValue ? PermissionOperation.Edit : PermissionOperation.Create);
+
+        private bool EnsureCanSaveStockDocument()
+        {
+            if (CanSaveStockDocument) return true;
+            MessageBox.Show(
+                UiText.T("ليس لديك صلاحية لتنفيذ هذه العملية.", "You do not have permission to perform this operation."),
+                UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+
         public StockOut(
             IUserService userService,
             IProductService productService,
@@ -74,8 +105,14 @@ namespace RaccoonWarehouse.Stocks
             IStockService stockService,
             IStockTransactionService stockTransactionService,
             IWarehouseService warehouseService,
-            ILoadingService loadingService)
+            ILoadingService loadingService,
+            IUOW uow,
+            ApplicationDbContext db,
+            IPermissionService permissions)
         {
+            _permissions = permissions;
+            _uow = uow;
+            _db = db;
             _userService = userService;
             _stockService = stockService;
             _stockTransactionService = stockTransactionService;
@@ -88,6 +125,9 @@ namespace RaccoonWarehouse.Stocks
 
             InitializeComponent();
             UiText.ApplyWindow(this);
+            if (!_permissions.Can(StockOperationsArea, PermissionOperation.Post)
+                || (!_permissions.Can(StockOperationsArea, PermissionOperation.Create) && !_permissions.Can(StockOperationsArea, PermissionOperation.Edit)))
+                SaveStockOutBtn.Visibility = Visibility.Collapsed;
             DataContext = this;
             ProductsGrid.ItemsSource = Items;
 
@@ -105,12 +145,19 @@ namespace RaccoonWarehouse.Stocks
 
 
 
-        private void StockOut_PreviewKeyDown(object sender, KeyEventArgs e)
+        private async void StockOut_PreviewKeyDown(object sender, KeyEventArgs e)
         {
             if (e.Key == Key.F1)
             {
                 SearchProductBtn_Click(this, new RoutedEventArgs());
                 e.Handled = true;
+                return;
+            }
+
+            if (e.Key == Key.F3)
+            {
+                e.Handled = true;
+                await OpenSelectedProductCardAsync();
                 return;
             }
 
@@ -121,12 +168,28 @@ namespace RaccoonWarehouse.Stocks
                 return;
             }
 
-            if (e.Key == Key.Delete)
+            // Delete removes the selected row only while the products grid has focus,
+            // so the Delete key keeps working inside text boxes (notes, voucher number).
+            if (e.Key == Key.Delete
+                && ProductsGrid.IsKeyboardFocusWithin
+                && Keyboard.FocusedElement is not TextBox
+                && ProductsGrid.SelectedItem is StockItemWriteDto selected)
             {
-                DeleteProduct_Click(this, new RoutedEventArgs());
+                Items.Remove(selected);
+                _itemUnits.Remove(selected);
+                ProductsGrid.Items.Refresh();
                 e.Handled = true;
             }
         }
+
+        // Warms the shared product catalog (same as the purchase invoice) so the first F1 search is instant.
+        // A catalog failure must not block this screen; the search window reports its own load error.
+        private async Task WarmProductCatalogAsync()
+        {
+            try { await ProductSearchWindow.WarmCatalogCacheAsync(_stockService); }
+            catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"[StockOut] Catalog warm-up failed: {ex}"); }
+        }
+
         private async Task LoadDataAsync()
         {
             var loadingShown = false;
@@ -144,6 +207,7 @@ namespace RaccoonWarehouse.Stocks
             {
                 _loadingService.Show();
                 loadingShown = true;
+                var catalogWarmTask = WarmProductCatalogAsync();
 
                 VoucherNumberTxt.Text = GenerateDocumentNumber();
                 DatePickerInvoice.SelectedDate = DateTime.Now;
@@ -152,40 +216,14 @@ namespace RaccoonWarehouse.Stocks
                 WarehouseComboBox.DisplayMemberPath = "Name";
                 WarehouseComboBox.SelectedValuePath = "Id";
                 var users = await _userService.GetAllAsync();
-                SupplierComboBox.ItemsSource = users.Data?.OrderBy(user => user.Name).ToList();
-                SupplierComboBox.DisplayMemberPath = "Name";
-                SupplierComboBox.SelectedValuePath = "Id";
+                SetSupplierSource(users.Data);
                 CustomerComboBox.ItemsSource = users.Data?.OrderBy(user => user.Name).ToList();
                 CustomerComboBox.DisplayMemberPath = "Name";
                 CustomerComboBox.SelectedValuePath = "Id";
                 SelectReason("Damage");
                 PaymentTypeComboBox.SelectedIndex = 0;
-
-                var stockedProducts = await _stockService.GetAllWithFilteringAndIncludeAsync(
-                            s => s.Quantity > 0,
-                            new Expression<Func<Stock, object>>[]
-                            {
-                                s => s.Product,
-                                s => s.Product.SubCategory,
-                                s => s.Product.Brand,
-                                s => s.Product.ProductUnits
-                            });
-
-
-                Products.Clear();
-                _productUnitsMap.Clear();
-
-                var distinctProducts = stockedProducts.Data
-                    .Where(s => s.Product != null)
-                    .GroupBy(s => s.ProductId)
-                    .Select(g => g.First().Product!)
-                    .OrderBy(p => p.Name)
-                    .ToList();
-
-                foreach (var product in distinctProducts)
-                {
-                    Products.Add(product);
-                }
+                // Products are picked through the F1 search window; no product list is preloaded here.
+                await catalogWarmTask;
             }
             catch (Exception ex)
             {
@@ -240,7 +278,14 @@ namespace RaccoonWarehouse.Stocks
         }
         private async void SaveStockOutBtn_Click(object sender, RoutedEventArgs e)
         {
+            if (!EnsureCanSaveStockDocument()) return;
+            // Commit a cell that is still being edited so its value is saved.
+            ProductsGrid.CommitEdit(DataGridEditingUnit.Cell, true);
+            ProductsGrid.CommitEdit(DataGridEditingUnit.Row, true);
+
             var loadingShown = false;
+            var transactionStarted = false;
+            var committed = false;
 
             void HideLoadingIfShown()
             {
@@ -278,6 +323,12 @@ namespace RaccoonWarehouse.Stocks
                 }
 
                 bool isUpdate = _currentDocumentId != null;
+                if (!isUpdate && (DatePickerInvoice.SelectedDate?.Date ?? DateTime.Today) > DateTime.Today)
+                {
+                    HideLoadingIfShown();
+                    MessageBox.Show(UiText.T("تاريخ السند لا يمكن أن يكون في المستقبل.", "The document date cannot be in the future."), UiText.T("تنبيه", "Notice"));
+                    return;
+                }
                 var paymentType = GetSelectedPaymentType();
                 var reasonKey = GetSelectedReasonKey();
                 var operationType = GetSelectedOperationType();
@@ -316,18 +367,31 @@ namespace RaccoonWarehouse.Stocks
                     WarehouseId = WarehouseComboBox.SelectedValue != null ? (int)WarehouseComboBox.SelectedValue : null,
                     Notes = NotesTxt.Text,
                     Items = expandedItems,
-                    CreatedDate = isUpdate ? _originalItems.FirstOrDefault()?.CreatedDate ?? DateTime.Now : DateTime.Now,
+                    CreatedDate = isUpdate ? _originalItems.FirstOrDefault()?.CreatedDate ?? DateTime.Now : GetDocumentDate(),
                     UpdatedDate = DateTime.Now
                 };
+
+                // Document, journal and stock movements are saved as one unit: all or nothing.
+                await using var saveTransaction = await _uow.BeginTransactionAsync();
+                transactionStarted = true;
 
                 if (!isUpdate)
                 {
                     // ============= CREATE =============
                     var result = await _stockDocumentService.CreateAsync(documentDto);
+                    if (!result.Success)
+                    {
+                        HideLoadingIfShown();
+                        MessageBox.Show(result.Message ?? UiText.T("تعذر حفظ سند الإخراج.", "The stock-out document could not be saved."),
+                            UiText.T("خطأ", "Error"), MessageBoxButton.OK, MessageBoxImage.Error);
+                        return;
+                    }
+
                     if (result.Success)
                     {
                         var movementResult = await _stockService.PostMovementsAsync(
-                            BuildStockMovements(expandedItems, TransactionType.Adjustment, $"Stock out document #{documentDto.DocumentNumber}", movementMultiplier));
+                            BuildStockMovements(expandedItems, TransactionType.Adjustment, $"Stock out document #{documentDto.DocumentNumber}", movementMultiplier,
+                                stockDocumentId: result.Data?.Id, referenceNumber: documentDto.DocumentNumber));
                         if (!movementResult.Success)
                         {
                             HideLoadingIfShown();
@@ -338,6 +402,9 @@ namespace RaccoonWarehouse.Stocks
                     }
 
 
+                    await saveTransaction.CommitAsync();
+                    committed = true;
+
                     HideLoadingIfShown();
                     MessageBox.Show(UiText.T("تم إنشاء السند بنجاح.", "The document was created successfully."), UiText.T("نجاح", "Success"),
                         MessageBoxButton.OK, MessageBoxImage.Information);
@@ -346,12 +413,21 @@ namespace RaccoonWarehouse.Stocks
                 {
                     // ============= UPDATE =============
                     var result = await _stockDocumentService.UpdateAsync(documentDto);
+                    if (!result.Success)
+                    {
+                        HideLoadingIfShown();
+                        MessageBox.Show(result.Message ?? UiText.T("تعذر تعديل سند الإخراج.", "The stock-out document could not be updated."),
+                            UiText.T("خطأ", "Error"), MessageBoxButton.OK, MessageBoxImage.Error);
+                        return;
+                    }
+
                     if (result.Success)
                     {
                         // 1️⃣ Return original quantities to stock (reverse)
                         var reverseResult = await _stockService.PostMovementsAsync(
                             BuildStockMovements(_originalItems, TransactionType.Adjustment, $"Reverse stock out document #{documentDto.DocumentNumber}",
-                                multiplier: _originalOperationType == StockOutOperationType.CustomerSaleReturn ? -1m : 1m));
+                                multiplier: _originalOperationType == StockOutOperationType.CustomerSaleReturn ? -1m : 1m,
+                                stockDocumentId: _currentDocumentId, referenceNumber: documentDto.DocumentNumber));
                         if (!reverseResult.Success)
                         {
                             HideLoadingIfShown();
@@ -361,7 +437,8 @@ namespace RaccoonWarehouse.Stocks
                
                         // 2️⃣ Add new quantities
                         var applyResult = await _stockService.PostMovementsAsync(
-                            BuildStockMovements(expandedItems, TransactionType.Adjustment, $"Update stock out document #{documentDto.DocumentNumber}", movementMultiplier));
+                            BuildStockMovements(expandedItems, TransactionType.Adjustment, $"Update stock out document #{documentDto.DocumentNumber}", movementMultiplier,
+                                stockDocumentId: _currentDocumentId, referenceNumber: documentDto.DocumentNumber));
                         if (!applyResult.Success)
                         {
                             HideLoadingIfShown();
@@ -369,6 +446,9 @@ namespace RaccoonWarehouse.Stocks
                             return;
                         }
                     }
+
+                    await saveTransaction.CommitAsync();
+                    committed = true;
 
                     HideLoadingIfShown();
                     MessageBox.Show(UiText.T("تم تحديث السند بنجاح.", "The document was updated successfully."), UiText.T("نجاح", "Success"),
@@ -386,6 +466,8 @@ namespace RaccoonWarehouse.Stocks
             }
             finally
             {
+                if (transactionStarted && !committed)
+                    _db.ChangeTracker.Clear();
                 HideLoadingIfShown();
             }
         }
@@ -394,6 +476,7 @@ namespace RaccoonWarehouse.Stocks
             VoucherNumberTxt.Text = GenerateDocumentNumber();
             DatePickerInvoice.SelectedDate = DateTime.Now;
             WarehouseComboBox.SelectedIndex = -1;
+            ResetSupplierFilter();
             SupplierComboBox.SelectedIndex = -1;
             CustomerComboBox.SelectedIndex = -1;
             SelectReason("Damage");
@@ -402,16 +485,11 @@ namespace RaccoonWarehouse.Stocks
             NotesTxt.Text = "";
             Items.Clear();
             _itemUnits.Clear();
+            _availableByUnit.Clear();
             _currentDocumentId = null;
             _originalItems.Clear();
             _originalOperationType = StockOutOperationType.Damage;
 
-            ProductBox.SelectedIndex = -1;
-            UnitBox.ItemsSource = null;
-            QtyBox.Text = "";
-            PurchaseBox.Text = "";
-            SaleBox.Text = "";
-            ExpiryBox.SelectedDate = null;
 
             ProductsGrid.Items.Refresh();
         }
@@ -421,6 +499,14 @@ namespace RaccoonWarehouse.Stocks
             string prefix = "DOC";
             string datePart = DateTime.Now.ToString("yyyyMMddHHmmss");
             return $"{prefix}-{datePart}";
+        }
+
+        // The chosen day with the current time; today when nothing is picked.
+        private DateTime GetDocumentDate()
+        {
+            var now = DateTime.Now;
+            var day = DatePickerInvoice.SelectedDate?.Date ?? now.Date;
+            return day == now.Date ? now : day.Add(now.TimeOfDay);
         }
 
         private PaymentType GetSelectedPaymentType()
@@ -504,7 +590,9 @@ namespace RaccoonWarehouse.Stocks
             IEnumerable<StockItemWriteDto> items,
             TransactionType transactionType,
             string notes,
-            decimal multiplier = -1m)
+            decimal multiplier = -1m,
+            int? stockDocumentId = null,
+            string? referenceNumber = null)
         {
             foreach (var item in items)
             {
@@ -521,6 +609,8 @@ namespace RaccoonWarehouse.Stocks
                     ExpiryDate = item.ExpiryDate,
                     TransactionType = transactionType,
                     TransactionDate = DateTime.Now,
+                    StockDocumentId = stockDocumentId,
+                    ReferenceNumber = referenceNumber,
                     Notes = notes
                 };
             }
@@ -530,7 +620,9 @@ namespace RaccoonWarehouse.Stocks
             IEnumerable<StockItemReadDto> items,
             TransactionType transactionType,
             string notes,
-            decimal multiplier = -1m)
+            decimal multiplier = -1m,
+            int? stockDocumentId = null,
+            string? referenceNumber = null)
         {
             foreach (var item in items)
             {
@@ -550,6 +642,8 @@ namespace RaccoonWarehouse.Stocks
                     ExpiryDate = item.ExpiryDate,
                     TransactionType = transactionType,
                     TransactionDate = DateTime.Now,
+                    StockDocumentId = stockDocumentId,
+                    ReferenceNumber = referenceNumber,
                     Notes = notes
                 };
             }
@@ -693,15 +787,18 @@ namespace RaccoonWarehouse.Stocks
         {
             try
             {
+                // Same full catalog search as the purchase invoice (all words, barcode, supplier filter).
                 var searchWindow = new PurchaseProductSearchWindow(
                     _productService,
-                    async row => await AddProductFromSearchAsync(row))
+                    _stockService,
+                    async row => await AddProductFromSearchAsync(row),
+                    supplierId: SupplierComboBox.SelectedValue is int supplierId && supplierId > 0 ? supplierId : null,
+                    onlyInStock: true)
                 {
                     Owner = this
                 };
 
                 searchWindow.ShowDialog();
-                ProductBox.Focus();
             }
             catch (Exception ex)
             {
@@ -735,10 +832,27 @@ namespace RaccoonWarehouse.Stocks
             var stockResult = await _stockService.GetAllWithFilteringAndIncludeAsync(
                 s => s.ProductId == row.Product.Id && s.ProductUnitId == row.ProductUnitId && s.Quantity > 0);
             var availableQty = stockResult.Data?.Sum(s => s.Quantity) ?? 0m;
-            if (GetSelectedOperationType() != StockOutOperationType.CustomerSaleReturn && availableQty <= 0)
+            var isCustomerSaleReturn = GetSelectedOperationType() == StockOutOperationType.CustomerSaleReturn;
+            if (!isCustomerSaleReturn && availableQty <= 0)
             {
                 MessageBox.Show(
                     UiText.T("هذا المنتج/الوحدة غير متوفر حالياً في المخزون.", "This product/unit is currently unavailable in stock."),
+                    UiText.T("تنبيه", "Notice"));
+                return false;
+            }
+
+            // The requested quantity plus what is already on this voucher for the same unit
+            // must not exceed what is in stock (all lots of that unit).
+            var requestedQty = row.Quantity > 0m ? row.Quantity : 1m;
+            var alreadyOnVoucher = Items
+                .Where(existing => existing.ProductId == row.Product.Id && existing.ProductUnitId == row.ProductUnitId)
+                .Sum(existing => existing.Quantity);
+            if (!isCustomerSaleReturn && requestedQty + alreadyOnVoucher > availableQty)
+            {
+                var remaining = Math.Max(0m, availableQty - alreadyOnVoucher);
+                MessageBox.Show(
+                    UiText.T($"الكمية المطلوبة أكبر من المتوفر. المتوفر: {remaining:0.###}",
+                        $"The requested quantity is greater than the available stock. Available: {remaining:0.###}"),
                     UiText.T("تنبيه", "Notice"));
                 return false;
             }
@@ -748,9 +862,9 @@ namespace RaccoonWarehouse.Stocks
             {
                 ProductId = row.Product.Id,
                 ProductUnitId = row.ProductUnitId,
-                Quantity = row.Quantity > 0m ? row.Quantity : 1m,
+                Quantity = requestedQty,
                 QuantityPerUnitSnapshot = quantityPerUnit,
-                BaseQuantity = (row.Quantity > 0m ? row.Quantity : 1m) * quantityPerUnit,
+                BaseQuantity = requestedQty * quantityPerUnit,
                 PurchasePrice = row.PurchasePrice,
                 SalePrice = unit.SalePrice,
                 ExpiryDate = row.ExpiryDate,
@@ -762,6 +876,7 @@ namespace RaccoonWarehouse.Stocks
 
             Items.Add(item);
             _itemUnits[item] = row.ProductUnitId;
+            _availableByUnit[(row.Product.Id, row.ProductUnitId)] = availableQty;
             ProductsGrid.Items.Refresh();
             return true;
         }
@@ -803,150 +918,6 @@ namespace RaccoonWarehouse.Stocks
 
 
       
-        private async void ProductBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
-        {
-            try
-            {
-                if (_isLoadingUnits)
-                    return;
-
-                if (ProductBox.SelectedValue is not int productId || productId <= 0)
-                    return;
-
-                _isLoadingUnits = true;
-
-                // 🔷 Load units from DB
-                var unitsResult = await _productUnitService
-                    .GetAllWriteDtoWithFilteringAndIncludeAsync(
-                        pu => pu.ProductId == productId,
-                        pu => pu.Unit);
-
-                var availableStocks = await _stockService.GetAllWithFilteringAndIncludeAsync(
-                    s => s.ProductId == productId && s.Quantity > 0);
-
-                var availableUnitIds = availableStocks.Data
-                    .Select(s => s.ProductUnitId)
-                    .Distinct()
-                    .ToHashSet();
-
-                var availableUnits = GetSelectedOperationType() == StockOutOperationType.CustomerSaleReturn
-                    ? (unitsResult?.Data ?? new List<ProductUnitWriteDto>()).ToList()
-                    : (unitsResult?.Data ?? new List<ProductUnitWriteDto>())
-                        .Where(u => availableUnitIds.Contains(u.Id))
-                        .ToList();
-
-                UnitBox.ItemsSource = availableUnits;
-
-                // 🔷 Auto-select first unit if exists
-                var firstUnit = availableUnits.FirstOrDefault();
-                if (firstUnit != null)
-                {
-                    UnitBox.SelectedValue = firstUnit.Id;
-                    PurchaseBox.Text = firstUnit.PurchasePrice.ToString();
-                    SaleBox.Text = firstUnit.SalePrice.ToString();
-                }
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"{UiText.T("خطأ أثناء تحميل الوحدات", "Error while loading units")}: {ex.Message}", UiText.T("خطأ", "Error"));
-            }
-            finally
-            {
-                _isLoadingUnits = false;
-            }
-        }
-        private void ClearProductBtn_Click(object sender, RoutedEventArgs e)
-        {
-            ProductBox.Text = "";
-            ProductBox.SelectedIndex = -1;
-            ProductBox.ItemsSource = Products;
-            UnitBox.ItemsSource = null;
-
-            PurchaseBox.Text = "";
-            SaleBox.Text = "";
-            QtyBox.Text = "";
-            ExpiryBox.SelectedDate = null;
-
-            ProductBox.IsDropDownOpen = false;
-        }
-
-        private void ClearProductInputs()
-        {
-            ProductBox.SelectedIndex = -1;
-            UnitBox.ItemsSource = null;
-            QtyBox.Text = "";
-            PurchaseBox.Text = "";
-            SaleBox.Text = "";
-            ExpiryBox.SelectedDate = null;
-        }
-
-        private async void AddProduct_Click(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                if (ProductBox.SelectedItem is not ProductReadDto product)
-                {
-                    MessageBox.Show(UiText.T("يرجى اختيار منتج.", "Please choose a product."), UiText.T("تنبيه", "Notice"));
-                    return;
-                }
-
-                if (UnitBox.SelectedItem is not ProductUnitWriteDto unit)
-                {
-                    MessageBox.Show(UiText.T("يرجى اختيار وحدة.", "Please choose a unit."), UiText.T("تنبيه", "Notice"));
-                    return;
-                }
-
-                if (!decimal.TryParse(QtyBox.Text, out decimal qty) || qty <= 0)
-                {
-                    MessageBox.Show(UiText.T("الكمية غير صحيحة.", "The quantity is invalid."), UiText.T("تنبيه", "Notice"));
-                    return;
-                }
-
-                var stockResult = await _stockService.GetAllWithFilteringAndIncludeAsync(
-                    s => s.ProductId == product.Id && s.ProductUnitId == unit.Id);
-
-                var availableQty = stockResult.Data.FirstOrDefault()?.Quantity ?? 0m;
-                var isCustomerSaleReturn = GetSelectedOperationType() == StockOutOperationType.CustomerSaleReturn;
-                if (!isCustomerSaleReturn && availableQty <= 0)
-                {
-                    MessageBox.Show(UiText.T("هذا المنتج/الوحدة غير متوفر بالمخزون حالياً.", "This product/unit is currently unavailable in stock."), UiText.T("تنبيه", "Notice"));
-                    return;
-                }
-
-                if (!isCustomerSaleReturn && qty > availableQty)
-                {
-                    MessageBox.Show(UiText.T($"الكمية المطلوبة أكبر من المتوفر. المتوفر: {availableQty}", $"The requested quantity is greater than the available stock. Available: {availableQty}"), UiText.T("تنبيه", "Notice"));
-                    return;
-                }
-
-                var item = new StockItemWriteDto
-                {
-                    ProductId = product.Id,
-                    ProductUnitId = unit.Id,
-                    Quantity = qty,
-                    QuantityPerUnitSnapshot = unit.QuantityPerUnit > 0 ? unit.QuantityPerUnit : 1m,
-                    BaseQuantity = qty * (unit.QuantityPerUnit > 0 ? unit.QuantityPerUnit : 1m),
-                    PurchasePrice = decimal.TryParse(PurchaseBox.Text, out var p) ? p : 0,
-                    SalePrice = decimal.TryParse(SaleBox.Text, out var s) ? s : 0,
-                    ExpiryDate = ExpiryBox.SelectedDate ?? DateTime.Now.AddMonths(6),
-                    CreatedDate = DateTime.Now,
-                    UpdatedDate = DateTime.Now,
-
-                    // 🔥 Extra fields for DataGrid display
-                    ProductName = product.Name,
-                    UnitName = unit.Unit.Name
-                };
-
-                Items.Add(item);
-                _itemUnits[item] = unit.Id;
-
-                ClearProductInputs();
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"{UiText.T("حدث خطأ أثناء إضافة المنتج", "An error occurred while adding the product")}: {ex.Message}", UiText.T("خطأ", "Error"), MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-        }
         private void DeleteProduct_Click(object sender, RoutedEventArgs e)
         {
             if (sender is Button btn && btn.DataContext is StockItemWriteDto item)
@@ -1120,6 +1091,7 @@ namespace RaccoonWarehouse.Stocks
 
         private async void PrintBtn_Click(object sender, RoutedEventArgs e)
         {
+            if (!_permissions.Can(StockOperationsArea, PermissionOperation.Print)) return;
             if (_currentDocumentId == null)
                 return;
 
@@ -1143,35 +1115,7 @@ namespace RaccoonWarehouse.Stocks
             
         }
         private void SaveStockOutPdf(StockDocumentReadDto doc)
-        {
-            var dlg = new Microsoft.Win32.SaveFileDialog
-            {
-                Filter = "PDF File (*.pdf)|*.pdf",
-                FileName = $"StockOut_{doc.DocumentNumber}.pdf"
-            };
-
-            if (dlg.ShowDialog() == true)
-            {
-                // Full path selected by user
-                var path = dlg.FileName;
-
-                // Create the PDF
-                PdfGenerator.StockOut(doc, path);
-
-                MessageBox.Show(UiText.T("تم حفظ ملف PDF بنجاح.", "The PDF file was saved successfully."),
-                    UiText.T("تم الحفظ", "Saved"),
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Information);
-
-                // Open file after saving
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-                {
-                    FileName = path,
-                    UseShellExecute = true
-                });
-            }
-
-        }
+            => RaccoonWarehouse.Helpers.Pdf.DocumentPrintRuntime.Preview(new RaccoonWarehouse.Helpers.Pdf.Reports.StockOutReportDocument(doc), this);
 
 
 
@@ -1194,7 +1138,7 @@ namespace RaccoonWarehouse.Stocks
 
         private async void SearchStockBtn_Click(object sender, RoutedEventArgs e)
         {
-            var searchWindow = new SearchStockInWindow(_stockDocumentService, false)
+            var searchWindow = new SearchStockInWindow(_stockDocumentService, false, _productService, _stockService, _userService, _allSuppliers)
             {
                 Owner = this
             };
@@ -1222,6 +1166,16 @@ namespace RaccoonWarehouse.Stocks
 
         private void LoadSelectedStockIn(StockDocumentReadDto doc)
         {
+            // Customer returns are no longer recorded here; an old one would reopen under the wrong reason.
+            if (doc.OperationType == StockOutOperationType.CustomerSaleReturn)
+            {
+                MessageBox.Show(
+                    UiText.T("هذا مرتجع بيع قديم من سند الإخراج ولا يمكن تعديله. سجّل المرتجعات من شاشة مرتجع المبيعات.",
+                        "This is an old customer return from stock-out and cannot be edited. Record returns from the sales return screen."),
+                    UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
             ClearForm();
 
             _currentDocumentId = doc.Id;                 // <-- critical
@@ -1236,6 +1190,7 @@ namespace RaccoonWarehouse.Stocks
                 .OfType<ComboBoxItem>()
                 .ToList()
                 .FindIndex(item => item.Tag?.ToString() == ((int)(doc.PaymentType ?? PaymentType.Cash)).ToString());
+            ResetSupplierFilter();
             SupplierComboBox.SelectedValue = doc.SupplierId;
             CustomerComboBox.SelectedValue = doc.CustomerId;
             var reasonKey = doc.ReferenceNumber?.StartsWith("STOCK_OUT_REASON:", StringComparison.OrdinalIgnoreCase) == true
@@ -1275,6 +1230,183 @@ namespace RaccoonWarehouse.Stocks
 
 
 
+
+        #region Supplier filter (same behaviour as the purchase invoice)
+
+        private void SetSupplierSource(IEnumerable<UserReadDto>? users)
+        {
+            _allSuppliers = (users ?? Enumerable.Empty<UserReadDto>())
+                .GroupBy(user => user.Id)
+                .Select(group => group.First())
+                .OrderBy(user => user.Name)
+                .ToList();
+            SupplierComboBox.DisplayMemberPath = "Name";
+            SupplierComboBox.SelectedValuePath = "Id";
+            SupplierComboBox.ItemsSource = _allSuppliers;
+        }
+
+        // Puts the full list back before selecting a supplier by id (a filtered list may not contain it).
+        private void ResetSupplierFilter()
+        {
+            if (!ReferenceEquals(SupplierComboBox.ItemsSource, _allSuppliers))
+                SupplierComboBox.ItemsSource = _allSuppliers;
+        }
+
+        private void SupplierComboBox_PreviewTextInput(object sender, TextCompositionEventArgs e)
+        {
+            SupplierComboBox.SelectedItem = null;
+            Dispatcher.BeginInvoke(new Action(() => FilterSupplierList(SupplierComboBox.Text)), System.Windows.Threading.DispatcherPriority.Input);
+        }
+
+        private void SupplierComboBox_KeyUp(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Back || e.Key == Key.Delete)
+            {
+                SupplierComboBox.SelectedItem = null;
+                FilterSupplierList(SupplierComboBox.Text);
+            }
+        }
+
+        private void FilterSupplierList(string text)
+        {
+            if (_allSuppliers == null) return;
+
+            var filtered = _allSuppliers
+                .Where(c => c.Name != null &&
+                            c.Name.Contains(text, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            SupplierComboBox.ItemsSource = filtered;
+            SupplierComboBox.SelectedItem = null;
+            SupplierComboBox.SelectedIndex = -1;
+            SupplierComboBox.Text = text;
+            SupplierComboBox.IsDropDownOpen = filtered.Count > 0;
+        }
+
+        #endregion
+
+        #region Editable products grid (same keyboard behaviour as the purchase invoice)
+
+        private void ProductsGrid_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            EditableDocumentGrid.HandlePreviewKeyDown(ProductsGrid, Items, e);
+        }
+
+        private void ProductsGrid_CellEditEnding(object sender, DataGridCellEditEndingEventArgs e)
+        {
+            if (e.EditAction != DataGridEditAction.Commit || e.Row.Item is not StockItemWriteDto line)
+                return;
+
+            var property = (e.Column as DataGridBoundColumn)?.Binding is System.Windows.Data.Binding binding
+                ? binding.Path?.Path : null;
+
+            if (e.EditingElement is TextBox textBox)
+            {
+                if (property == nameof(StockItemWriteDto.Quantity))
+                {
+                    if (!EditableDocumentGrid.TryParseDecimal(textBox.Text, out var quantity) || quantity <= 0)
+                    {
+                        MessageBox.Show(UiText.T("الكمية يجب أن تكون أكبر من صفر.", "Quantity must be greater than zero."), UiText.T("تنبيه", "Notice"));
+                        textBox.Text = line.Quantity.ToString("0.######", CultureInfo.InvariantCulture);
+                    }
+                    else if (GetSelectedOperationType() != StockOutOperationType.CustomerSaleReturn
+                             && _availableByUnit.TryGetValue((line.ProductId, line.ProductUnitId), out var availableQty)
+                             && quantity + Items.Where(other => !ReferenceEquals(other, line)
+                                                                && other.ProductId == line.ProductId
+                                                                && other.ProductUnitId == line.ProductUnitId)
+                                                 .Sum(other => other.Quantity) > availableQty)
+                    {
+                        var otherLines = Items.Where(other => !ReferenceEquals(other, line)
+                                                              && other.ProductId == line.ProductId
+                                                              && other.ProductUnitId == line.ProductUnitId)
+                                              .Sum(other => other.Quantity);
+                        var remaining = Math.Max(0m, availableQty - otherLines);
+                        MessageBox.Show(
+                            UiText.T($"الكمية المطلوبة أكبر من المتوفر. المتوفر: {remaining:0.###}",
+                                $"The requested quantity is greater than the available stock. Available: {remaining:0.###}"),
+                            UiText.T("تنبيه", "Notice"));
+                        textBox.Text = line.Quantity.ToString("0.######", CultureInfo.InvariantCulture);
+                    }
+                    else
+                    {
+                        line.Quantity = quantity;
+                        line.BaseQuantity = quantity * (line.QuantityPerUnitSnapshot > 0 ? line.QuantityPerUnitSnapshot : 1m);
+                        textBox.Text = quantity.ToString("0.######", CultureInfo.InvariantCulture);
+                    }
+                }
+                else if (property == nameof(StockItemWriteDto.PurchasePrice))
+                {
+                    if (!EditableDocumentGrid.TryParseDecimal(textBox.Text, out var price) || price < 0)
+                    {
+                        MessageBox.Show(UiText.T("سعر الشراء يجب أن يكون رقماً غير سالب.", "Purchase price must be a non-negative number."), UiText.T("تنبيه", "Notice"));
+                        textBox.Text = line.PurchasePrice.ToString("0.000", CultureInfo.InvariantCulture);
+                    }
+                    else
+                    {
+                        line.PurchasePrice = price;
+                        textBox.Text = price.ToString("0.000", CultureInfo.InvariantCulture);
+                    }
+                }
+            }
+
+            // StockItemWriteDto does not raise change notifications, so refresh after the commit.
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (!IsLoaded)
+                    return;
+
+                ProductsGrid.CommitEdit(DataGridEditingUnit.Row, true);
+                ProductsGrid.Items.Refresh();
+            }), System.Windows.Threading.DispatcherPriority.Background);
+        }
+
+        private async Task OpenSelectedProductCardAsync()
+        {
+            ProductsGrid.CommitEdit(DataGridEditingUnit.Cell, true);
+            ProductsGrid.CommitEdit(DataGridEditingUnit.Row, true);
+
+            var line = ProductsGrid.CurrentItem as StockItemWriteDto
+                ?? ProductsGrid.SelectedItem as StockItemWriteDto;
+            if (line == null || line.ProductId <= 0)
+            {
+                MessageBox.Show(
+                    UiText.T("يجب تحديد الصنف قبل التحديث.", "Select a product before updating."),
+                    UiText.T("تنبيه", "Notice"),
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+                return;
+            }
+
+            await WindowManager.ShowDialogAsync<global::RaccoonWarehouse.Products.UpdateProduct>(
+                WindowSizeType.MediumRectangle,
+                window => window.Initialize(line.ProductId));
+        }
+
+        #endregion
+
+        private void ProductsGrid_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+        {
+            var scrollViewer = FindParent<ScrollViewer>(ProductsGrid);
+            if (scrollViewer == null)
+                return;
+
+            scrollViewer.ScrollToVerticalOffset(scrollViewer.VerticalOffset - e.Delta);
+            e.Handled = true;
+        }
+
+        private static T? FindParent<T>(DependencyObject child) where T : DependencyObject
+        {
+            var parent = VisualTreeHelper.GetParent(child);
+            while (parent != null)
+            {
+                if (parent is T match)
+                    return match;
+
+                parent = VisualTreeHelper.GetParent(parent);
+            }
+
+            return null;
+        }
 
 
         #endregion

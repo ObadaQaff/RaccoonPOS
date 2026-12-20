@@ -53,10 +53,11 @@
         <Border Grid.Row="2" Padding="16" Style="{StaticResource AppCardBorderStyle}">
             <DataGrid x:Name="AuditGrid" Style="{StaticResource AppModernDataGridStyle}" AutoGenerateColumns="False" IsReadOnly="True" FontSize="14" RowHeight="42" ColumnHeaderHeight="46">
                 <DataGrid.Columns>
-                    <DataGridTextColumn Header="Time" Binding="{Binding CreatedDate, StringFormat={}{0:yyyy-MM-dd HH:mm:ss}}" Width="170" />
+                    <DataGridTextColumn Header="Time" Binding="{Binding CreatedDate, StringFormat={}{0:yyyy-MM-dd hh:mm:ss tt}, ConverterCulture=en-US}" Width="170" />
                     <DataGridTextColumn Header="User" Binding="{Binding UserName}" Width="1.5*" />
                     <DataGridTextColumn Header="User ID" Binding="{Binding UserId}" Width="80" />
-                    <DataGridTextColumn Header="Role" Binding="{Binding Role}" Width="100" />
+                    <DataGridTextColumn xmlns:localization="clr-namespace:RaccoonWarehouse.Localization"
+                                        Header="Role" Binding="{Binding Role, Mode=OneWay, Converter={x:Static localization:UserRoleDisplayConverter.Instance}}" Width="SizeToCells" MinWidth="100" />
                     <DataGridTextColumn Header="Action" Binding="{Binding Action}" Width="1.3*" />
                     <DataGridTextColumn Header="Entity" Binding="{Binding EntityType}" Width="1.2*" />
                     <DataGridTextColumn Header="Result" Binding="{Binding Succeeded}" Width="90" />

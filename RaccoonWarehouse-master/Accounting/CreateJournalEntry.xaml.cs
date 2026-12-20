@@ -2,9 +2,13 @@ using RaccoonWarehouse.Application.Service.Accounting;
 using RaccoonWarehouse.Application.Service.Settings;
 using RaccoonWarehouse.Application.Service.Users;
 using RaccoonWarehouse.Common.Loading;
+using IPermissionService = RaccoonWarehouse.Core.Permissions.IPermissionService;
+using PermissionOperation = RaccoonWarehouse.Domain.Enums.PermissionOperation;
+using PermissionLevel = RaccoonWarehouse.Domain.Enums.PermissionLevel;
 using RaccoonWarehouse.Domain.Accounting.JournalEntries.DTOs;
 using RaccoonWarehouse.Helpers.Localization;
 using RaccoonWarehouse.Domain.Users.DTOs;
+using RaccoonWarehouse.Domain.CostCenters.DTOs;
 using System;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -24,20 +28,26 @@ namespace RaccoonWarehouse.Accounting
         private readonly IAccountingFeatureService _featureService;
         private readonly ILoadingService _loadingService;
         private readonly IUserService _userService;
+        private readonly ICostCenterService _costCenterService;
+        private readonly IPermissionService _permissions;
 
         public ObservableCollection<AccountLookupItem> AccountsSource { get; } = new();
         public ObservableCollection<UserLookupItem> UsersSource { get; } = new();
+        public ObservableCollection<UserLookupItem> CostCentersSource { get; } = new();
         private ObservableCollection<JournalEntryLineEditorRow> Lines { get; } = new();
         private bool _isFilteringAccounts;
         private bool _isFilteringUsers;
         private bool _lookupsLoaded;
+        private bool _isLoadingAccounts;
 
-        public CreateJournalEntry(IAccountingService accountingService, IAccountingFeatureService featureService, ILoadingService loadingService, IUserService userService)
+        public CreateJournalEntry(IAccountingService accountingService, IAccountingFeatureService featureService, ILoadingService loadingService, IUserService userService, ICostCenterService costCenterService, IPermissionService permissions)
         {
+            _permissions = permissions;
             _accountingService = accountingService;
             _featureService = featureService;
             _loadingService = loadingService;
             _userService = userService;
+            _costCenterService = costCenterService;
 
             InitializeComponent();
             UiText.ApplyWindow(this);
@@ -56,12 +66,14 @@ namespace RaccoonWarehouse.Accounting
                 return;
 
             _lookupsLoaded = true;
+            string? costCenterError = null;
             try
             {
                 _loadingService.Show();
                 await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Render);
                 await LoadAccountsAsync();
                 await LoadUsersAsync();
+                costCenterError = await LoadCostCentersAsync();
                 UpdateLayout();
                 await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Render);
                 await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
@@ -70,6 +82,53 @@ namespace RaccoonWarehouse.Accounting
             {
                 _loadingService.Hide();
             }
+
+            if (costCenterError != null)
+                MessageBox.Show(this, costCenterError, UiText.T("تنبيه", "Notice"));
+        }
+
+        private async Task<string?> LoadCostCentersAsync()
+        {
+            string? error = null;
+            try
+            {
+                var tree = await _costCenterService.GetTreeAsync();
+                CostCentersSource.Clear();
+                CostCentersSource.Add(new UserLookupItem { Id = 0, DisplayLabel = UiText.T("— بدون —", "— None —") });
+                void Add(IEnumerable<CostCenterNodeDto> nodes, int depth)
+                {
+                    foreach (var node in nodes.Where(x => x.IsActive))
+                    {
+                        CostCentersSource.Add(new UserLookupItem { Id = node.Id, DisplayLabel = new string(' ', depth * 3) + $"{node.Code} - {node.Name}" });
+                        Add(node.Children, depth + 1);
+                    }
+                }
+                Add(tree, 0);
+            }
+            catch (Exception ex)
+            {
+                error = $"{UiText.T("تعذر تحميل مراكز التكلفة", "Could not load cost centers")}: {ex.Message}";
+            }
+
+            CostCenterColumn.Visibility = CostCentersSource.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+            return error;
+        }
+
+        private void CostCenterComboBox_Loaded(object sender, RoutedEventArgs e)
+        {
+            if (sender is not ComboBox combo || combo.DataContext is not JournalEntryLineEditorRow row)
+                return;
+            combo.ItemsSource = CostCentersSource;
+            combo.SelectedValue = row.CostCenterId ?? 0;
+        }
+
+        private void CostCenterComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (sender is not ComboBox combo || combo.DataContext is not JournalEntryLineEditorRow row
+                || combo.SelectedItem is not UserLookupItem item)
+                return;
+            row.CostCenterId = item.Id == 0 ? null : item.Id;
+            row.CostCenterLabel = item.Id == 0 ? null : item.DisplayLabel.Trim();
         }
 
         private async Task LoadUsersAsync()
@@ -177,8 +236,19 @@ namespace RaccoonWarehouse.Accounting
             }
         }
 
+        private const string TransactionsArea = "Accounting.FinancialTransactions";
+
+        // This screen stays section-manager (Admin) only, as before; the operation check lets a detailed role switch one action off.
+        private bool IsDenied(PermissionOperation operation)
+        {
+            if (_permissions.HasPermission(TransactionsArea, PermissionLevel.Admin) && _permissions.Can(TransactionsArea, operation)) return false;
+            MessageBox.Show(UiText.T("ليس لديك صلاحية لتنفيذ هذه العملية.", "You do not have permission to perform this operation."), UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            return true;
+        }
+
         private async void PostBtn_Click(object sender, RoutedEventArgs e)
         {
+            if (IsDenied(PermissionOperation.Create)) return;
             var dto = new JournalEntryWriteDto
             {
                 Description = DescriptionTextBox.Text?.Trim() ?? string.Empty,
@@ -187,6 +257,7 @@ namespace RaccoonWarehouse.Accounting
                 {
                     AccountId = x.AccountId,
                     PartyUserId = x.PartyUserId,
+                    CostCenterId = x.CostCenterId,
                     Debit = x.Debit,
                     Credit = x.Credit,
                     Description = x.Description
@@ -240,14 +311,80 @@ namespace RaccoonWarehouse.Accounting
 
         private async void AccountComboBox_DropDownOpened(object sender, EventArgs e)
         {
-            if (sender is ComboBox combo)
+            if (sender is not ComboBox combo)
+                return;
+
+            // Opened by typing (search): keep the filtered list and never hit the database,
+            // otherwise overlapping loads share one DbContext and the search result is wiped.
+            if (_isFilteringAccounts || !string.IsNullOrWhiteSpace(combo.Text))
+                return;
+
+            // Opened by the user on an empty box: refresh once so newly created accounts show.
+            if (_isLoadingAccounts)
+                return;
+
+            _isLoadingAccounts = true;
+            try
             {
-                // Accounts can be created while this window remains open. Refresh
-                // the postable lookup before showing the choices.
                 await LoadAccountsAsync();
-                RestoreAccountChoices(combo);
-                combo.IsDropDownOpen = AccountsSource.Count > 0;
             }
+            finally
+            {
+                _isLoadingAccounts = false;
+            }
+
+            // The user may have started typing while the list was loading: keep the search.
+            if (!string.IsNullOrWhiteSpace(combo.Text))
+                return;
+
+            RestoreAccountChoices(combo);
+            combo.IsDropDownOpen = AccountsSource.Count > 0;
+        }
+
+        // Ctrl+Enter anywhere posts the entry.
+        private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.Control)
+            {
+                LinesGrid.CommitEdit(DataGridEditingUnit.Cell, true);
+                LinesGrid.CommitEdit(DataGridEditingUnit.Row, true);
+                PostBtn_Click(this, new RoutedEventArgs());
+                e.Handled = true;
+            }
+        }
+
+        private void DescriptionTextBox_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key != Key.Enter || Keyboard.Modifiers != ModifierKeys.None)
+                return;
+
+            EntryDatePicker.Focus();
+            e.Handled = true;
+        }
+
+        private void EntryDatePicker_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key != Key.Enter || Keyboard.Modifiers != ModifierKeys.None || Lines.Count == 0)
+                return;
+
+            // Leaving the picker commits the typed date.
+            MoveGridToCell(Lines[0], AccountColumn);
+            e.Handled = true;
+        }
+
+        private ComboBox? FindParentComboBox(DependencyObject? source)
+        {
+            while (source != null && source != LinesGrid)
+            {
+                if (source is ComboBox combo)
+                    return combo;
+
+                source = source is Visual or System.Windows.Media.Media3D.Visual3D
+                    ? VisualTreeHelper.GetParent(source)
+                    : LogicalTreeHelper.GetParent(source);
+            }
+
+            return null;
         }
 
         private void AccountEditableTextBox_TextChanged(object sender, TextChangedEventArgs e)
@@ -267,11 +404,19 @@ namespace RaccoonWarehouse.Accounting
             if (sender is not ComboBox combo)
                 return;
 
-            if (e.Key == Key.Enter && combo.SelectedItem is AccountLookupItem selected)
+            if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.None)
             {
-                SelectAccount(combo, selected);
-                MoveToNextGridCellAfterCombo();
                 e.Handled = true;
+                var typed = combo.Text?.Trim() ?? string.Empty;
+                var selected = combo.SelectedItem as AccountLookupItem
+                    ?? (typed.Length > 0 ? combo.Items.OfType<AccountLookupItem>().FirstOrDefault() : null);
+
+                if (selected != null)
+                    SelectAccount(combo, selected);
+                else if (typed.Length > 0)
+                    return; // nothing matches the search: stay so the user can fix it
+
+                MoveToNextGridCellAfterCombo();
             }
             else if (e.Key == Key.Escape)
             {
@@ -512,9 +657,38 @@ namespace RaccoonWarehouse.Accounting
             Dispatcher.BeginInvoke(new Action(FocusCurrentCellEditor), DispatcherPriority.Input);
         }
 
+        private void AmountTextBox_PreviewTextInput(object sender, TextCompositionEventArgs e)
+        {
+            if (sender is not TextBox textBox) return;
+            e.Handled = true;
+
+            var sb = new System.Text.StringBuilder();
+            foreach (var ch in e.Text)
+            {
+                if (ch >= '٠' && ch <= '٩') sb.Append((char)('0' + (ch - '٠')));      // ٠-٩
+                else if (ch >= '۰' && ch <= '۹') sb.Append((char)('0' + (ch - '۰'))); // ۰-۹
+                else if (char.IsDigit(ch) && ch < 128) sb.Append(ch);
+                else if (ch == '.' || ch == ',' || ch == '٫' || ch == '٬')                // . , ٫ ٬
+                {
+                    var rest = textBox.Text.Remove(textBox.SelectionStart, textBox.SelectionLength);
+                    if (!rest.Contains('.') && !sb.ToString().Contains('.')) sb.Append('.');
+                }
+            }
+
+            if (sb.Length == 0) return;
+            var start = textBox.SelectionStart;
+            textBox.SelectedText = sb.ToString();
+            textBox.CaretIndex = start + sb.Length;
+        }
+
         private void LinesGrid_PreviewKeyDown(object sender, KeyEventArgs e)
         {
-            if (e.Key is not (Key.Enter or Key.Up or Key.Down))
+            if (e.Key is not (Key.Enter or Key.Up or Key.Down) || Keyboard.Modifiers == ModifierKeys.Control)
+                return;
+
+            // Inside a lookup combo the combo handles Enter (pick + move on) and the arrows while its list is open.
+            if (FindParentComboBox(e.OriginalSource as DependencyObject) is { } openCombo
+                && (e.Key == Key.Enter || openCombo.IsDropDownOpen))
                 return;
 
             if (LinesGrid.CurrentItem is not JournalEntryLineEditorRow row || LinesGrid.CurrentCell.Column == null)
@@ -715,6 +889,28 @@ namespace RaccoonWarehouse.Accounting
             private decimal _credit;
             private string? _description;
             private int? _partyUserId;
+            private int? _costCenterId;
+            private string? _costCenterLabel;
+
+            public int? CostCenterId
+            {
+                get => _costCenterId;
+                set
+                {
+                    _costCenterId = value;
+                    OnPropertyChanged(nameof(CostCenterId));
+                }
+            }
+
+            public string? CostCenterLabel
+            {
+                get => _costCenterLabel;
+                set
+                {
+                    _costCenterLabel = value;
+                    OnPropertyChanged(nameof(CostCenterLabel));
+                }
+            }
 
             public string? AccountLabel { get; set; }
             public string? PartyUserLabel { get; set; }

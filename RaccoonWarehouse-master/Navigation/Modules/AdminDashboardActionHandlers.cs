@@ -70,6 +70,7 @@ namespace RaccoonWarehouse.Navigation.Modules
                 "Settings.AuditLogs" or
                 "Settings.Delegates" or
                 "Settings.Accounting" or
+                "Accounting.Settings" or
                 "Settings.Employees" or
                 "Settings.Hr" or
                 "Settings.Permissions" or
@@ -95,10 +96,15 @@ namespace RaccoonWarehouse.Navigation.Modules
                     return;
                 case "Settings.AuditLogs":WindowManager.Show<AuditLogsWindow>(WindowSizeType.LargeRectangle);
                     return;
-                case "Settings.Delegates":WindowManager.ShowDialog<DelegateFeatureSettingsWindow>(WindowSizeType.SmallSquare);
+                case "Settings.Delegates":WindowManager.ShowDialog<DelegateFeatureSettingsWindow>(WindowSizeType.MediumRectangle);
+                    await context.RefreshDelegatesNavigationAsync();
                     return;
                 case "Settings.Accounting":WindowManager.ShowDialog<AccountingFeatureSettingsWindow>(WindowSizeType.SmallSquare);
                     await context.RefreshAccountingNavigationAsync();
+                    return;
+                case "Accounting.Settings":
+                    // From the accounting menu: settings only, the on/off switch stays in the general settings page.
+                    WindowManager.ShowDialog<AccountingFeatureSettingsWindow>(WindowSizeType.SmallSquare, w => w.HideEnableOption());
                     return;
                 case "Settings.Employees":
                     WindowManager.ShowDialog<EmployeeFeatureSettingsWindow>(WindowSizeType.SmallSquare);
@@ -164,14 +170,21 @@ namespace RaccoonWarehouse.Navigation.Modules
                 "Accounting.Checks" or
                 "Accounting.Accounts" or
                 "Accounting.JournalEntry.Create" or
+                "Accounting.OpeningBalances" or
                 "Accounting.JournalEntries" or
                 "Accounting.Operations" or
+                "Accounting.FiscalYears" or
                 "Accounting.TrialBalance" or
                 "Accounting.GeneralLedger" or
                 "Accounting.BalanceSheet" or
                 "Accounting.CustomerDebts" or
                 "Accounting.SupplierPayables" or
-                "Accounting.PartyBalances";
+                "Accounting.PartyBalances" or
+                "Accounting.Aging" or
+                "Accounting.VatReport" or
+                "Accounting.CostCenters" or
+                "Accounting.CostCenterProfit" or
+                "Accounting.BankReconciliation";
         }
 
         public Task ExecuteAsync(string actionKey, DashboardActionContext context)
@@ -187,11 +200,17 @@ namespace RaccoonWarehouse.Navigation.Modules
                 case "Accounting.JournalEntry.Create":
                     WindowManager.Show<CreateJournalEntry>(WindowSizeType.LargeRectangle);
                     break;
+                case "Accounting.OpeningBalances":
+                    WindowManager.Show<OpeningBalancesWindow>(WindowSizeType.LargeRectangle);
+                    break;
                 case "Accounting.JournalEntries":
                     WindowManager.Show<JournalEntriesBrowser>(WindowSizeType.LargeRectangle);
                     break;
                 case "Accounting.Operations":
                     WindowManager.Show<AccountingOperationsBrowser>(WindowSizeType.LargeRectangle);
+                    break;
+                case "Accounting.FiscalYears":
+                    WindowManager.Show<FiscalYearsWindow>(WindowSizeType.LargeRectangle);
                     break;
                 case "Accounting.TrialBalance":
                     context.OpenReportWindow(() => WindowManager.Show<TrialBalanceReport>(WindowSizeType.LargeRectangle));
@@ -210,6 +229,21 @@ namespace RaccoonWarehouse.Navigation.Modules
                     break;
                 case "Accounting.PartyBalances":
                     context.OpenReportWindow(() => WindowManager.Show<PartyBalanceReport>(WindowSizeType.LargeRectangle, window => window.InitializeCombined()));
+                    break;
+                case "Accounting.Aging":
+                    context.OpenReportWindow(() => WindowManager.Show<AgingReportWindow>(WindowSizeType.LargeRectangle));
+                    break;
+                case "Accounting.VatReport":
+                    context.OpenReportWindow(() => WindowManager.Show<VatReportWindow>(WindowSizeType.LargeRectangle));
+                    break;
+                case "Accounting.CostCenters":
+                    WindowManager.Show<CostCentersWindow>(WindowSizeType.LargeRectangle);
+                    break;
+                case "Accounting.CostCenterProfit":
+                    context.OpenReportWindow(() => WindowManager.Show<CostCenterProfitReportWindow>(WindowSizeType.LargeRectangle));
+                    break;
+                case "Accounting.BankReconciliation":
+                    WindowManager.Show<BankReconciliationWindow>(WindowSizeType.LargeRectangle);
                     break;
             }
 

@@ -1,0 +1,89 @@
+<Window x:Class="RaccoonWarehouse.Delegates.DelegateOrderDetailsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:help="clr-namespace:RaccoonWarehouse.Helpers"
+        Title="طلبية" Width="1100" Height="760" MinWidth="820" MinHeight="560"
+        WindowStartupLocation="CenterScreen" FlowDirection="RightToLeft"
+        Background="{StaticResource AppPageBackgroundBrush}">
+    <Window.Resources>
+        <Style x:Key="InfoLabel" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Foreground" Value="{StaticResource AppMutedTextBrush}"/>
+        </Style>
+        <Style x:Key="InfoValue" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="15"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Margin" Value="0,2,0,0"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Foreground" Value="{StaticResource AppTextBrush}"/>
+        </Style>
+    </Window.Resources>
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <DockPanel Margin="0,0,0,12">
+            <Border x:Name="StatusBadge" DockPanel.Dock="Left" CornerRadius="12" Padding="14,6" Background="{StaticResource AppPanelSoftBrush}" VerticalAlignment="Center">
+                <TextBlock x:Name="StatusText" FontSize="15" FontWeight="Bold" Foreground="{StaticResource AppTextBrush}"/>
+            </Border>
+            <StackPanel Orientation="Horizontal">
+                <TextBlock x:Name="HeaderText" Text="طلبية" FontSize="26" FontWeight="Bold" Foreground="{StaticResource AppTextBrush}"/>
+                <Button help:HelpIcon.Text="تفاصيل طلبية واحدة. يمكنك فتح أكثر من طلبية في نوافذ منفصلة.&#x0a;الدورة: جديدة ← معتمدة ← مفوترة ← تم التسليم.&#x0a;طلبية مسبقة: تُعتمد، يُعيَّن لها موزع، تُفوتر عند الصرف، ثم يُسجَّل التسليم.&#x0a;بيع سيارة: البضاعة سُلّمت فعلاً، فبعد الاعتماد والفوترة تصبح (تم التسليم) مباشرة.&#x0a;الأزرار التي لا تناسب حالة الطلبية تكون معطّلة."/>
+            </StackPanel>
+        </DockPanel>
+
+        <Border Grid.Row="1" Style="{StaticResource AppCardBorderStyle}" Padding="16" Margin="0,0,0,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                <StackPanel Margin="0,0,12,12"><TextBlock Text="المندوب" Style="{StaticResource InfoLabel}"/><TextBlock x:Name="DelegateValue" Style="{StaticResource InfoValue}"/></StackPanel>
+                <StackPanel Grid.Column="1" Margin="0,0,12,12"><TextBlock Text="العميل" Style="{StaticResource InfoLabel}"/><TextBlock x:Name="CustomerValue" Style="{StaticResource InfoValue}"/></StackPanel>
+                <StackPanel Grid.Column="2" Margin="0,0,12,12"><TextBlock Text="التاريخ" Style="{StaticResource InfoLabel}"/><TextBlock x:Name="DateValue" Style="{StaticResource InfoValue}"/></StackPanel>
+                <StackPanel Grid.Column="3" Margin="0,0,0,12"><TextBlock Text="التوصيل المطلوب" Style="{StaticResource InfoLabel}"/><TextBlock x:Name="RequestedValue" Style="{StaticResource InfoValue}"/></StackPanel>
+
+                <StackPanel Grid.Row="1" Margin="0,0,12,12"><TextBlock Text="النوع" Style="{StaticResource InfoLabel}"/><TextBlock x:Name="ModeValue" Style="{StaticResource InfoValue}"/></StackPanel>
+                <StackPanel Grid.Row="1" Grid.Column="1" Margin="0,0,12,12"><TextBlock Text="الدفع" Style="{StaticResource InfoLabel}"/><TextBlock x:Name="PaymentValue" Style="{StaticResource InfoValue}"/></StackPanel>
+                <StackPanel Grid.Row="1" Grid.Column="2" Margin="0,0,12,12"><TextBlock Text="الخصم" Style="{StaticResource InfoLabel}"/><TextBlock x:Name="DiscountValue" Style="{StaticResource InfoValue}"/></StackPanel>
+                <StackPanel Grid.Row="1" Grid.Column="3" Margin="0,0,0,12"><TextBlock Text="الإجمالي" Style="{StaticResource InfoLabel}"/><TextBlock x:Name="TotalValue" Style="{StaticResource InfoValue}"/></StackPanel>
+
+                <StackPanel Grid.Row="2" Margin="0,0,12,12"><TextBlock Text="الموزع" Style="{StaticResource InfoLabel}"/><TextBlock x:Name="DistributorValue" Style="{StaticResource InfoValue}"/></StackPanel>
+                <StackPanel Grid.Row="2" Grid.Column="1" Margin="0,0,12,12"><TextBlock Text="الفاتورة" Style="{StaticResource InfoLabel}"/><TextBlock x:Name="InvoiceValue" Style="{StaticResource InfoValue}"/></StackPanel>
+                <StackPanel Grid.Row="2" Grid.Column="2" Grid.ColumnSpan="2" Margin="0,0,0,12"><TextBlock Text="ملاحظات المندوب" Style="{StaticResource InfoLabel}"/><TextBlock x:Name="NotesValue" Style="{StaticResource InfoValue}"/></StackPanel>
+
+                <StackPanel Grid.Row="3" Grid.ColumnSpan="2" Margin="0,0,12,0"><TextBlock Text="ملاحظة القرار" Style="{StaticResource InfoLabel}"/><TextBlock x:Name="DecisionValue" Style="{StaticResource InfoValue}"/></StackPanel>
+                <StackPanel Grid.Row="3" Grid.Column="2" Grid.ColumnSpan="2"><TextBlock Text="ملاحظة التسليم" Style="{StaticResource InfoLabel}"/><TextBlock x:Name="DeliveryValue" Style="{StaticResource InfoValue}"/></StackPanel>
+            </Grid>
+        </Border>
+
+        <Border Grid.Row="2" Style="{StaticResource AppCardBorderStyle}" Padding="10">
+            <DockPanel>
+                <TextBlock x:Name="LinesSummary" DockPanel.Dock="Bottom" Margin="4,8,4,0" FontWeight="SemiBold" Foreground="{StaticResource AppTextBrush}"/>
+                <DataGrid x:Name="LinesGrid" AutoGenerateColumns="False" IsReadOnly="True" Style="{StaticResource AppModernDataGridStyle}">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="الصنف" Binding="{Binding ProductName}" Width="3*"/>
+                        <DataGridTextColumn Header="الوحدة" Binding="{Binding UnitName}" Width="*"/>
+                        <DataGridTextColumn Header="الكمية" Binding="{Binding Quantity, StringFormat=0.###}" Width="*"/>
+                        <DataGridTextColumn Header="السعر" Binding="{Binding UnitPrice, StringFormat=0.000}" Width="*"/>
+                        <DataGridTextColumn Header="الإجمالي" Binding="{Binding Total, StringFormat=0.000}" Width="*"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </DockPanel>
+        </Border>
+
+        <WrapPanel Grid.Row="3" Margin="0,12,0,0">
+            <StackPanel Margin="0,0,10,0"><TextBlock Text="الموزع" Style="{StaticResource AppFieldLabelStyle}"/><ComboBox x:Name="DistributorCombo" Width="230" DisplayMemberPath="Name" Style="{StaticResource AppComboBoxStyle}"/></StackPanel>
+            <StackPanel Margin="0,0,10,0"><TextBlock Text="ملاحظة / سبب" Style="{StaticResource AppFieldLabelStyle}"/><TextBox x:Name="NoteBox" Width="250" Style="{StaticResource AppTextInputStyle}"/></StackPanel>
+            <Button x:Name="ApproveButton" Content="اعتماد" Width="90" Margin="0,0,8,0" VerticalAlignment="Bottom" Style="{StaticResource AppHeroButtonStyle}" Click="Approve_Click"/>
+            <Button x:Name="InvoiceButton" Content="إصدار فاتورة" Width="120" Margin="0,0,8,0" VerticalAlignment="Bottom" Style="{StaticResource AppHeroButtonStyle}" Click="Invoice_Click"/>
+            <Button x:Name="AssignButton" Content="تعيين الموزع" Width="120" Margin="0,0,8,0" VerticalAlignment="Bottom" Style="{StaticResource AppSecondaryButtonStyle}" Click="Assign_Click"/>
+            <Button x:Name="DeliveredButton" Content="تم التسليم" Width="110" Margin="0,0,8,0" VerticalAlignment="Bottom" Style="{StaticResource AppSecondaryButtonStyle}" Click="Delivered_Click"/>
+            <Button x:Name="FailedButton" Content="تعذر التسليم" Width="120" Margin="0,0,8,0" VerticalAlignment="Bottom" Style="{StaticResource AppSecondaryButtonStyle}" Click="Failed_Click"/>
+            <Button x:Name="ReverseButton" Content="عكس بمرتجع" Width="120" Margin="0,0,8,0" VerticalAlignment="Bottom" Style="{StaticResource AppSecondaryButtonStyle}" Click="Reverse_Click"/>
+            <Button x:Name="RejectButton" Content="رفض" Width="80" VerticalAlignment="Bottom" Style="{StaticResource AppSecondaryButtonStyle}" Click="Reject_Click"/>
+            <Button help:HelpIcon.Text="اعتماد: يوافق على طلبية جديدة. اختر الموزع أولاً إن أردت تعيينه مع الاعتماد.&#x0a;إصدار فاتورة: للطلبية المعتمدة؛ ينشئ فاتورة بيع آجلة على حساب العميل باسم المندوب، ويخصم المخزون ويرحّل القيد. لطلبية نقدية من السيارة يُسجَّل المبلغ تحصيلاً بعهدة المندوب.&#x0a;تعيين الموزع: يغيّر الموزع المسؤول عن التوصيل.&#x0a;تم التسليم / تعذر التسليم: يسجّل نتيجة التوصيل (اكتب السبب عند التعذر).&#x0a;عكس بمرتجع: لطلبية مفوترة تعذر تسليمها؛ ينشئ فاتورة مرتجع تلغي البيع وتعيد البضاعة للمخزون.&#x0a;رفض: لطلبية جديدة أو معتمدة غير مفوترة، مع كتابة السبب، ويعيد كمية بيع السيارة لرصيدها." VerticalAlignment="Bottom" Margin="8,0,8,8"/>
+        </WrapPanel>
+    </Grid>
+</Window>

@@ -6,6 +6,9 @@ using RaccoonWarehouse.Helpers.Localization;
 using System;
 using System.Windows;
 using System.Windows.Threading;
+using RaccoonWarehouse.Helpers.Reports;
+using System.Collections.Generic;
+using System.Linq;
 
 namespace RaccoonWarehouse.Accounting
 {
@@ -88,6 +91,23 @@ namespace RaccoonWarehouse.Accounting
         private void BackBtn_Click(object sender, RoutedEventArgs e)
         {
             Close();
+        }
+
+        private void ExportBtn_Click(object sender, RoutedEventArgs e)
+            => AccountingReportExporter.Run(sender, BuildReport, this);
+
+        private ReportData BuildReport()
+        {
+            var report = new ReportData { Title = "الميزانية العمومية", FileName = "BalanceSheet" }
+                .AddInfo("حتى تاريخ", AsOfDatePicker.SelectedDate?.ToString("dd/MM/yyyy"))
+                .AddInfo("إجمالي الأصول", AssetsTotalText.Text)
+                .AddInfo("إجمالي الخصوم", LiabilitiesTotalText.Text)
+                .AddInfo("إجمالي حقوق الملكية", EquityTotalText.Text)
+                .AddInfo("الخصوم + حقوق الملكية", LiabilitiesAndEquityText.Text);
+            report.Sections.Add(AccountingReportExporter.FromDataGrid(AssetsGrid, "الأصول"));
+            report.Sections.Add(AccountingReportExporter.FromDataGrid(LiabilitiesGrid, "الخصوم"));
+            report.Sections.Add(AccountingReportExporter.FromDataGrid(EquityGrid, "حقوق الملكية"));
+            return report;
         }
     }
 }

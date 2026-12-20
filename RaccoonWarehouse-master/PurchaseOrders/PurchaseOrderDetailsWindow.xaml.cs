@@ -25,16 +25,24 @@ namespace RaccoonWarehouse.PurchaseOrders
             PaymentText.Text = FormatPaymentType(order.PaymentType);
             StatusText.Text = FormatOrderStatus(order.Status);
             PaymentStatusText.Text = FormatPaymentStatus(order.PaymentStatus);
-            PaidDateText.Text = order.PaidDate?.ToString("dd/MM/yyyy HH:mm") ?? "—";
+            PaidDateText.Text = order.PaidDate?.ToString("dd/MM/yyyy hh:mm tt", System.Globalization.CultureInfo.InvariantCulture) ?? "—";
             NotesText.Text = string.IsNullOrWhiteSpace(order.Notes)
                 ? UiText.T("لا توجد ملاحظات.", "No notes.")
                 : UiText.T($"ملاحظات: {order.Notes}", $"Notes: {order.Notes}");
+            if (!string.IsNullOrWhiteSpace(order.RejectionReason))
+            {
+                // Cancel reuses the Rejected* fields; Status tells them apart.
+                var reasonLabel = order.Status == PurchaseOrderStatus.Cancelled
+                    ? UiText.T("سبب الإلغاء", "Cancellation reason")
+                    : UiText.T("سبب الرفض", "Rejection reason");
+                NotesText.Text += $"{Environment.NewLine}{reasonLabel}: {order.RejectionReason}";
+            }
             PaymentNoteText.Text = string.IsNullOrWhiteSpace(order.PaymentNote)
                 ? UiText.T("لا توجد ملاحظة دفع.", "No payment note.")
                 : UiText.T($"ملاحظة الدفع: {order.PaymentNote}", $"Payment note: {order.PaymentNote}");
             AuditText.Text = UiText.T(
-                $"تاريخ الإنشاء: {order.CreatedDate:dd/MM/yyyy HH:mm} | آخر تحديث: {order.UpdatedDate:dd/MM/yyyy HH:mm} | رقم الفاتورة: {order.ConvertedInvoiceId?.ToString() ?? "—"}",
-                $"Created: {order.CreatedDate:dd/MM/yyyy HH:mm} | Updated: {order.UpdatedDate:dd/MM/yyyy HH:mm} | Invoice: {order.ConvertedInvoiceId?.ToString() ?? "—"}");
+                $"تاريخ الإنشاء: {order.CreatedDate.ToString("dd/MM/yyyy hh:mm tt", System.Globalization.CultureInfo.InvariantCulture)} | آخر تحديث: {order.UpdatedDate.ToString("dd/MM/yyyy hh:mm tt", System.Globalization.CultureInfo.InvariantCulture)} | رقم الفاتورة: {order.ConvertedInvoiceId?.ToString() ?? "—"}",
+                $"Created: {order.CreatedDate.ToString("dd/MM/yyyy hh:mm tt", System.Globalization.CultureInfo.InvariantCulture)} | Updated: {order.UpdatedDate.ToString("dd/MM/yyyy hh:mm tt", System.Globalization.CultureInfo.InvariantCulture)} | Invoice: {order.ConvertedInvoiceId?.ToString() ?? "—"}");
             SubtotalText.Text = Format(order.SubTotal);
             DiscountText.Text = Format(order.DiscountAmount ?? 0m);
             TaxText.Text = Format(order.TotalTax);

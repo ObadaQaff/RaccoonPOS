@@ -3,6 +3,8 @@ using RaccoonWarehouse.Domain.Reports.Financial.Filters;
 using System;
 using System.Collections.Generic;
 using System.Windows;
+using RaccoonWarehouse.Helpers.Localization;
+using RaccoonWarehouse.Helpers.Reports;
 
 namespace RaccoonWarehouse.FinancialTransactions
 {
@@ -61,6 +63,22 @@ namespace RaccoonWarehouse.FinancialTransactions
                 MessageBox.Show($"خطأ: {ex.Message}");
             }
         }
+
+        private void ExportBtn_Click(object sender, RoutedEventArgs e) => AccountingReportExporter.Run(sender, BuildReport, this);
+
+        private ReportData BuildReport()
+            => new ReportData { Title = UiText.T("تقرير الأرباح والخسائر", "Profit and loss"), FileName = "ProfitLoss" }
+                .AddInfo(UiText.T("من تاريخ", "From date"), FromDatePicker.SelectedDate?.ToString("dd/MM/yyyy"))
+                .AddInfo(UiText.T("إلى تاريخ", "To date"), ToDatePicker.SelectedDate?.ToString("dd/MM/yyyy"))
+                .AddInfo(UiText.T("إدراج المرتجعات", "Include returns"), AccountingReportExporter.YesNo(IncludeReturnsCheck.IsChecked))
+                .AddInfo(UiText.T("إدراج الحركات الملغية", "Include voided"), AccountingReportExporter.YesNo(IncludeVoidedCheck.IsChecked))
+                .AddInfo(UiText.T("صافي المبيعات", "Net sales"), NetSalesText.Text)
+                .AddInfo(UiText.T("تكلفة البضاعة المباعة", "Cost of goods sold"), CogsText.Text)
+                .AddInfo(UiText.T("مجمل الربح", "Gross profit"), GrossProfitText.Text)
+                .AddInfo(UiText.T("المصاريف", "Expenses"), ExpensesText.Text)
+                .AddInfo(UiText.T("صافي الربح", "Net profit"), NetProfitText.Text)
+                .AddInfo(UiText.T("هامش الربح", "Net margin"), NetMarginText.Text)
+                .AddSection(AccountingReportExporter.FromDataGrid(ProfitLossGrid));
 
         private void BackBtn_Click(object sender, RoutedEventArgs e) => Close();
     }

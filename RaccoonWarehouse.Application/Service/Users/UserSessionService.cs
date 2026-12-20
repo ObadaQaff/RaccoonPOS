@@ -33,7 +33,7 @@ namespace RaccoonWarehouse.Application.Service.Users
         public void AttachCashierSession(CashierSessionReadDto session)
         {
             if (CurrentUser == null)
-                throw new InvalidOperationException("A user session must exist before attaching a cashier session.");
+                throw new InvalidOperationException("A user session must exist before attaching a pharmacist session.");
 
             CurrentCashierSession = session;
             NotifyChanged();

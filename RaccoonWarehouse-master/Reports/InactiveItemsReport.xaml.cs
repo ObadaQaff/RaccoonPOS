@@ -11,6 +11,8 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
+using RaccoonWarehouse.Helpers.Localization;
+using RaccoonWarehouse.Helpers.Reports;
 
 namespace RaccoonWarehouse.Reports
 {
@@ -48,6 +50,13 @@ namespace RaccoonWarehouse.Reports
         public int Quantity { get; set; }
         public DateTime LastMovementDate { get; set; }
     }
+        private void ExportBtn_Click(object sender, RoutedEventArgs e) => AccountingReportExporter.Run(sender, BuildReport, this);
+
+        private ReportData BuildReport()
+            => new ReportData { Title = UiText.T("الأصناف الراكدة", "Inactive items"), FileName = "InactiveItems" }
+                
+                .AddSection(AccountingReportExporter.FromDataGrid(InactiveItemsGrid));
+
         private void BackBtn_Click(object sender, RoutedEventArgs e)
         {
             this.Close();

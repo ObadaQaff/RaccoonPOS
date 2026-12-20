@@ -1,6 +1,8 @@
 using AutoMapper;
 using RaccoonWarehouse.Application.Service.Units;
 using RaccoonWarehouse.Domain.Units.DTOs;
+using RaccoonWarehouse.Core.Permissions;
+using PermissionOperation = RaccoonWarehouse.Domain.Enums.PermissionOperation;
 using RaccoonWarehouse.Helpers.Localization;
 using System.Windows;
 using System.Windows.Controls;
@@ -13,13 +15,18 @@ namespace RaccoonWarehouse.Units
         private readonly IMapper _mapper;
         public int? CreatedUnitId { get; private set; }
 
-        public CreateUnit(IUnitService unitService, IMapper mapper)
+        private const string PermissionArea = "Inventory.Products";
+        private readonly IPermissionService _permissions;
+
+        public CreateUnit(IUnitService unitService, IMapper mapper, IPermissionService permissions)
         {
+            _permissions = permissions;
             _unitService = unitService;
             _mapper = mapper;
 
             InitializeComponent();
             UiText.ApplyWindow(this);
+            if (!_permissions.Can(PermissionArea, PermissionOperation.Create)) CreateBrandBtn.Visibility = Visibility.Collapsed;
         }
 
         private void TextBox_TextChanged(object sender, TextChangedEventArgs e)
@@ -31,8 +38,18 @@ namespace RaccoonWarehouse.Units
             Close();
         }
 
+        private bool EnsureAllowed(PermissionOperation operation)
+        {
+            if (_permissions.Can(PermissionArea, operation)) return true;
+            MessageBox.Show(
+                UiText.T("ليس لديك صلاحية لتنفيذ هذه العملية.", "You do not have permission to perform this operation."),
+                UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+
         private async void Button_Click_1(object sender, RoutedEventArgs e)
         {
+            if (!EnsureAllowed(PermissionOperation.Create)) return;
             if (string.IsNullOrWhiteSpace(Name.Text))
             {
                 MessageBox.Show(UiText.T("يرجى إدخال اسم الوحدة.", "Please enter the unit name."));

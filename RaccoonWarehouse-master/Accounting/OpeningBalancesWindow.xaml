@@ -1,0 +1,159 @@
+<Window x:Class="RaccoonWarehouse.Accounting.OpeningBalancesWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:help="clr-namespace:RaccoonWarehouse.Helpers"
+        xmlns:fa="http://schemas.fontawesome.io/icons/"
+        Title="الأرصدة الافتتاحية"
+        Height="900"
+        Width="1400"
+        WindowStartupLocation="CenterScreen"
+        FlowDirection="RightToLeft"
+        Background="{StaticResource AppPageBackgroundBrush}">
+    <Window.Resources>
+        <Style x:Key="AmountEditStyle" TargetType="TextBox">
+            <EventSetter Event="PreviewTextInput" Handler="AmountTextBox_PreviewTextInput"/>
+        </Style>
+    </Window.Resources>
+    <Grid Background="{StaticResource AppPageBackgroundBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="200"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" CornerRadius="0,0,34,34" Background="{StaticResource AppDashboardHeroBrush}">
+            <Grid Margin="34,24,34,34">
+                <StackPanel VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="الأرصدة الافتتاحية" FontSize="34" FontWeight="Bold" Foreground="White"/>
+                        <Button help:HelpIcon.Text="تُستخدم مرة واحدة عند بداية العمل على النظام لإدخال الأرصدة الموجودة مسبقاً:&#x0a;تبويب (الحسابات): أرصدة الصندوق والبنوك والأصول والالتزامات.&#x0a;تبويب (العملاء) و(الموردين): رصيد كل عميل ومورد، ليظهر في كشف حسابه.&#x0a;كل الأرصدة تترحّل كقيد واحد. إذا لم يتوازن المدين والدائن يذهب الفرق إلى (الحساب المقابل للفرق)، عادة رأس المال."/>
+                    </StackPanel>
+                    <TextBlock Text="أدخل أرصدة الحسابات والعملاء والموردين عند بداية العمل، وتترحّل كقيد واحد متوازن." Margin="0,8,0,0" FontSize="16" Foreground="#D6E7E2"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <Grid Grid.Row="1" Margin="24,-44,24,12">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <Border Grid.Row="0" Style="{StaticResource AppCardBorderStyle}" Padding="20">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.6*"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="1.4*"/>
+                        <ColumnDefinition Width="1.2*"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <StackPanel Grid.Column="0" Margin="0,0,14,0">
+                        <TextBlock Text="الوصف" FontWeight="SemiBold"/>
+                        <TextBox x:Name="DescriptionTextBox" Margin="0,8,0,0" Height="38" VerticalContentAlignment="Center"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Margin="0,0,14,0">
+                        <TextBlock Text="تاريخ الأرصدة" FontWeight="SemiBold"/>
+                        <DatePicker x:Name="EntryDatePicker" Margin="0,8,0,0" Height="38"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Margin="0,0,14,0">
+                        <TextBlock Text="الحساب المقابل للفرق" FontWeight="SemiBold"/>
+                        <ComboBox x:Name="OffsetAccountComboBox" Margin="0,8,0,0" Height="38" VerticalContentAlignment="Center"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="3">
+                        <TextBlock Text="بحث بالاسم أو الرمز" FontWeight="SemiBold"/>
+                        <TextBox x:Name="SearchTextBox" Margin="0,8,0,0" Height="38" VerticalContentAlignment="Center"
+                                 TextChanged="SearchTextBox_TextChanged"/>
+                    </StackPanel>
+                    <TextBlock x:Name="PreviousEntriesTextBlock" Grid.Row="1" Grid.ColumnSpan="4" Margin="0,12,0,0"
+                               Foreground="#B45309" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                </Grid>
+            </Border>
+
+            <Border Grid.Row="1" Margin="0,14,0,0" Style="{StaticResource AppCardBorderStyle}" Padding="14">
+                <TabControl>
+                    <TabItem Header="الحسابات">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Top" Margin="4,6,4,8" Foreground="#5B6B7A" TextWrapping="Wrap"
+                                       Text="ذمم العملاء والموردين تُدخل من تبويبيهم (بالاسم). المخزون: إذا أدخلت كميات أول المدة بتكلفتها من شاشة المخزون فلا تدخل قيمته هنا مرة ثانية."/>
+                            <DataGrid x:Name="AccountsGrid" Style="{StaticResource AppModernDataGridStyle}"
+                                      AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" SelectionUnit="Cell">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="الرمز" Width="140" IsReadOnly="True" Binding="{Binding Code}"/>
+                                    <DataGridTextColumn Header="الحساب" Width="*" IsReadOnly="True" Binding="{Binding Name}"/>
+                                    <DataGridTextColumn Header="مدين" Width="160" EditingElementStyle="{StaticResource AmountEditStyle}"
+                                                        Binding="{Binding Debit, Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat=N3}"/>
+                                    <DataGridTextColumn Header="دائن" Width="160" EditingElementStyle="{StaticResource AmountEditStyle}"
+                                                        Binding="{Binding Credit, Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat=N3}"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </DockPanel>
+                    </TabItem>
+                    <TabItem Header="العملاء">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Top" Margin="4,6,4,8" Foreground="#5B6B7A"
+                                       Text="مدين = المبلغ اللي على العميل لنا. دائن = رصيد للعميل عندنا."/>
+                            <DataGrid x:Name="CustomersGrid" Style="{StaticResource AppModernDataGridStyle}"
+                                      AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" SelectionUnit="Cell">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="العميل" Width="*" IsReadOnly="True" Binding="{Binding Name}"/>
+                                    <DataGridTextColumn Header="مدين" Width="160" EditingElementStyle="{StaticResource AmountEditStyle}"
+                                                        Binding="{Binding Debit, Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat=N3}"/>
+                                    <DataGridTextColumn Header="دائن" Width="160" EditingElementStyle="{StaticResource AmountEditStyle}"
+                                                        Binding="{Binding Credit, Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat=N3}"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </DockPanel>
+                    </TabItem>
+                    <TabItem Header="الموردين">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Top" Margin="4,6,4,8" Foreground="#5B6B7A"
+                                       Text="دائن = المبلغ اللي للمورد علينا. مدين = دفعة مقدمة للمورد."/>
+                            <DataGrid x:Name="SuppliersGrid" Style="{StaticResource AppModernDataGridStyle}"
+                                      AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" SelectionUnit="Cell">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="المورد" Width="*" IsReadOnly="True" Binding="{Binding Name}"/>
+                                    <DataGridTextColumn Header="مدين" Width="160" EditingElementStyle="{StaticResource AmountEditStyle}"
+                                                        Binding="{Binding Debit, Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat=N3}"/>
+                                    <DataGridTextColumn Header="دائن" Width="160" EditingElementStyle="{StaticResource AmountEditStyle}"
+                                                        Binding="{Binding Credit, Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat=N3}"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </DockPanel>
+                    </TabItem>
+                </TabControl>
+            </Border>
+        </Grid>
+
+        <Border Grid.Row="2" Margin="24,0,24,24" Style="{StaticResource AppCardBorderStyle}" Padding="18">
+            <DockPanel LastChildFill="False">
+                <StackPanel DockPanel.Dock="Right" Orientation="Vertical" VerticalAlignment="Center">
+                    <TextBlock x:Name="TotalsTextBlock" FontWeight="SemiBold" FontSize="15"/>
+                    <TextBlock x:Name="DifferenceTextBlock" Margin="0,4,0,0" Foreground="#5B6B7A"/>
+                </StackPanel>
+                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+                    <StackPanel Orientation="Horizontal">
+                        <Button Width="170" Margin="0,0,10,0" Style="{StaticResource AppHeroButtonStyle}" Click="PostBtn_Click">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                <fa:ImageAwesome Icon="Check" Width="16" Height="16" Margin="0,0,8,0"
+                                                 Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                                <TextBlock Text="ترحيل الأرصدة"/>
+                            </StackPanel>
+                        </Button>
+                        <Button help:HelpIcon.Text="يرحّل كل الأرصدة المدخلة كقيد واحد بتاريخ الأرصدة.&#x0a;للتصحيح: اعكس القيد من (سجل القيود) ثم أدخل الأرصدة من جديد."/>
+                    </StackPanel>
+                    <Button Width="120" Style="{StaticResource AppSecondaryButtonStyle}" Click="BackBtn_Click">
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                            <fa:ImageAwesome Icon="ArrowRight" Width="16" Height="16" Margin="0,0,8,0"
+                                             Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                            <TextBlock Text="رجوع"/>
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+    </Grid>
+</Window>

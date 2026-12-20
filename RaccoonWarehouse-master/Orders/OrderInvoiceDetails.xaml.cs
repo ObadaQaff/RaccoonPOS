@@ -289,7 +289,7 @@ namespace RaccoonWarehouse.Orders
 
         private void UpdateInvoiceFinancialDetails(InvoiceReadDto invoice)
         {
-            CreatedDateText.Text = invoice.CreatedDate.ToString("yyyy-MM-dd HH:mm");
+            CreatedDateText.Text = invoice.CreatedDate.ToString("yyyy-MM-dd hh:mm tt", System.Globalization.CultureInfo.InvariantCulture);
             var payments = (invoice.Payments ?? Array.Empty<InvoicePaymentReadDto>())
                 .Where(payment => payment.Amount > 0m)
                 .ToList();

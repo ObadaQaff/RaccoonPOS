@@ -114,13 +114,20 @@ namespace RaccoonWarehouse.Navigation
         {
             var app = (App)System.Windows.Application.Current;
 
-            using var scope = app.ServiceProvider.CreateScope();
-            var window = scope.ServiceProvider.GetRequiredService<T>();
+            var scope = app.ServiceProvider.CreateScope();
+            try
+            {
+                var window = scope.ServiceProvider.GetRequiredService<T>();
 
-            ApplySize(window, size);
-            init?.Invoke(window);
+                ApplySize(window, size);
+                init?.Invoke(window);
 
-            window.ShowDialog();
+                window.ShowDialog();
+            }
+            finally
+            {
+                DisposeLater(scope);
+            }
         }
 
         public static async Task ShowDialogAsync<T>(
@@ -130,14 +137,35 @@ namespace RaccoonWarehouse.Navigation
         {
             var app = (App)System.Windows.Application.Current;
 
-            using var scope = app.ServiceProvider.CreateScope();
-            var window = scope.ServiceProvider.GetRequiredService<T>();
+            var scope = app.ServiceProvider.CreateScope();
+            try
+            {
+                var window = scope.ServiceProvider.GetRequiredService<T>();
 
-            ApplySize(window, size);
-            if (initAsync != null)
-                await initAsync(window);
+                ApplySize(window, size);
+                if (initAsync != null)
+                    await initAsync(window);
 
-            window.ShowDialog();
+                window.ShowDialog();
+            }
+            finally
+            {
+                DisposeLater(scope);
+            }
+        }
+
+        /// <summary>
+        /// A dialog may still be loading data when the user closes it. Disposing its scope at once made the
+        /// running query fail with ObjectDisposedException, so the DbContext is released a little later
+        /// (same idea as ScopedWindowFactory).
+        /// </summary>
+        private static void DisposeLater(IServiceScope scope)
+        {
+            _ = Task.Delay(TimeSpan.FromSeconds(30)).ContinueWith(_ =>
+            {
+                try { scope.Dispose(); }
+                catch { /* nothing useful to do while releasing a closed dialog */ }
+            }, TaskScheduler.Default);
         }
 
         // ==========================

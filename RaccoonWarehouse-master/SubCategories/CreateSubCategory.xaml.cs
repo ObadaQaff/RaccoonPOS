@@ -2,6 +2,8 @@ using Microsoft.Extensions.DependencyInjection;
 using RaccoonWarehouse.Application.Service.Categories;
 using RaccoonWarehouse.Application.Service.SubCategories;
 using RaccoonWarehouse.Common.Loading;
+using RaccoonWarehouse.Core.Permissions;
+using PermissionOperation = RaccoonWarehouse.Domain.Enums.PermissionOperation;
 using RaccoonWarehouse.Helpers.Localization;
 using RaccoonWarehouse;
 using System;
@@ -23,17 +25,23 @@ namespace RaccoonWarehouse.SubCategories
         private bool _isLoaded;
         private int? _preferredParentCategoryId;
 
+        private const string PermissionArea = "Inventory.Categories";
+        private readonly IPermissionService _permissions;
+
         public CreateSubCategory(
             ICategoryService categoryService,
             ISubCategoryService subCategoryService,
-            ILoadingService loadingService)
+            ILoadingService loadingService,
+            IPermissionService permissions)
         {
+            _permissions = permissions;
             _categoryService = categoryService;
             _subCategoryService = subCategoryService;
             _loadingService = loadingService;
 
             InitializeComponent();
             UiText.ApplyWindow(this);
+            if (!_permissions.Can(PermissionArea, PermissionOperation.Create)) CreateSubCategoryBtn.Visibility = Visibility.Collapsed;
             Loaded += CreateSubCategory_Loaded;
         }
 
@@ -106,8 +114,18 @@ namespace RaccoonWarehouse.SubCategories
             return true;
         }
 
+        private bool EnsureAllowed(PermissionOperation operation)
+        {
+            if (_permissions.Can(PermissionArea, operation)) return true;
+            MessageBox.Show(
+                UiText.T("ليس لديك صلاحية لتنفيذ هذه العملية.", "You do not have permission to perform this operation."),
+                UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+
         private async Task CreateSubCategoryAsync(bool closeAfterSuccess)
         {
+            if (!EnsureAllowed(PermissionOperation.Create)) return;
             if (!ValidateRequiredFields())
             {
                 return;

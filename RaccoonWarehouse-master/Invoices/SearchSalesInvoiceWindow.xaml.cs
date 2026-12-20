@@ -8,10 +8,13 @@ using RaccoonWarehouse.Domain.Enums;
 using RaccoonWarehouse.Domain.Products.DTOs;
 using RaccoonWarehouse.Domain.Users.DTOs;
 using RaccoonWarehouse.Helpers.Localization;
+using RaccoonWarehouse.Helpers;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace RaccoonWarehouse.Invoices
 {
@@ -27,6 +30,7 @@ namespace RaccoonWarehouse.Invoices
         private readonly bool? _isSal = true;
         private readonly bool? _isPOS;
         private readonly ILoadingService _loadingService = new LoadingService();
+        private CancellationTokenSource? _customerFilterCts;
         private bool _isBusy;
         public InvoiceReadDto? Result { get; private set; }
 
@@ -42,6 +46,7 @@ namespace RaccoonWarehouse.Invoices
 
             InitializeComponent();
             UiText.ApplyWindow(this);
+            SupplierComboBoxSearch.Attach(CustomerTxt);
             ResultsGrid.Columns.Add(new DataGridTextColumn
             {
                 Header = UiText.T("الحالة / Status", "Status"),
@@ -53,7 +58,7 @@ namespace RaccoonWarehouse.Invoices
             _stockService = stockService;
             _userService = userService;
             _allUsers = users?.GroupBy(x => x.Id).Select(x => x.First()).ToList() ?? new();
-            CustomerTxt.ItemsSource = _allUsers;
+            SupplierComboBoxSearch.SetItems(CustomerTxt, _allUsers);
             _isSal = isSal;
             _isPOS = isPOS;
             if (_isPOS == true)
@@ -91,16 +96,12 @@ namespace RaccoonWarehouse.Invoices
         private void CustomerTxt_PreviewTextInput(object sender, TextCompositionEventArgs e)
         {
             CustomerTxt.SelectedItem = null;
-            Dispatcher.BeginInvoke(new Action(() => FilterUserList(CustomerTxt.Text)), System.Windows.Threading.DispatcherPriority.Input);
         }
 
         private void CustomerTxt_KeyUp(object sender, KeyEventArgs e)
         {
             if (e.Key == Key.Back || e.Key == Key.Delete)
-            {
                 CustomerTxt.SelectedItem = null;
-                FilterUserList(CustomerTxt.Text);
-            }
         }
 
         private void FilterUserList(string text)
@@ -165,13 +166,30 @@ namespace RaccoonWarehouse.Invoices
 
             e.Handled = true;
         }
-        private void CustomerTxt_TextChanged(object sender, TextChangedEventArgs e)
+        private async void CustomerTxt_TextChanged(object sender, TextChangedEventArgs e)
         {
             if (_isFilteringUsers || _isNavigatingUserChoices || CustomerTxt.Template.FindName("PART_EditableTextBox", CustomerTxt) is not TextBox textBox)
                 return;
 
             var typedText = textBox.Text ?? string.Empty;
             var filterText = typedText.Trim();
+            _customerFilterCts?.Cancel();
+            _customerFilterCts?.Dispose();
+            _customerFilterCts = new CancellationTokenSource();
+            var cancellationToken = _customerFilterCts.Token;
+
+            try
+            {
+                await Task.Delay(300, cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+
+            if (cancellationToken.IsCancellationRequested || !IsLoaded)
+                return;
+
             _isFilteringUsers = true;
             try
             {
@@ -181,7 +199,8 @@ namespace RaccoonWarehouse.Invoices
                     : _allUsers.Where(x => x.Name.Contains(filterText, StringComparison.CurrentCultureIgnoreCase)).ToList();
                 CustomerTxt.IsDropDownOpen = true;
                 textBox.Text = typedText;
-                textBox.CaretIndex = textBox.Text.Length;
+                textBox.SelectionStart = textBox.Text.Length;
+                textBox.SelectionLength = 0;
             }
             finally { _isFilteringUsers = false; }
         }

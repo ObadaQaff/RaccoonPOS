@@ -62,7 +62,7 @@
                     <DataGridTextColumn x:Name="InvoiceNumberColumn" Header="Invoice" Binding="{Binding InvoiceNumber}" Width="110"/>
                     <DataGridTextColumn x:Name="DateColumn" Header="Date" Binding="{Binding Date, StringFormat=yyyy-MM-dd}" Width="125"/>
                     <DataGridTextColumn x:Name="CustomerColumn" Header="Customer" Binding="{Binding CustomerName}" Width="190"/>
-                    <DataGridTextColumn x:Name="CashierColumn" Header="Cashier" Binding="{Binding CashierName}" Width="150"/>
+                    <DataGridTextColumn x:Name="CashierColumn" Header="Pharmacist" Binding="{Binding CashierName}" Width="150"/>
                     <DataGridTextColumn x:Name="InvoiceTotalColumn" Header="Invoice total" Binding="{Binding InvoiceTotal, StringFormat=N2}" Width="135"/>
                     <DataGridTextColumn x:Name="CashColumn" Header="Cash" Binding="{Binding CashAmount, StringFormat=N2}" Width="115"/>
                     <DataGridTextColumn x:Name="VisaColumn" Header="Visa" Binding="{Binding VisaAmount, StringFormat=N2}" Width="115"/>

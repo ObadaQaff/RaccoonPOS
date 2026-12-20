@@ -18,6 +18,8 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Threading;
+using RaccoonWarehouse.Helpers.Printing;
+using RaccoonWarehouse.Helpers.Reports;
 
 namespace RaccoonWarehouse.Stocks.Reports;
 
@@ -129,73 +131,31 @@ public partial class LowStockReport : Window
     private void ExportExcel_Click(object sender, RoutedEventArgs e)
     {
         if (_busy || !_ready) return;
+        AccountingReportExporter.Show(PreviewAction.Excel, BuildReport, this);
+    }
+
+    private ReportData BuildReport()
+    {
         var rows = LowStockGrid.Items.OfType<LowStockDto>().ToList();
-        if (rows.Count == 0) return;
-        try
-        {
-            var dialog = new SaveFileDialog
-            {
-                Filter = "Excel Workbook (*.xlsx)|*.xlsx", DefaultExt = ".xlsx", AddExtension = true,
-                FileName = $"LowStock_{DateTime.Now:yyyyMMdd_HHmmss}.xlsx"
-            };
-            if (dialog.ShowDialog(this) != true) return;
-            SetBusy(true);
-            using var workbook = new XLWorkbook();
-            var sheet = workbook.Worksheets.Add("Low Stock");
-            sheet.RightToLeft = !UiText.IsEnglish;
-            sheet.Cell(1, 1).Value = UiText.T("بضائع تحت الحد الأدنى", "Below minimum stock");
-            sheet.Cell(1, 1).Style.Font.Bold = true;
-            sheet.Cell(2, 1).Value = UiText.T("المورد", "Supplier");
-            var supplierId = SelectedSupplierId();
-            sheet.Cell(2, 2).Value = supplierId.HasValue
+        var supplierId = SelectedSupplierId();
+        var report = new ReportData { Title = UiText.T("بضائع تحت الحد الأدنى", "Below minimum stock"), FileName = "LowStock" }
+            .AddInfo(UiText.T("المورد", "Supplier"), supplierId.HasValue
                 ? _suppliers.FirstOrDefault(x => x.Id == supplierId)?.Name ?? SupplierComboBox.Text
-                : UiText.T("الكل", "All suppliers");
-            sheet.Cell(3, 1).Value = UiText.T("اسم الصنف", "Product name");
-            sheet.Cell(3, 2).Value = ProductNameTextBox.Text.Trim();
-            sheet.Cell(4, 1).Value = UiText.T("الباركود", "Barcode");
-            sheet.Cell(4, 2).Style.NumberFormat.Format = "@";
-            sheet.Cell(4, 2).Value = BarcodeTextBox.Text.Trim();
-            sheet.Cell(5, 1).Value = UiText.T("تاريخ التصدير", "Exported at");
-            sheet.Cell(5, 2).Value = DateTime.Now;
-            sheet.Cell(5, 2).Style.DateFormat.Format = "yyyy-mm-dd hh:mm";
-            string[] headers = {
-                UiText.T("الباركود", "Barcode"), UiText.T("اسم الصنف", "Product name"),
-                UiText.T("المورد", "Supplier"), UiText.T("الوحدة", "Unit"),
-                UiText.T("الكمية الحالية", "Current quantity"), UiText.T("أقرب انتهاء", "Nearest expiry"),
-                UiText.T("الحد الأدنى", "Minimum quantity"), UiText.T("النقص", "Shortage")
-            };
-            for (var col = 0; col < headers.Length; col++) sheet.Cell(7, col + 1).Value = headers[col];
-            var number = 8;
-            foreach (var row in rows)
-            {
-                sheet.Cell(number, 1).Style.NumberFormat.Format = "@";
-                sheet.Cell(number, 1).Value = row.ITEMCODE ?? string.Empty;
-                sheet.Cell(number, 2).Value = row.ProductName ?? string.Empty;
-                sheet.Cell(number, 3).Value = row.SupplierName ?? string.Empty;
-                sheet.Cell(number, 4).Value = row.UnitName ?? string.Empty;
-                sheet.Cell(number, 5).Value = row.CurrentQuantity;
-                if (row.NearestExpiryDate.HasValue) sheet.Cell(number, 6).Value = row.NearestExpiryDate.Value;
-                sheet.Cell(number, 7).Value = row.MinimumQuantity;
-                sheet.Cell(number, 8).Value = row.Shortage;
-                number++;
-            }
-            sheet.Range(7, 1, number - 1, 8).CreateTable();
-            sheet.Range(8, 5, number - 1, 5).Style.NumberFormat.Format = "#,##0.00";
-            sheet.Range(8, 6, number - 1, 6).Style.DateFormat.Format = "yyyy-mm-dd";
-            sheet.Range(8, 7, number - 1, 8).Style.NumberFormat.Format = "#,##0.00";
-            sheet.Columns(1, 8).AdjustToContents(7, number - 1);
-            foreach (var column in sheet.Columns(1, 8)) column.Width = Math.Min(60, Math.Max(15, column.Width));
-            sheet.SheetView.FreezeRows(7);
-            workbook.SaveAs(dialog.FileName);
-            MessageBox.Show(this, UiText.T("تم تصدير ملف Excel.", "Excel file exported.")
-                + Environment.NewLine + dialog.FileName, UiText.T("نجاح", "Success"));
-        }
-        catch (Exception ex)
+                : UiText.T("الكل", "All suppliers"))
+            .AddInfo(UiText.T("اسم الصنف", "Product name"), ProductNameTextBox.Text)
+            .AddInfo(UiText.T("الباركود", "Barcode"), BarcodeTextBox.Text);
+        string[] headers =
         {
-            MessageBox.Show(this, UiText.T("تعذر تصدير ملف Excel.", "Failed to export the Excel file.")
-                + Environment.NewLine + ex.Message, UiText.T("خطأ", "Error"));
-        }
-        finally { SetBusy(false); }
+            UiText.T("الباركود", "Barcode"), UiText.T("اسم الصنف", "Product name"),
+            UiText.T("المورد", "Supplier"), UiText.T("الوحدة", "Unit"),
+            UiText.T("الكمية الحالية", "Current quantity"), UiText.T("أقرب انتهاء", "Nearest expiry"),
+            UiText.T("الحد الأدنى", "Minimum quantity"), UiText.T("النقص", "Shortage")
+        };
+        report.Sections.Add(ReportSection.Create(headers, rows, x => new object?[]
+        {
+            x.ITEMCODE, x.ProductName, x.SupplierName, x.UnitName, x.CurrentQuantity, x.NearestExpiryDate, x.MinimumQuantity, x.Shortage
+        }));
+        return report;
     }
 
     private async void LowStockReport_Loaded(object sender, RoutedEventArgs e)
