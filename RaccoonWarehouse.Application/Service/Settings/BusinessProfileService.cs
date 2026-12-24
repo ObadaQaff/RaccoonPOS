@@ -9,7 +9,7 @@ namespace RaccoonWarehouse.Application.Service.Settings
         /// <summary>Reads the saved profile with one query into BusinessProfile. Missing rows mean Pharmacy.</summary>
         Task LoadAsync();
 
-        Task SaveAsync(BusinessActivity activity, string? cashierTerm);
+        Task SaveAsync(BusinessActivity activity, string? cashierTerm, string? purchaseForm);
     }
 
     public class BusinessProfileService : IBusinessProfileService
@@ -25,7 +25,9 @@ namespace RaccoonWarehouse.Application.Service.Settings
         {
             var rows = await _dbContext.AppSettings
                 .AsNoTracking()
-                .Where(x => x.Key == BusinessProfile.ActivityKey || x.Key == BusinessProfile.CashierTermKey)
+                .Where(x => x.Key == BusinessProfile.ActivityKey
+                    || x.Key == BusinessProfile.CashierTermKey
+                    || x.Key == BusinessProfile.PurchaseFormKey)
                 .Select(x => new { x.Key, x.Value })
                 .ToListAsync();
 
@@ -38,9 +40,10 @@ namespace RaccoonWarehouse.Application.Service.Settings
                 : BusinessActivity.Pharmacy;
 
             BusinessProfile.Load(activity, term);
+            BusinessProfile.LoadPurchaseForm(rows.FirstOrDefault(x => x.Key == BusinessProfile.PurchaseFormKey)?.Value);
         }
 
-        public async Task SaveAsync(BusinessActivity activity, string? cashierTerm)
+        public async Task SaveAsync(BusinessActivity activity, string? cashierTerm, string? purchaseForm)
         {
             if (!BusinessProfile.IsValidCashierTerm(cashierTerm))
                 throw new ArgumentException("The seller title must be one Arabic word of at most 20 letters.");
@@ -54,8 +57,17 @@ namespace RaccoonWarehouse.Application.Service.Settings
                 BusinessProfile.NormalizeCashierTerm(cashierTerm),
                 "Custom word shown for the seller. Empty = the default of the activity.");
 
+            var purchaseFormValue = BusinessProfile.TryParsePurchaseForm(purchaseForm, out var purchaseFormStyle)
+                ? purchaseFormStyle.ToString()
+                : string.Empty;
+            await UpsertAsync(
+                BusinessProfile.PurchaseFormKey,
+                purchaseFormValue,
+                "Purchase invoice form: Pharmacy or Wholesale. Empty = follow the business activity.");
+
             await _dbContext.SaveChangesAsync();
             BusinessProfile.Load(activity, cashierTerm);
+            BusinessProfile.LoadPurchaseForm(purchaseFormValue);
         }
 
         private async Task UpsertAsync(string key, string value, string description)

@@ -354,7 +354,7 @@
                             <TextBlock Text="تفاصيل المنتجات"
                                        Style="{StaticResource HeaderText}"
                                        Margin="0"/>
-                            <TextBlock Text="تعديل مجاني يدوياً يلغي عرض البونص للسطر."
+                            <TextBlock x:Name="BonusHintText" Text="تعديل مجاني يدوياً يلغي عرض البونص للسطر."
                                        Foreground="Gray" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"/>
                         </StackPanel>
                         <Button x:Name="SearchProductButton" Content="إضافة منتج / Add Product"
@@ -565,7 +565,7 @@
                             <DataGridTextColumn x:Name="EffectiveCostColumn" Header="تكلفة الوحدة الفعلية"
                                                 Binding="{Binding EffectiveLotUnitCost, StringFormat=0.######}" IsReadOnly="True" Width="105"/>
 
-                            <DataGridTextColumn Header="مجاني"
+                            <DataGridTextColumn x:Name="FreeQuantityColumn" Header="مجاني"
                                                 Binding="{Binding FreeQuantity, StringFormat=0.######, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
                                                 Width="60"/>
 
@@ -579,7 +579,7 @@
                                                 IsReadOnly="True"
                                                 Width="85"/>
 
-                            <DataGridTextColumn Header="السعر"
+                            <DataGridTextColumn x:Name="UnitPriceColumn" Header="السعر"
                                           Binding="{Binding UnitPrice, StringFormat=0.000, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
                                                 Width="80"/>
 

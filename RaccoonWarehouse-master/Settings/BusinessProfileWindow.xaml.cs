@@ -13,6 +13,7 @@ namespace RaccoonWarehouse.Settings
         private readonly App _app;
         private BusinessActivity _savedActivity;
         private string _savedTerm = string.Empty;
+        private string _savedPurchaseForm = string.Empty;
 
         public BusinessProfileWindow(IBusinessProfileService service)
         {
@@ -31,6 +32,7 @@ namespace RaccoonWarehouse.Settings
                 "Choose the business type. The system adjusts wording and options for it. The application restarts after saving.");
             ActivityLabelTextBlock.Text = UiText.T("نوع النشاط", "Business type");
             CashierTermLabelTextBlock.Text = UiText.T("مسمى البائع (اختياري)", "Seller title (optional)");
+            PurchaseFormLabelTextBlock.Text = UiText.T("نموذج فاتورة المشتريات", "Purchase invoice form");
             SaveButton.Content = UiText.T("حفظ وإعادة التشغيل", "Save and restart");
             CancelButton.Content = UiText.T("إلغاء", "Cancel");
 
@@ -54,6 +56,19 @@ namespace RaccoonWarehouse.Settings
             ActivityComboBox.SelectedValue = _savedActivity;
             CashierTermTextBox.Text = _savedTerm;
 
+            _savedPurchaseForm = BusinessProfile.PurchaseFormIsCustom
+                ? BusinessProfile.PurchaseForm.ToString()
+                : string.Empty;
+            PurchaseFormComboBox.ItemsSource = new[]
+            {
+                new PurchaseFormOption(string.Empty, UiText.T("تلقائي حسب نوع النشاط", "Automatic, by business type")),
+                new PurchaseFormOption(nameof(PurchaseFormStyle.Pharmacy), UiText.T("نموذج الصيدلية: بونص وخصم مكافئ", "Pharmacy form: bonus and equivalent discount")),
+                new PurchaseFormOption(nameof(PurchaseFormStyle.Wholesale), UiText.T("نموذج الجملة: مجاني وخصم مباشر", "Wholesale form: free quantity and direct discount"))
+            };
+            PurchaseFormComboBox.DisplayMemberPath = nameof(PurchaseFormOption.Title);
+            PurchaseFormComboBox.SelectedValuePath = nameof(PurchaseFormOption.Value);
+            PurchaseFormComboBox.SelectedValue = _savedPurchaseForm;
+
             UpdateHint();
             UpdateSaveState();
         }
@@ -68,6 +83,14 @@ namespace RaccoonWarehouse.Settings
         }
 
         private void CashierTermTextBox_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            if (!IsLoaded)
+                return;
+
+            UpdateSaveState();
+        }
+
+        private void PurchaseFormComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (!IsLoaded)
                 return;
@@ -91,8 +114,12 @@ namespace RaccoonWarehouse.Settings
                 BusinessProfile.NormalizeCashierTerm(CashierTermTextBox.Text),
                 _savedTerm,
                 StringComparison.Ordinal);
+            var formChanged = !string.Equals(
+                PurchaseFormComboBox.SelectedValue as string ?? string.Empty,
+                _savedPurchaseForm,
+                StringComparison.Ordinal);
             SaveButton.IsEnabled = ActivityComboBox.SelectedValue is BusinessActivity selected
-                && (selected != _savedActivity || termChanged);
+                && (selected != _savedActivity || termChanged || formChanged);
         }
 
         private async void SaveButton_Click(object sender, RoutedEventArgs e)
@@ -126,7 +153,7 @@ namespace RaccoonWarehouse.Settings
             SaveButton.IsEnabled = false;
             try
             {
-                await _service.SaveAsync(activity, term);
+                await _service.SaveAsync(activity, term, PurchaseFormComboBox.SelectedValue as string);
             }
             catch (Exception ex)
             {
@@ -149,5 +176,7 @@ namespace RaccoonWarehouse.Settings
         }
 
         private sealed record ActivityOption(BusinessActivity Value, string Title);
+
+        private sealed record PurchaseFormOption(string Value, string Title);
     }
 }

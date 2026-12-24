@@ -89,6 +89,10 @@ namespace RaccoonWarehouse.Invoices
         private bool _isLoadingProducts;
         private bool _closeRequestedWhileLoading;
         private bool _isRefreshingPurchaseTotals;
+        // Wholesale purchase form: free quantity, price and a direct discount, without the Bonus (%) column.
+        private readonly bool _isWholesaleForm =
+            RaccoonWarehouse.Domain.Settings.BusinessProfile.PurchaseForm
+                == RaccoonWarehouse.Domain.Settings.PurchaseFormStyle.Wholesale;
 
         public PayInvoice(
             IStockService stockService,
@@ -124,6 +128,13 @@ namespace RaccoonWarehouse.Invoices
             // Keep legacy 1+2 bonus support in code/data, but use percentage bonus in purchase invoices.
             BonusRatioColumn.Visibility = Visibility.Collapsed;
             BonusPercentageColumn.Visibility = Visibility.Visible;
+            if (_isWholesaleForm)
+            {
+                BonusPercentageColumn.Visibility = Visibility.Collapsed;
+                BonusHintText.Text = UiText.T(
+                    "الخصم: مبلغ أو نسبة مباشرة مثل 10%. المجاني يدخل المخزون وتتوزع التكلفة على كل الكمية المستلمة.",
+                    "Discount: an amount or a direct percentage such as 10%. Free quantity enters stock and the cost is spread over all received quantity.");
+            }
             
             UiText.ApplyWindow(this);
             DataContext = this;
@@ -171,6 +182,25 @@ namespace RaccoonWarehouse.Invoices
             NewInvoiceBtn.Visibility = Visibility.Collapsed;
         }
 
+        // Wholesale reading order: quantity, free, price, discount. Runs after the grid is loaded,
+        // where setting DisplayIndex moves a column and shifts the ones after it.
+        private void ApplyWholesaleColumnOrder()
+        {
+            if (!_isWholesaleForm)
+                return;
+
+            try
+            {
+                FreeQuantityColumn.DisplayIndex = 3;
+                UnitPriceColumn.DisplayIndex = 4;
+            }
+            catch (Exception ex)
+            {
+                // The order is cosmetic; the invoice must still open with the default order.
+                RaccoonWarehouse.Common.Diagnostics.ErrorLogger.Log("PurchaseInvoice", "Apply wholesale column order", ex);
+            }
+        }
+
         private string GenerateInvoiceNumber()
         {
             return (DateTime.Now.Ticks % 90000 + 10000).ToString();
@@ -179,6 +209,7 @@ namespace RaccoonWarehouse.Invoices
         // ===================== LOAD DATA =====================
         private async void PayInvoice_Loaded(object sender, RoutedEventArgs e)
         {
+            ApplyWholesaleColumnOrder();
             var loadingShown = false;
 
             void HideLoadingIfShown()
@@ -1319,7 +1350,16 @@ namespace RaccoonWarehouse.Invoices
             foreach (var line in InvoiceLines)
             {
                 var grossLineTotal = Math.Max(0m, line.Quantity * line.UnitPrice);
-                if (line.LineDiscountIsPercentage)
+                if (line.LineDiscountIsPercentage && _isWholesaleForm)
+                {
+                    // Wholesale form: "%" is a direct percentage of the line gross.
+                    var directPercent = Math.Clamp(line.LineDiscountPercent, 0m, 100m);
+                    line.LineDiscountAmount = Math.Round(
+                        grossLineTotal * directPercent / 100m,
+                        3,
+                        MidpointRounding.AwayFromZero);
+                }
+                else if (line.LineDiscountIsPercentage)
                 {
                     var discountPercent = Math.Clamp(line.LineDiscountPercent, 0m, 100m);
                     var bonusEquivalentLineTotal = Math.Round(
@@ -1450,7 +1490,12 @@ namespace RaccoonWarehouse.Invoices
             foreach (var line in InvoiceLines)
             {
                 var grossLineTotal = Math.Max(0m, line.Quantity * line.UnitPrice);
-                var lineDiscount = line.LineDiscountIsPercentage
+                var lineDiscount = line.LineDiscountIsPercentage && _isWholesaleForm
+                    ? Math.Round(
+                        grossLineTotal * Math.Clamp(line.LineDiscountPercent, 0m, 100m) / 100m,
+                        3,
+                        MidpointRounding.AwayFromZero)
+                    : line.LineDiscountIsPercentage
                     ? grossLineTotal - Math.Round(
                         grossLineTotal / (1m + Math.Clamp(line.LineDiscountPercent, 0m, 100m) / 100m),
                         3,
