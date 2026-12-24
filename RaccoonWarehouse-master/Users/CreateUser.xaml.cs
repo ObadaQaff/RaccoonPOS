@@ -48,8 +48,16 @@ namespace RaccoonWarehouse
             UiText.ApplyWindow(this);
             CreateBtn.Content = UiText.T("إنشاء الحساب", "Create Account");
 
-            Role.ItemsSource = Enum.GetValues(typeof(UserRole));
+            Role.ItemsSource = Enum.GetValues<UserRole>()
+                .Where(RaccoonWarehouse.Domain.Settings.BusinessProfile.IsRoleOffered)
+                .ToArray();
             Role.SelectedIndex = 0;
+            if (!RaccoonWarehouse.Domain.Settings.BusinessProfile.OffersMedicalParties)
+            {
+                DoctorRoleRadio.Visibility = Visibility.Collapsed;
+                PharmacyRoleRadio.Visibility = Visibility.Collapsed;
+                WarehouseRoleRadio.Visibility = Visibility.Collapsed;
+            }
             CreditStatus.ItemsSource = Enum.GetValues(typeof(RaccoonWarehouse.Domain.Enums.CreditStatus));
             CreditStatus.SelectedItem = RaccoonWarehouse.Domain.Enums.CreditStatus.Active;
             CurrentBalance.Text = "0.00";

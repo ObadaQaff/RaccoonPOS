@@ -11,6 +11,16 @@ namespace RaccoonWarehouse.Domain.Settings
         DrugWarehouse = 3
     }
 
+    /// <summary>Layout and discount rule of the purchase invoice screen.</summary>
+    public enum PurchaseFormStyle
+    {
+        /// <summary>Bonus (%) column; a "%" line discount is the equivalent discount, gross / (1 + p/100).</summary>
+        Pharmacy = 0,
+
+        /// <summary>Free quantity, price, discount; a "%" line discount is a direct percentage of the line.</summary>
+        Wholesale = 1
+    }
+
     /// <summary>
     /// The kind of business this database serves. Loaded once at startup, before the login window.
     /// Screens ask this class about a term or a feature; they never branch on the activity themselves.
@@ -20,6 +30,7 @@ namespace RaccoonWarehouse.Domain.Settings
     {
         public const string ActivityKey = "Business.ActivityType";
         public const string CashierTermKey = "Business.CashierTerm";
+        public const string PurchaseFormKey = "Purchases.FormStyle";
         public const string PharmacyCashierTerm = "صيدلي";
         public const string GenericCashierTerm = "كاشير";
 
@@ -31,6 +42,10 @@ namespace RaccoonWarehouse.Domain.Settings
         private static readonly Regex EnglishCashier = new(
             @"(?<![A-Za-z])[Pp]harmacist(?=s?(?![A-Za-z]))", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
+        // The plural with any prefix: "الصيادلة", "للصيادلة".
+        private static readonly Regex ArabicCashierPlural = new(
+            @"صيادلة(?![\u0621-\u064A])", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
         public static BusinessActivity Activity { get; private set; } = BusinessActivity.Pharmacy;
 
         /// <summary>The word shown for the person who sells, without the definite article.</summary>
@@ -38,8 +53,55 @@ namespace RaccoonWarehouse.Domain.Settings
 
         public static bool ReplacesCashierTerm { get; private set; }
 
+        /// <summary>The purchase invoice form in use. Screens read this; they never look at the activity.</summary>
+        public static PurchaseFormStyle PurchaseForm { get; private set; } = PurchaseFormStyle.Pharmacy;
+
+        /// <summary>True when the form was chosen in the settings instead of following the activity.</summary>
+        public static bool PurchaseFormIsCustom { get; private set; }
+
+        public static PurchaseFormStyle DefaultPurchaseForm(BusinessActivity activity)
+            => activity is BusinessActivity.Wholesale or BusinessActivity.Supermarket
+                ? PurchaseFormStyle.Wholesale
+                : PurchaseFormStyle.Pharmacy;
+
+        /// <summary>Empty or unknown text means: follow the activity. Call it after Load.</summary>
+        public static void LoadPurchaseForm(string? savedValue)
+        {
+            PurchaseFormIsCustom = TryParsePurchaseForm(savedValue, out var parsed);
+            PurchaseForm = PurchaseFormIsCustom ? parsed : DefaultPurchaseForm(Activity);
+        }
+
+        public static bool TryParsePurchaseForm(string? value, out PurchaseFormStyle style)
+        {
+            style = PurchaseFormStyle.Pharmacy;
+            return !string.IsNullOrWhiteSpace(value)
+                && Enum.TryParse(value.Trim(), ignoreCase: true, out style)
+                && Enum.IsDefined(style);
+        }
+
+        /// <summary>Plural of the seller word, without the definite article: كاشيرات، بائعين.</summary>
+        public static string CashierPluralTerm { get; private set; } = "صيادلة";
+
+        public static string PluralOf(string cashierTerm) => cashierTerm switch
+        {
+            PharmacyCashierTerm => "صيادلة",
+            GenericCashierTerm => "كاشيرات",
+            _ => cashierTerm + "ين"
+        };
+
         public static string DefaultProductCategoryName =>
             Activity is BusinessActivity.Pharmacy or BusinessActivity.DrugWarehouse ? "مواد الصيدلية" : "أصناف عامة";
+
+        /// <summary>Doctor, pharmacy and drug-warehouse accounts are offered only in medical activities.</summary>
+        public static bool OffersMedicalParties =>
+            Activity is BusinessActivity.Pharmacy or BusinessActivity.DrugWarehouse;
+
+        /// <summary>False for an account type that this activity does not offer in lists and filters.</summary>
+        public static bool IsRoleOffered(RaccoonWarehouse.Domain.Enums.UserRole role)
+            => OffersMedicalParties
+               || role is not (RaccoonWarehouse.Domain.Enums.UserRole.Doctor
+                   or RaccoonWarehouse.Domain.Enums.UserRole.Pharmacy
+                   or RaccoonWarehouse.Domain.Enums.UserRole.PharmaceuticalWarehouse);
 
         public static string DefaultCashierTerm(BusinessActivity activity)
             => activity == BusinessActivity.Pharmacy ? PharmacyCashierTerm : GenericCashierTerm;
@@ -49,7 +111,10 @@ namespace RaccoonWarehouse.Domain.Settings
             var term = NormalizeCashierTerm(customCashierTerm);
             Activity = activity;
             CashierTerm = term.Length > 0 ? term : DefaultCashierTerm(activity);
+            CashierPluralTerm = PluralOf(CashierTerm);
             ReplacesCashierTerm = !string.Equals(CashierTerm, PharmacyCashierTerm, StringComparison.Ordinal);
+            if (!PurchaseFormIsCustom)
+                PurchaseForm = DefaultPurchaseForm(activity);
         }
 
         public static string NormalizeCashierTerm(string? value)
@@ -84,6 +149,8 @@ namespace RaccoonWarehouse.Domain.Settings
                 return text;
 
             var result = text;
+            if (result.Contains("صيادل", StringComparison.Ordinal))
+                result = ArabicCashierPlural.Replace(result, CashierPluralTerm);
             if (result.Contains("صيدل", StringComparison.Ordinal))
                 result = ArabicCashier.Replace(result, CashierTerm);
             if (result.Contains("harmacist", StringComparison.Ordinal))

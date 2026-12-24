@@ -32,6 +32,14 @@ namespace RaccoonWarehouse
             _userSession = userSession;
             _permissions = permissions;
             InitializeComponent();
+            if (!RaccoonWarehouse.Domain.Settings.BusinessProfile.OffersMedicalParties)
+            {
+                foreach (var item in RoleFilterComboBox.Items.OfType<ComboBoxItem>())
+                {
+                    if (item.Tag is "Doctor" or "Pharmacy" or "PharmaceuticalWarehouse")
+                        item.Visibility = Visibility.Collapsed;
+                }
+            }
             UiText.ApplyWindow(this);
             CreateUserBtn.Visibility =
                 UserPartyPermissions.Can(_permissions, UserRole.Customer, PermissionOperation.Create)

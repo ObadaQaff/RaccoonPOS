@@ -48,7 +48,7 @@ namespace RaccoonWarehouse.Navigation.Modules
                                 new ModuleActionDefinition("Reports.CreditSales", "تقرير مبيعات الآجل"),
                                 new ModuleActionDefinition("Reports.InvoiceProfit", "تحليل ربحية الفواتير"),
                                 new ModuleActionDefinition("Reports.InvoiceCostRepairPreview", "معاينة إصلاح تكاليف الفواتير"),
-                                new ModuleActionDefinition("Reports.ShiftSummary", "لوحة الصيادلة"),
+                                new ModuleActionDefinition("Reports.ShiftSummary", UiText.T("لوحة الصيادلة", "Pharmacists Board")),
                                 new ModuleActionDefinition("Reports.PaymentsReceipts", UiText.T("تقرير المدفوعات والمقبوضات", "Payments and Receipts Report")),
                                 new ModuleActionDefinition("Reports.InvoicePaymentMethods", UiText.T("تقرير طرق دفع الفواتير", "Invoice Payment Methods Report"))
                             }),

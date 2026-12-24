@@ -22,7 +22,7 @@ public static class PermissionAreaRegistry
         Child("Sales.SalesReports.Sales", "تقرير المبيعات", "Sales Report", "Sales.SalesReports"),
         Child("Sales.SalesReports.CreditSales", "تقرير مبيعات الآجل", "Credit Sales Report", "Sales.SalesReports"),
         Child("Sales.SalesReports.InvoiceProfit", "تحليل ربحية الفواتير", "Invoice Profitability", "Sales.SalesReports"),
-        Child("Sales.SalesReports.ShiftSummary", "لوحة الصيادلة", "Pharmacists Board", "Sales.SalesReports"),
+        Child("Sales.SalesReports.ShiftSummary", RaccoonWarehouse.Domain.Settings.BusinessProfile.ApplyTerms("لوحة الصيادلة"), RaccoonWarehouse.Domain.Settings.BusinessProfile.ApplyTerms("Pharmacists Board"), "Sales.SalesReports"),
         Child("Sales.SalesReports.PaymentsReceipts", "تقرير المدفوعات والمقبوضات", "Payments and Receipts Report", "Sales.SalesReports"),
         Child("Sales.SalesReports.InvoicePaymentMethods", "تقرير طرق دفع الفواتير", "Invoice Payment Methods Report", "Sales.SalesReports"),
 

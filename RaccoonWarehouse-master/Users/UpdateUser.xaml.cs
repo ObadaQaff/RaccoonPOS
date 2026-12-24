@@ -85,7 +85,10 @@ namespace RaccoonWarehouse
                 CreditDays.Text = _user.CreditDays.ToString();
                 CurrentBalance.Text = _user.CurrentBalance.ToString("0.00");
                 CreditStatus.SelectedItem = _user.CreditStatus;
-                Role.ItemsSource = Enum.GetValues(typeof(UserRole));
+                // An account that already has a hidden type keeps it in the list.
+                Role.ItemsSource = Enum.GetValues<UserRole>()
+                    .Where(role => RaccoonWarehouse.Domain.Settings.BusinessProfile.IsRoleOffered(role) || role == _user.Role)
+                    .ToArray();
                 Role.SelectedItem = _user.Role;
                 await SalesRegionOption.FillAsync(_delegateSetup, SalesRegionCombo, SalesRegionPanel, _user.SalesRegionId);
             }
