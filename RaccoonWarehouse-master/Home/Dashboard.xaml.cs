@@ -40,6 +40,7 @@ using RaccoonWarehouse.Settings;
 using System.Linq;
 using RaccoonWarehouse.Common.Loading;
 using RaccoonWarehouse.Core.Modules;
+using RaccoonWarehouse.Insurance;
 using RaccoonWarehouse.Navigation.Modules;
 using RaccoonWarehouse.Domain.Enums;
 using RaccoonWarehouse.Domain.Settings;
@@ -356,31 +357,19 @@ namespace RaccoonWarehouse
             var definition = await _dashboardModules.GetDefinitionAsync("PurchaseOrders");
             if (!definition.Groups.Any(group => group.Actions.Count > 0)) return;
             var sessionId = _userSession.SessionId;
-            var dialog = new Window
+            var dialog = new EmployeePurchasingWindow(definition, async actionKey =>
             {
-                Owner = this, Title = UiText.T("إدارة المشتريات", "Purchasing"),
-                Width = 650, Height = 650, WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                FlowDirection = UiText.CurrentFlowDirection
+                // Session ended or switched: close the launcher.
+                if (!_userSession.IsLoggedIn || _userSession.SessionId != sessionId) return false;
+                // Re-check permissions on every click (they may have changed since opening).
+                var current = await _dashboardModules.GetDefinitionAsync("PurchaseOrders");
+                if (!current.Groups.SelectMany(x => x.Actions).Any(x => x.Key == actionKey)) return true;
+                await ExecuteDashboardActionAsync(actionKey);
+                return true;
+            })
+            {
+                Owner = this
             };
-            var panel = new StackPanel { Margin = new Thickness(24) };
-            foreach (var group in definition.Groups)
-            {
-                panel.Children.Add(new TextBlock { Text = group.Title, FontWeight = FontWeights.Bold, FontSize = 18, Margin = new Thickness(0, 10, 0, 8) });
-                foreach (var action in group.Actions)
-                {
-                    var button = new Button { Content = action.DisplayLabel, Margin = new Thickness(0, 0, 0, 8), Padding = new Thickness(14), HorizontalContentAlignment = HorizontalAlignment.Stretch };
-                    button.SetResourceReference(StyleProperty, "AppFormButtonStyle");
-                    button.Click += async (_, _) =>
-                    {
-                        if (!_userSession.IsLoggedIn || _userSession.SessionId != sessionId) { dialog.Close(); return; }
-                        var current = await _dashboardModules.GetDefinitionAsync("PurchaseOrders");
-                        if (!current.Groups.SelectMany(x => x.Actions).Any(x => x.Key == action.Key)) return;
-                        await ExecuteDashboardActionAsync(action.Key);
-                    };
-                    panel.Children.Add(button);
-                }
-            }
-            dialog.Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
             dialog.ShowDialog();
         }
 
@@ -391,10 +380,15 @@ namespace RaccoonWarehouse
                 _loadingService.Show();
                 UiText.ApplyWindow(this);
                 ApplyAppearance(await _appearanceService.GetAsync());
-                RestoreChatPanel();
+                StartChatHint();
                 if (UsesEmployeeWorkspace)
                 {
                     await _employeeWorkspace.RefreshAsync();
+                    _loadingService.Hide();
+                    await ShowExpiredLotsAlertAsync();
+                    // No check reminders here: this workspace does not have the checks screen.
+                    await StartTaskNotificationsAsync();
+                    await StartAnnouncementsAsync();
                     return;
                 }
                 PurchaseManagementText.Text = UiText.T("إدارة المشتريات", "Purchase Management");
@@ -406,6 +400,7 @@ namespace RaccoonWarehouse
                 await RefreshEmployeesHrNavigationAsync();
                 await RefreshDelegatesNavigationAsync();
                 RefreshMyProfileNavigation();
+                RefreshInsuranceNavigation();
 
                 _knownPendingCartIds.Clear();
                 _unreadPendingCartIds.Clear();
@@ -417,6 +412,7 @@ namespace RaccoonWarehouse
                 NavLabel.Text = UiText.T("مساحة الإدارة", "Management workspace");
                 TradeLabel.Text = UiText.T("المبيعات والمشتريات", "Sales and purchases");
                 StockLabel.Text = UiText.T("المخزون", "Inventory");
+                InsuranceLabel.Text = UiText.T("التأمين", "Insurance");
                 TeamLabel.Text = UiText.T("الفريق والمهام", "Team and tasks");
                 DelegatesLabel.Text = UiText.T("المندوبون", "Delegates");
                 EmployeesHrGroupLabel.Text = UiText.T("الموظفون والموارد البشرية", "Employees & HR");
@@ -444,6 +440,9 @@ namespace RaccoonWarehouse
             }
 
             await ShowExpiredLotsAlertAsync();
+            await StartCheckRemindersAsync();
+            await StartTaskNotificationsAsync();
+            await StartAnnouncementsAsync();
 
             if (BoxPendingOrdersPollingEnabled)
             {
@@ -521,7 +520,10 @@ namespace RaccoonWarehouse
 
             try
             {
-                var role = _userSession.CurrentUser?.Role;
+                // The alert follows the expiring-stock report permission, not the user's role.
+                var permissions = ((App)System.Windows.Application.Current).ServiceProvider.GetRequiredService<IPermissionService>();
+                if (!permissions.HasPermission("Inventory.StockReports.ExpiringStock", PermissionLevel.View))
+                    return;
 
                 if (!await _stockService.HasExpiredStockAsync())
                     return;
@@ -1050,6 +1052,7 @@ namespace RaccoonWarehouse
                 SalesDashboardModule.Key,
                 AccountingDashboardModule.Key,
                 HrDashboardModule.Key, // empty when HR is disabled or not permitted
+                "Insurance", // empty when insurance is not permitted
                 DelegatesDashboardModule.Key // empty when the delegate system is off or not permitted
             };
 
@@ -1115,6 +1118,11 @@ namespace RaccoonWarehouse
             ["Delegates.Performance"] = ("المبيعات والتحصيل مقابل الأهداف والعمولة المحسوبة لفترة", "Sales and collections against targets, with commission, over a period"),
             ["Delegates.VisitsReport"] = ("كل زيارة: الوقت، العميل، النتيجة، والملاحظات", "Every visit: time, customer, outcome and notes"),
             ["Delegates.SalesReport"] = ("فواتير ومرتجعات كل مندوب خلال فترة مع الصافي", "Each delegate's invoices and returns over a period, with the net"),
+            ["Insurance.Reports.Sales"] = ("فواتير التأمين وحصة المريض وحصة الشركة", "Insurance invoices with patient and insurer shares"),
+            ["Insurance.Reports.Companies"] = ("المقدم والمعتمد والمرفوض والمتبقي لكل شركة", "Submitted, approved, rejected and outstanding per company"),
+            ["Insurance.Reports.Aging"] = ("المستحق على كل شركة تأمين حسب عمره بالأيام", "What each insurer owes, split by age in days"),
+            ["Insurance.Reports.Rejections"] = ("المطالبات المرفوضة أو المخصوم منها مع السبب", "Rejected or reduced claims with the reason"),
+            ["Insurance.Reports.Payments"] = ("دفعات شركات التأمين المسجلة على المطالبات", "Insurer payments recorded against claims"),
             ["hr-sessions"] = ("عدد الجلسات والساعات وفروق الجرد لكل موظف", "Sessions, hours and count differences per employee")
         };
 
@@ -1122,7 +1130,7 @@ namespace RaccoonWarehouse
             ReportDescriptions.TryGetValue(canonicalKey, out var text) ? UiText.T(text.Arabic, text.English) : null;
 
         // Fixed report categories, in display order.
-        private static readonly string[] ReportCategoryOrder = { "trade", "stock", "finance", "hr", "parties", "delegates" };
+        private static readonly string[] ReportCategoryOrder = { "trade", "stock", "finance", "hr", "parties", "insurance", "delegates" };
 
         private static string ReportCategoryTitle(string categoryId) => categoryId switch
         {
@@ -1131,6 +1139,7 @@ namespace RaccoonWarehouse
             "finance" => UiText.T("المالية والمحاسبة", "Finance and accounting"),
             "hr" => UiText.T("الموارد البشرية", "Human resources"),
             "delegates" => UiText.T("المندوبون والموزعون", "Delegates and distributors"),
+            "insurance" => UiText.T("التأمين", "Insurance"),
             _ => UiText.T("العملاء والموردين", "Customers and suppliers")
         };
 
@@ -1141,6 +1150,7 @@ namespace RaccoonWarehouse
             "product-profit" or "cash-flow" or "profit-loss" => "finance",
             "hr-attendance" or "hr-absence" or "hr-leaves" or "hr-sessions" => "hr",
             "Delegates.Board" or "Delegates.Performance" or "Delegates.VisitsReport" or "Delegates.SalesReport" => "delegates",
+            _ when InsuranceReportKeys.IsReport(canonicalKey) => "insurance",
             "customer-requests-report" or "lost-customers-report" or "Accounting.CustomerDebts"
                 or "Accounting.SupplierPayables" or "Accounting.PartyBalances" or "Accounting.Aging" => "parties",
             _ when canonicalKey.StartsWith("Accounting.", StringComparison.Ordinal) => "finance",
@@ -1153,6 +1163,7 @@ namespace RaccoonWarehouse
             return ReportCatalog.All.Any(report =>
                        string.Equals(report.Key, actionKey, StringComparison.Ordinal))
                 || actionKey.StartsWith("Reports.", StringComparison.Ordinal)
+                || InsuranceReportKeys.IsReport(actionKey)
                 || actionKey is
                     "Products.PriceList"
                     or "Products.ItemCostDetails"
@@ -1501,8 +1512,13 @@ namespace RaccoonWarehouse
         private async void PurchaseOrders_Click(object sender, RoutedEventArgs e) =>
             await RunSidebarNavigationAsync(() => ShowDashboardModuleAsync("PurchaseOrders", DashboardActionButton_Click));
 
-        private async void Insurance_Click(object sender, RoutedEventArgs e) =>
-            await RunSidebarNavigationAsync(() => ShowDashboardModuleAsync("Insurance", DashboardActionButton_Click));
+        private void RefreshInsuranceNavigation()
+        {
+            var permissions = ((App)System.Windows.Application.Current).ServiceProvider.GetRequiredService<IPermissionService>();
+            InsuranceExpander.Visibility = permissions.HasPermission("Insurance.Management", PermissionLevel.View)
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+        }
 
         private async void Orders_Click(object sender, RoutedEventArgs e) =>
             await RunSidebarNavigationAsync(() =>
@@ -1690,10 +1706,49 @@ namespace RaccoonWarehouse
 
         private bool IsChatPanelOpen => ChatPanelHost.Visibility == Visibility.Visible;
 
-        private void RestoreChatPanel()
+        // ===== Assistant invitation: the panel starts closed, so the floating button pulses and a small
+        // bubble invites the user to ask. It stops for this run once the assistant is opened or the bubble is closed.
+        private System.Windows.Threading.DispatcherTimer? _chatHintTimer;
+        private int _chatHintSeconds;
+        private const int ChatHintShowAt = 3, ChatHintHideAt = 13, ChatHintPulseEvery = 60;
+
+        private void StartChatHint()
         {
-            if (ChatPreferences.IsOpen) SetChatPanelOpen(true, save: false);
+            if (_chatHintTimer != null) return;
+            ChatMotion.Reduce = ChatPreferences.ReduceMotion;
+            ChatHintText.Text = UiText.T("عندك سؤال؟ اسألني", "Have a question? Ask me");
+            ChatHintCloseButton.ToolTip = UiText.T("إخفاء", "Hide");
+            _chatHintTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            _chatHintTimer.Tick += (_, _) =>
+            {
+                _chatHintSeconds++;
+                if (ChatFloatingButton.Visibility != Visibility.Visible) return;
+                if (_chatHintSeconds == ChatHintShowAt)
+                {
+                    ChatMotion.Fade(ChatHintBubble, show: true);
+                    ChatMotion.Pulse(ChatFloatingButton, beats: 3);
+                }
+                else if (_chatHintSeconds == ChatHintHideAt)
+                {
+                    ChatMotion.Fade(ChatHintBubble, show: false);
+                }
+                else if (_chatHintSeconds > ChatHintHideAt && (_chatHintSeconds - ChatHintHideAt) % ChatHintPulseEvery == 0)
+                {
+                    ChatMotion.Pulse(ChatFloatingButton, beats: 2);
+                }
+            };
+            _chatHintTimer.Start();
         }
+
+        private void StopChatHint()
+        {
+            _chatHintTimer?.Stop();
+            ChatHintBubble.Visibility = Visibility.Collapsed;
+        }
+
+        private void ChatHintBubble_Click(object sender, MouseButtonEventArgs e) => ToggleChatPanel();
+
+        private void ChatHintClose_Click(object sender, RoutedEventArgs e) => StopChatHint();
 
         private void ToggleChatPanel()
         {
@@ -1704,6 +1759,7 @@ namespace RaccoonWarehouse
         private void SetChatPanelOpen(bool open, bool save)
         {
             if (open) EnsureChatViewModel();
+            if (open) StopChatHint();
             ChatPanelHost.Visibility = ChatSplitter.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
             ChatSplitterColumn.Width = new GridLength(open ? 6 : 0);
             ChatPanelColumn.MinWidth = open ? ChatPanelPreferences.MinWidth : 0;
@@ -1886,6 +1942,8 @@ namespace RaccoonWarehouse
         {
             _pendingOrdersTimer.Stop();
             _pendingOrdersTimer.Tick -= PendingOrdersTimer_Tick;
+            StopCheckReminders();
+            StopTaskNotifications();
             Closing -= Dashboard_Closing;
             Closed -= Dashboard_Closed;
             PreviewKeyDown -= Dashboard_ChatShortcut;

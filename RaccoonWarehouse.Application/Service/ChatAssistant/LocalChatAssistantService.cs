@@ -168,6 +168,7 @@ public sealed class LocalChatAssistantService : IChatAssistantService
 
     private static ChatMessageDto BuildUnknownResponse(bool isArabic, IReadOnlyList<ChatAssistantHelpTopicDto> closest) => new()
     {
+        IsUnknown = true,
         Text = closest.Count > 0
             ? (isArabic ? "لم أفهم السؤال تماماً. هل تقصد أحد هذه المواضيع؟" : "I didn't fully understand. Did you mean one of these?")
             : (isArabic

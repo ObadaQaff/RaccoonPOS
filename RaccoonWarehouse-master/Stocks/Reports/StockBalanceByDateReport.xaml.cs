@@ -16,6 +16,8 @@ namespace RaccoonWarehouse.Stocks.Reports
     public partial class StockBalanceByDateReport : Window
     {
         private readonly IStockReportService _stockReportService;
+        private RaccoonWarehouse.Helpers.ReportBarcodeFilter? _barcodeFilter;
+        private RaccoonWarehouse.Helpers.ReportBarcodeFilter BarcodeFilter => _barcodeFilter ??= new RaccoonWarehouse.Helpers.ReportBarcodeFilter(_stockReportService);
         private List<StockBalanceByDateDto> _allRows = new();
         private List<StockBalanceByDateDto> _visibleRows = new();
         private DateTime? _loadedDate;
@@ -130,13 +132,14 @@ namespace RaccoonWarehouse.Stocks.Reports
             }
 
             var search = SearchTextBox?.Text.Trim() ?? string.Empty;
+            BarcodeFilter.EnsureCurrent(search, ApplyFilters);
             var supplierId = (SupplierFilterComboBox?.SelectedItem as SupplierOption)?.Id;
             var quantityKey = (QuantityFilterComboBox?.SelectedItem as ComboBoxItem)?.Tag as string ?? "all";
 
             _visibleRows = _allRows.Where(row =>
                     (search.Length == 0
                         || (row.ProductName?.Contains(search, StringComparison.CurrentCultureIgnoreCase) ?? false)
-                        || (row.ITEMCODE?.Contains(search, StringComparison.CurrentCultureIgnoreCase) ?? false))
+                        || BarcodeFilter.Matches(search, row.ProductId, row.ITEMCODE))
                     && (!supplierId.HasValue || row.SupplierId == supplierId.Value)
                     && (quantityKey switch
                     {

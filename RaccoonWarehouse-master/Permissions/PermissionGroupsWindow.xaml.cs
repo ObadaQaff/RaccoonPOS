@@ -84,7 +84,8 @@ public partial class PermissionGroupsWindow : Window
         foreach (var area in PermissionAreaRegistry.DisplayAreas)
             resolvedLevels[area.Key] = locked ? PermissionLevel.Admin : ResolveGroupPermission(area, selected, resolvedLevels);
         IEnumerable<PermissionOperationValue> operations = locked ? Array.Empty<PermissionOperationValue>() : group.Operations;
-        BuildSections(resolvedLevels, operations, locked);
+        IEnumerable<PermissionLimitValue> limits = locked ? Array.Empty<PermissionLimitValue>() : group.Limits;
+        BuildSections(resolvedLevels, operations, locked, limits);
 
         var assignedUserIds = group.UserIds.ToHashSet();
         foreach (var user in _users)
@@ -134,9 +135,12 @@ public partial class PermissionGroupsWindow : Window
 
     private void UpdateUsersSummary() => UsersSummary.Text = $"{_users.Count(user => user.IsSelected)} selected / محدد من {_users.Count}";
 
-    private void BuildSections(IReadOnlyDictionary<string, PermissionLevel> levels, IEnumerable<PermissionOperationValue> operations, bool locked)
+    private void BuildSections(IReadOnlyDictionary<string, PermissionLevel> levels, IEnumerable<PermissionOperationValue> operations, bool locked, IEnumerable<PermissionLimitValue>? limits = null)
     {
         var explicitOperations = operations.ToDictionary(x => (x.AreaKey.ToUpperInvariant(), x.Operation), x => x.IsGranted);
+        var periodLimits = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var limit in limits ?? Array.Empty<PermissionLimitValue>())
+            if (limit.LimitKey == PermissionLimitRegistry.ReportMaxDays) periodLimits[limit.AreaKey] = limit.Value;
         _sections.Clear();
         SectionRow? section = null;
         foreach (var area in PermissionAreaRegistry.DisplayAreas)
@@ -147,7 +151,7 @@ public partial class PermissionGroupsWindow : Window
                 section = new SectionRow(area, level, locked);
                 _sections.Add(section);
             }
-            else section?.AddScreen(area, level, explicitOperations);
+            else section?.AddScreen(area, level, explicitOperations, periodLimits);
         }
         LockedNotice.Visibility = locked ? Visibility.Visible : Visibility.Collapsed;
         ApplyTemplateButton.IsEnabled = !locked;
@@ -186,10 +190,11 @@ public partial class PermissionGroupsWindow : Window
     {
         var levels = _sections.SelectMany(x => x.ToPermissionValues()).ToDictionary(x => x.AreaKey, x => x.Level, StringComparer.OrdinalIgnoreCase);
         var operations = _sections.SelectMany(x => x.ToOperationValues()).ToList();
+        var limits = _sections.SelectMany(x => x.ToLimitValues()).ToList();
         var name = GroupName.Text.Trim();
         _id = 0;
         GroupsList.SelectedIndex = -1;
-        BuildSections(levels, operations, false);
+        BuildSections(levels, operations, false, limits);
         GroupName.Text = name.Length == 0 ? string.Empty : $"{name} - نسخة";
         GroupActive.IsChecked = true;
         foreach (var user in _users) user.IsSelected = false;
@@ -246,6 +251,7 @@ public partial class PermissionGroupsWindow : Window
                 IsActive = GroupActive.IsChecked == true,
                 Permissions = _sections.SelectMany(x => x.ToPermissionValues()).ToList(),
                 Operations = _sections.SelectMany(x => x.ToOperationValues()).ToList(),
+                Limits = _sections.SelectMany(x => x.ToLimitValues()).ToList(),
                 UserIds = _users.Where(user => user.IsSelected).Select(user => user.User.Id).ToList()
             });
             if (!result.Success)
@@ -369,8 +375,9 @@ public partial class PermissionGroupsWindow : Window
             Raise(nameof(IsCustom));
         }
 
-        public void AddScreen(PermissionArea area, PermissionLevel level, IReadOnlyDictionary<(string, PermissionOperation), bool> explicitOperations)
-            => Screens.Add(new ScreenRow(this, area, level, explicitOperations, area.ParentKey == Key ? 0 : 1));
+        public void AddScreen(PermissionArea area, PermissionLevel level, IReadOnlyDictionary<(string, PermissionOperation), bool> explicitOperations, IReadOnlyDictionary<string, int> periodLimits)
+            => Screens.Add(new ScreenRow(this, area, level, explicitOperations, area.ParentKey == Key ? 0 : 1,
+                periodLimits.TryGetValue(area.Key, out var maxDays) ? maxDays : null));
 
         // Keeps the matrix consistent: any operation needs View, and a screen needs its parent screen.
         internal void OnCellChanged(ScreenRow screen, OperationCell cell)
@@ -401,6 +408,8 @@ public partial class PermissionGroupsWindow : Window
 
         public IEnumerable<PermissionOperationValue> ToOperationValues() => Screens.SelectMany(x => x.ToOperationValues());
 
+        public IEnumerable<PermissionLimitValue> ToLimitValues() => Screens.SelectMany(x => x.ToLimitValues());
+
         private void Raise(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
         public event PropertyChangedEventHandler? PropertyChanged;
     }
@@ -418,9 +427,15 @@ public partial class PermissionGroupsWindow : Window
             => ArabicName.Contains(query, StringComparison.OrdinalIgnoreCase) || EnglishName.Contains(query, StringComparison.OrdinalIgnoreCase);
         public event PropertyChangedEventHandler? PropertyChanged;
 
-        public ScreenRow(SectionRow section, PermissionArea area, PermissionLevel level, IReadOnlyDictionary<(string, PermissionOperation), bool> explicitOperations, int depth)
+        public ScreenRow(SectionRow section, PermissionArea area, PermissionLevel level, IReadOnlyDictionary<(string, PermissionOperation), bool> explicitOperations, int depth, int? maxPeriodDays = null)
         {
             Key = area.Key;
+            IsEditable = section.IsEditable;
+            HasPeriodLimit = PermissionLimitRegistry.SupportsPeriodLimit(area.Key);
+            // A saved value that is not one of the listed options falls back to the nearest wider option.
+            SelectedPeriod = maxPeriodDays is int days
+                ? PeriodOptions.FirstOrDefault(x => x.Days >= days) ?? PeriodOptions[0]
+                : PeriodOptions[0];
             ParentKey = area.ParentKey;
             ArabicName = area.ArabicName;
             EnglishName = area.EnglishName;
@@ -443,6 +458,19 @@ public partial class PermissionGroupsWindow : Window
         public string Help { get; }
         public Thickness Indent { get; }
         public IReadOnlyList<OperationCell> Cells { get; }
+
+        // "Longest period" picker, shown only for reports that support it.
+        public bool IsEditable { get; }
+        public bool HasPeriodLimit { get; }
+        public IReadOnlyList<ReportPeriodLimitOption> PeriodOptions => PermissionLimitRegistry.PeriodOptions;
+        public ReportPeriodLimitOption SelectedPeriod { get; set; }
+        public string PeriodHelp => PermissionLimitRegistry.HelpArabic;
+
+        public IEnumerable<PermissionLimitValue> ToLimitValues()
+        {
+            if (HasPeriodLimit && SelectedPeriod?.Days is int days && Level != PermissionLevel.None)
+                yield return new PermissionLimitValue(Key, PermissionLimitRegistry.ReportMaxDays, days);
+        }
 
         public PermissionLevel Level => PermissionOperationRegistry.LevelFor(Cells.Where(x => x.IsChecked).Select(x => x.Operation));
 

@@ -52,10 +52,12 @@
             </Grid.RowDefinitions>
 
             <Border Grid.Row="0" Style="{StaticResource AppCardBorderStyle}" Padding="22">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="460"/>
                     </Grid.RowDefinitions>
 
                     <Grid Grid.Row="0">
@@ -102,7 +104,31 @@
                         </Border>
                     </Grid>
 
-                    <Border Grid.Row="1" Margin="0,16,0,0" Padding="16" CornerRadius="18" Background="#F5F8F7" BorderBrush="#D9E2DE" BorderThickness="1">
+                    <Border Grid.Row="1" Margin="0,16,0,0" Padding="16,12,16,4" CornerRadius="18" Background="#F5F8F7" BorderBrush="#D9E2DE" BorderThickness="1">
+                        <StackPanel>
+                            <CheckBox x:Name="CheckRemindersCheckBox" Content="تذكير الشيكات" FontSize="19" FontWeight="Bold" Foreground="#183C36" VerticalContentAlignment="Center" Margin="0,0,0,8"/>
+                            <WrapPanel IsEnabled="{Binding IsChecked, ElementName=CheckRemindersCheckBox}">
+                                <StackPanel Margin="0,0,14,8">
+                                    <TextBlock x:Name="IssuedDaysLabel" Text="الشيكات الصادرة" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource AppMutedTextBrush}" Margin="2,0,0,4"/>
+                                    <ComboBox x:Name="IssuedDaysComboBox" Width="200" Height="38" DisplayMemberPath="Name"/>
+                                </StackPanel>
+                                <StackPanel Margin="0,0,14,8">
+                                    <TextBlock x:Name="ReceivedDaysLabel" Text="الشيكات الواردة" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource AppMutedTextBrush}" Margin="2,0,0,4"/>
+                                    <ComboBox x:Name="ReceivedDaysComboBox" Width="200" Height="38" DisplayMemberPath="Name"/>
+                                </StackPanel>
+                                <StackPanel Margin="0,0,14,8">
+                                    <TextBlock x:Name="LateDepositDaysLabel" Text="مودع ولم يُصفَّ" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource AppMutedTextBrush}" Margin="2,0,0,4"/>
+                                    <ComboBox x:Name="LateDepositDaysComboBox" Width="200" Height="38" DisplayMemberPath="Name"/>
+                                </StackPanel>
+                                <StackPanel Margin="0,0,14,8">
+                                    <TextBlock x:Name="ReminderTimeLabel" Text="وقت ظهور التنبيه" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource AppMutedTextBrush}" Margin="2,0,0,4"/>
+                                    <ComboBox x:Name="ReminderTimeComboBox" Width="200" Height="38" DisplayMemberPath="Name"/>
+                                </StackPanel>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Grid.Row="2" Margin="0,16,0,0" Padding="16" CornerRadius="18" Background="#F5F8F7" BorderBrush="#D9E2DE" BorderThickness="1">
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
@@ -149,6 +175,7 @@
                         </Grid>
                     </Border>
                 </Grid>
+                </ScrollViewer>
             </Border>
 
             <Border Grid.Row="1" Margin="0,12,0,0" Style="{StaticResource AppCardBorderStyle}" Padding="12">

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Windows;
+using MessageBox = RaccoonWarehouse.Common.Diagnostics.LoggedMessageBox;
 using RaccoonWarehouse.Application.Service.Sales;
 using RaccoonWarehouse.Application.Service.Stocks;
 using RaccoonWarehouse.Domain.InvoiceLines.DTOs;

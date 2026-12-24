@@ -1,3 +1,4 @@
+using RaccoonWarehouse.Helpers.Reports;
 using RaccoonWarehouse.Application.Service.Products;
 using RaccoonWarehouse.Application.Service.Stocks;
 using RaccoonWarehouse.Application.Service.Users;
@@ -39,6 +40,7 @@ namespace RaccoonWarehouse.Stocks.Reports
         private TextBox? _productSearchTextBox;
         private int _productSearchVersion;
         private int _movementSearchVersion;
+        private ReportPeriodFilter? _period;
         private readonly SemaphoreSlim _movementLoadLock = new(1, 1);
         private bool _isUpdatingProductCombo;
         private List<RaccoonWarehouse.Domain.Users.DTOs.UserReadDto> _supplierItems = new();
@@ -62,8 +64,13 @@ namespace RaccoonWarehouse.Stocks.Reports
 
         private async void StockMovementsReport_Loaded(object sender, RoutedEventArgs e)
         {
-            FromDatePicker.SelectedDate = DateTime.Today;
-            ToDatePicker.SelectedDate = DateTime.Today;
+            // Opens on today; the period list and calendars follow the user's "longest period" permission.
+            _period = ReportPeriodFilter.Attach(
+                PeriodComboBox,
+                FromDatePicker,
+                ToDatePicker,
+                "Inventory.StockReports.StockMovements",
+                () => LoadMovementReportAsync(Interlocked.Increment(ref _movementSearchVersion)));
             InitializeProductFilter();
             InitializeMovementSourceFilter();
             AttachProductSearchTextBox();
@@ -125,6 +132,7 @@ namespace RaccoonWarehouse.Stocks.Reports
                 _loadingService.Show();
                 loadingShown = true;
 
+                _period?.EnsureAllowed();
                 DateTime? from = FromDatePicker.SelectedDate?.Date;
                 DateTime? to = ToDatePicker.SelectedDate?.Date.AddDays(1).AddTicks(-1);
                 var supplierId = SupplierComboBox.SelectedValue is int selectedSupplierId && selectedSupplierId > 0
@@ -210,6 +218,7 @@ namespace RaccoonWarehouse.Stocks.Reports
                 _loadingService.Show();
                 loadingShown = true;
 
+                _period?.EnsureAllowed();
                 DateTime? from = FromDatePicker.SelectedDate?.Date;
                 DateTime? to = ToDatePicker.SelectedDate?.Date.AddDays(1).AddTicks(-1);
                 var supplierId = SupplierComboBox.SelectedValue is int selectedSupplierId && selectedSupplierId > 0
@@ -449,12 +458,18 @@ namespace RaccoonWarehouse.Stocks.Reports
         private async Task<List<ProductReadDto>> QueryProductsAsync(string searchText, int pageSize)
         {
             var normalized = searchText.Trim();
-            var hasBarcode = long.TryParse(normalized, out var barcodeValue);
+            // Scanner prefixes / GS1 removed; match main, alternate and extra unit barcodes (like the POS).
+            var barcode = BarcodeLookup.Normalize(normalized);
+            var hasBarcodeText = barcode.Length > 0;
+            var hasBarcode = long.TryParse(barcode, out var barcodeValue);
 
             Expression<Func<Product, bool>> filter = product =>
                 !product.IsDeleted &&
                 ((product.Name != null && product.Name.Contains(normalized)) ||
-                 (hasBarcode && product.ITEMCODE == barcodeValue));
+                 (hasBarcode && product.ITEMCODE == barcodeValue) ||
+                 (hasBarcodeText && product.ProductUnits!.Any(unit =>
+                     unit.AlternateBarcode == barcode ||
+                     unit.Barcodes.Any(entry => entry.NormalizedBarcode == barcode))));
 
             var page = await _productService.GetReadDtoPagedListAsync(
                 pageNumber: 1,

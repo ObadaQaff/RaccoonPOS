@@ -15,11 +15,13 @@ namespace RaccoonWarehouse.Delegates
     {
         private readonly IDelegateOperationsService _operations;
         private readonly IDelegateSetupService _setup;
+        private readonly RaccoonWarehouse.Navigation.SourceDocumentNavigationService _navigation;
 
-        public DelegateSalesReportWindow(IDelegateOperationsService operations, IDelegateSetupService setup)
+        public DelegateSalesReportWindow(IDelegateOperationsService operations, IDelegateSetupService setup, RaccoonWarehouse.Navigation.SourceDocumentNavigationService navigation)
         {
             _operations = operations;
             _setup = setup;
+            _navigation = navigation;
             InitializeComponent();
             UiText.ApplyWindow(this);
             FromPicker.SelectedDate = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
@@ -67,6 +69,13 @@ namespace RaccoonWarehouse.Delegates
                 .AddInfo(UiText.T("إلى تاريخ", "To date"), ToPicker.SelectedDate?.ToString("dd/MM/yyyy"))
                 .AddInfo(UiText.T("الملخص", "Summary"), SummaryText.Text)
                 .AddSection(AccountingReportExporter.FromDataGrid(ReportGrid));
+
+        private async void ReportGrid_MouseDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            if (ReportGrid.SelectedItem is not DelegateSalesReportRow row || row.InvoiceId <= 0) return;
+            try { await _navigation.OpenSourceDocument("Invoice", row.InvoiceId); }
+            catch (Exception ex) { MessageBox.Show(UiText.T("تعذر فتح الفاتورة: ", "Failed to open the invoice: ") + ex.Message); }
+        }
 
         private async void Show_Click(object sender, RoutedEventArgs e) => await ReloadAsync();
     }

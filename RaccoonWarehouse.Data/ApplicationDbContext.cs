@@ -20,6 +20,7 @@ using RaccoonWarehouse.Domain.Employees;
 using RaccoonWarehouse.Domain.FinancialTransactions;
 using RaccoonWarehouse.Domain.InvoiceLines;
 using RaccoonWarehouse.Domain.HR;
+using RaccoonWarehouse.Domain.Announcements;
 using RaccoonWarehouse.Domain.LostCustomers;
 using RaccoonWarehouse.Domain.Invoices;
 using RaccoonWarehouse.Domain.Integration;
@@ -63,6 +64,10 @@ namespace RaccoonWarehouse.Data
         public DbSet<CustomerRequest> CustomerRequests => Set<CustomerRequest>();
         public DbSet<CustomerRequestLine> CustomerRequestLines => Set<CustomerRequestLine>();
         public DbSet<LostCustomer> LostCustomers => Set<LostCustomer>();
+        public DbSet<Announcement> Announcements => Set<Announcement>();
+        public DbSet<AnnouncementImage> AnnouncementImages => Set<AnnouncementImage>();
+        public DbSet<AnnouncementRead> AnnouncementReads => Set<AnnouncementRead>();
+        public DbSet<AnnouncementMedia> AnnouncementMedia => Set<AnnouncementMedia>();
         public DbSet<GoodsReceipt> GoodsReceipts => Set<GoodsReceipt>();
         public DbSet<GoodsReceiptLine> GoodsReceiptLines => Set<GoodsReceiptLine>();
         public DbSet<PurchaseInvoiceMatch> PurchaseInvoiceMatches => Set<PurchaseInvoiceMatch>();
@@ -124,6 +129,7 @@ namespace RaccoonWarehouse.Data
         public DbSet<PermissionGroupPermission> PermissionGroupPermissions => Set<PermissionGroupPermission>();
         public DbSet<UserPermissionGroup> UserPermissionGroups => Set<UserPermissionGroup>();
         public DbSet<PermissionGroupOperation> PermissionGroupOperations => Set<PermissionGroupOperation>();
+        public DbSet<PermissionGroupLimit> PermissionGroupLimits => Set<PermissionGroupLimit>();
         public DbSet<CostCenter> CostCenters => Set<CostCenter>();
         public DbSet<Currency> Currencies => Set<Currency>();
         public DbSet<ExchangeRate> ExchangeRates => Set<ExchangeRate>();
@@ -255,6 +261,37 @@ namespace RaccoonWarehouse.Data
             modelBuilder.Entity<PermissionGroupOperation>().Property(x => x.AreaKey).HasMaxLength(128);
             modelBuilder.Entity<PermissionGroupOperation>().HasIndex(x => new { x.PermissionGroupId, x.AreaKey, x.Operation }).IsUnique();
             modelBuilder.Entity<PermissionGroupOperation>().HasOne(x => x.PermissionGroup).WithMany(x => x.Operations).HasForeignKey(x => x.PermissionGroupId).OnDelete(DeleteBehavior.Cascade);
+            modelBuilder.Entity<LostCustomer>().Property(x => x.CustomerName).HasMaxLength(200);
+            modelBuilder.Entity<LostCustomer>().Property(x => x.CustomerPhone).HasMaxLength(50);
+            modelBuilder.Entity<LostCustomer>().Property(x => x.StatusUpdatedByName).HasMaxLength(200);
+            modelBuilder.Entity<Announcement>().Property(x => x.Title).HasMaxLength(200);
+            modelBuilder.Entity<Announcement>().Property(x => x.FeaturedName).HasMaxLength(200);
+            modelBuilder.Entity<Announcement>().Property(x => x.CreatedByName).HasMaxLength(200);
+            modelBuilder.Entity<AnnouncementImage>().HasKey(x => x.AnnouncementId);
+            modelBuilder.Entity<AnnouncementImage>().Property(x => x.AnnouncementId).ValueGeneratedNever();
+            modelBuilder.Entity<AnnouncementRead>().Property(x => x.UserName).HasMaxLength(200);
+            modelBuilder.Entity<AnnouncementRead>().HasIndex(x => new { x.AnnouncementId, x.UserId }).IsUnique();
+            modelBuilder.Entity<Announcement>().Property(x => x.MediaExtension).HasMaxLength(10);
+            modelBuilder.Entity<Announcement>().Property(x => x.MediaUrl).HasMaxLength(500);
+            modelBuilder.Entity<AnnouncementMedia>().HasKey(x => x.AnnouncementId);
+            modelBuilder.Entity<AnnouncementMedia>().Property(x => x.AnnouncementId).ValueGeneratedNever();
+            modelBuilder.Entity<RaccoonWarehouse.Domain.Notifications.UserNotification>(notice =>
+            {
+                // USER_NOTIFICATIONS_DATABASE_UPDATE.sql
+                notice.ToTable("UserNotifications");
+                notice.Property(x => x.Category).HasMaxLength(40);
+                notice.Property(x => x.Message).HasMaxLength(60);
+                notice.Property(x => x.Title).HasMaxLength(200);
+                notice.Property(x => x.EventKey).HasMaxLength(150);
+                notice.HasIndex(x => new { x.RecipientUserId, x.EventKey }).IsUnique();
+                notice.HasIndex(x => new { x.RecipientUserId, x.IsRead });
+                notice.HasIndex(x => x.CreatedDate);
+            });
+            modelBuilder.Entity<PermissionGroupLimit>().ToTable("PermissionGroupLimits");
+            modelBuilder.Entity<PermissionGroupLimit>().Property(x => x.AreaKey).HasMaxLength(128);
+            modelBuilder.Entity<PermissionGroupLimit>().Property(x => x.LimitKey).HasMaxLength(64);
+            modelBuilder.Entity<PermissionGroupLimit>().HasIndex(x => new { x.PermissionGroupId, x.AreaKey, x.LimitKey }).IsUnique();
+            modelBuilder.Entity<PermissionGroupLimit>().HasOne(x => x.PermissionGroup).WithMany(x => x.Limits).HasForeignKey(x => x.PermissionGroupId).OnDelete(DeleteBehavior.Cascade);
 
             modelBuilder.Entity<PurchaseOrder>()
                 .HasIndex(x => x.OrderNumber)

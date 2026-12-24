@@ -57,6 +57,7 @@ namespace RaccoonWarehouse.Vouchers
         private bool _isFilteringAccountUsers;
         private bool _isNavigatingAccountChoices;
         private readonly IInsuranceManagementService _insuranceService;
+        private readonly InsuranceReceiptService _insuranceReceipts;
         private readonly IPermissionService _permissions;
         private bool _insuranceReceiptMode;
         private decimal _insuranceOutstanding;
@@ -69,7 +70,8 @@ namespace RaccoonWarehouse.Vouchers
                                      IWarehouseService warehouseService,
                                      ILoadingService loadingService,
                                      IInsuranceManagementService insuranceService,
-                                     IPermissionService permissions)
+                                     IPermissionService permissions,
+                                     InsuranceReceiptService insuranceReceipts)
         {
             _voucherService = voucherService;
             _userService = userService;
@@ -79,6 +81,7 @@ namespace RaccoonWarehouse.Vouchers
             _loadingService = loadingService;
             _insuranceService = insuranceService;
             _permissions = permissions;
+            _insuranceReceipts = insuranceReceipts;
 
             InitializeComponent();
             ApplyVoucherPermissions();
@@ -126,6 +129,7 @@ namespace RaccoonWarehouse.Vouchers
             AccountComboBox.Visibility = Visibility.Collapsed;
             AddCustomerButton.Visibility = Visibility.Collapsed;
             InsuranceCompanyComboBox.Visibility = Visibility.Visible;
+            InsuranceHelpButton.Visibility = Visibility.Visible;
             WarehouseComboBox.Visibility = Visibility.Collapsed;
             PaymentTypeCombo.SelectedIndex = 0;
         }
@@ -191,10 +195,15 @@ namespace RaccoonWarehouse.Vouchers
 
             _selectedInsuranceCompany = company;
             var claims = await _insuranceService.GetClaimsAsync(company.Id);
-            _insuranceOutstanding = claims.Data?
-                .Where(claim => claim.OutstandingAmount > 0m)
-                .Sum(claim => claim.OutstandingAmount) ?? 0m;
+            var open = claims.Data?.Where(claim => claim.OutstandingAmount > 0m).ToList() ?? new List<InsuranceClaimSummaryDto>();
+            // Only approved claims can be paid, so offer their total and not the undecided ones.
+            _insuranceOutstanding = open.Where(InsuranceReceiptService.IsPayable).Sum(claim => claim.OutstandingAmount);
             Amount.Text = _insuranceOutstanding.ToString("0.000");
+            if (_insuranceOutstanding <= 0m)
+                MessageBox.Show(open.Count > 0
+                        ? UiText.T("مطالبات هذه الشركة ما زالت بدون قرار. سجّل قرار الشركة من شاشة مطالبات التأمين أولًا، ثم اقبض الدفعة.", "This company's claims have no decision yet. Record its decision in Insurance Claims first, then receive the payment.")
+                        : UiText.T("لا يوجد مبلغ مستحق على هذه الشركة.", "This company owes nothing."),
+                    UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Information);
             ReceiptDescription.Text = UiText.T(
                 $"تحصيل ذمم شركة التأمين {company.Name}",
                 $"Insurance receivable collection - {company.Name}");
@@ -423,6 +432,12 @@ namespace RaccoonWarehouse.Vouchers
                     Checks = paymentType == PaymentType.Check ? _checks.ToList() : null
                 };
 
+                if (_insuranceReceiptMode)
+                {
+                    await SaveInsuranceReceiptAsync(dto, session, HideLoadingIfShown);
+                    return;
+                }
+
                 // =========================
                 // 1) Save Voucher (Create/Update)
                 // =========================
@@ -496,7 +511,6 @@ namespace RaccoonWarehouse.Vouchers
 
                     Notes = $"{dto.VoucherType} Voucher #{dto.VoucherNumber}"
                     ,
-                    CounterpartAccountId = _insuranceReceiptMode ? _selectedInsuranceCompany?.ReceivableAccountId : null,
                     ReasonCode = dto.ReasonCode
                 };
 
@@ -507,26 +521,6 @@ namespace RaccoonWarehouse.Vouchers
                     HideLoadingIfShown();
                     MessageBox.Show(postRes.Message ?? UiText.T("تم حفظ السند لكن فشل تسجيل الحركة المالية", "The voucher was saved, but posting the financial transaction failed."), UiText.T("تحذير", "Warning"));
                     return;
-                }
-
-                if (_insuranceReceiptMode && _selectedInsuranceCompany != null)
-                {
-                    var insuranceResult = await _insuranceService.RecordPaymentAsync(new InsuranceClaimPaymentWriteDto
-                    {
-                        InsuranceCompanyId = _selectedInsuranceCompany.Id,
-                        ReceiptNumber = dto.VoucherNumber ?? string.Empty,
-                        PaymentDate = dto.CreatedDate,
-                        Amount = dto.Amount,
-                        FinancialTransactionId = postRes.Data?.Id,
-                        Notes = dto.Notes,
-                        Allocations = new List<InsuranceClaimPaymentAllocationDto>()
-                    });
-                    if (!insuranceResult.Success)
-                    {
-                        HideLoadingIfShown();
-                        MessageBox.Show($"{UiText.T("تم حفظ السند ولكن فشل تحديث مطالبات التأمين", "The voucher was saved but insurance claims were not updated")}: {insuranceResult.Message}", UiText.T("تحذير", "Warning"));
-                        return;
-                    }
                 }
 
                 // =========================
@@ -568,6 +562,38 @@ namespace RaccoonWarehouse.Vouchers
             {
                 HideLoadingIfShown();
             }
+        }
+
+        // Voucher, cash movement, ledger entry and claims are saved together, so a failure leaves nothing behind.
+        private async Task SaveInsuranceReceiptAsync(VoucherWriteDto dto, CashierSessionReadDto? session, Action hideLoading)
+        {
+            var result = await _insuranceReceipts.SaveAsync(_selectedInsuranceCompany!.Id, dto, new FinancialPostDto
+            {
+                Direction = GetDirection(dto.VoucherType),
+                Method = MapPaymentMethod(dto.PaymentType),
+                Amount = dto.Amount,
+                TransactionDate = dto.CreatedDate,
+                SourceType = GetSourceType(dto.VoucherType),
+                CashierSessionId = session?.Id,
+                CashierId = session?.CashierId,
+                Notes = $"{dto.VoucherType} Voucher #{dto.VoucherNumber}",
+                ReasonCode = dto.ReasonCode
+            });
+            hideLoading();
+            if (!result.Success)
+            {
+                MessageBox.Show($"{UiText.T("لم يُحفظ شيء. تعذر حفظ سند التأمين", "Nothing was saved. The insurance receipt failed")}: {result.Message}",
+                    UiText.T("خطأ", "Error"), MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
+
+            MessageBox.Show(UiText.T("تم حفظ السند وتسديد المطالبات المعتمدة من الأقدم للأحدث ✅", "The receipt was saved and applied to the approved claims, oldest first."),
+                UiText.T("نجاح", "Success"));
+            NewVoucherBtn_Click(this, new RoutedEventArgs());
+            InsuranceCompanyComboBox.SelectedIndex = -1;
+            _selectedInsuranceCompany = null;
+            _insuranceOutstanding = 0m;
+            PaymentTypeCombo.SelectedIndex = 0;
         }
 
         private void NewVoucherBtn_Click(object sender, RoutedEventArgs e)

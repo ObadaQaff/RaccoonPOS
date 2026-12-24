@@ -14,6 +14,8 @@ namespace RaccoonWarehouse.Reports
     public partial class PriceListReport : Window
     {
         private readonly IStockReportService _stockReportService;
+        private RaccoonWarehouse.Helpers.ReportBarcodeFilter? _barcodeFilter;
+        private RaccoonWarehouse.Helpers.ReportBarcodeFilter BarcodeFilter => _barcodeFilter ??= new RaccoonWarehouse.Helpers.ReportBarcodeFilter(_stockReportService);
         private List<PriceListRowDto> _rows = new();
 
         public PriceListReport(IStockReportService stockReportService, RaccoonWarehouse.Core.Permissions.IPermissionService permissions)
@@ -85,13 +87,12 @@ namespace RaccoonWarehouse.Reports
         {
             var nameParts = (SearchTextBox.Text ?? string.Empty).Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
             var barcode = (BarcodeTextBox.Text ?? string.Empty).Trim();
+            BarcodeFilter.EnsureCurrent(barcode, ApplyLocalFilters);
             var unit = (UnitTextBox.Text ?? string.Empty).Trim();
 
             var rows = _rows.Where(x =>
                     (nameParts.Length == 0 || nameParts.All(part => (x.ItemName ?? string.Empty).Contains(part, StringComparison.CurrentCultureIgnoreCase)))
-                    && (barcode.Length == 0
-                        || (x.ItemID ?? string.Empty).Contains(barcode, StringComparison.OrdinalIgnoreCase)
-                        || (x.Barcode ?? string.Empty).Contains(barcode, StringComparison.OrdinalIgnoreCase))
+                    && BarcodeFilter.Matches(barcode, x.ProductId, x.ItemID, x.Barcode)
                     && (unit.Length == 0 || (x.UnitName ?? string.Empty).Contains(unit, StringComparison.CurrentCultureIgnoreCase)))
                 .ToList();
 

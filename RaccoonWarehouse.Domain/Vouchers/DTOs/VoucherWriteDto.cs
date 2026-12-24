@@ -24,6 +24,10 @@ namespace RaccoonWarehouse.Domain.Vouchers.DTOs
         public int? WarehouseId { get; set; }
         public int? CustomerId { get; set; }
         public int? SupplierId { get; set; }
+        /// <summary>Not stored. When set, the voucher entry posts against this account instead of the one the reason implies.</summary>
+        public int? CounterpartAccountId { get; set; }
+        /// <summary>Not stored. When set, the money side of the voucher entry posts here instead of the payment method's account.</summary>
+        public int? SettlementAccountId { get; set; }
         public string? Notes { get; set; }
         public ICollection<CheckWriteDto>? Checks { get; set; } = new List<CheckWriteDto>();
         public CashierSessionWriteDto? CashierSession { get; set; }

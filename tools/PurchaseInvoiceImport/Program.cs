@@ -21,7 +21,7 @@ using RaccoonWarehouse.Domain.StockLots;
 using RaccoonWarehouse.Domain.Users;
 using RaccoonWarehouse.Domain.Warehouses;
 
-const string defaultPath = @"\\Mac\Home\Downloads\purchase_invoices.xlsx";
+const string defaultPath = @"Z:\Downloads\purchase_invoices.xlsx";
 var workbookPath = args.Length > 0 ? args[0] : defaultPath;
 
 if (args.Any(x => string.Equals(x, "--cleanup", StringComparison.OrdinalIgnoreCase)))

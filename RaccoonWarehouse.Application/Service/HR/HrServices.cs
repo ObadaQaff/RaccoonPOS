@@ -121,7 +121,16 @@ public sealed class HrService : IHrService
         var today = DateTime.Today; var now = DateTime.Now;
         var record = new AttendanceRecord { EmployeeId = employee.Id, WorkDate = today, CheckIn = now, Status = AttendanceStatus.Present, CreatedDate = now, UpdatedDate = now };
         _db.AttendanceRecords.Add(record);
-        await _db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await _db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (ex.GetBaseException() is Microsoft.Data.SqlClient.SqlException { Number: 2601 or 2627 })
+        {
+            // The database still has the old UNIQUE (EmployeeId, WorkDate) index.
+            _db.Entry(record).State = EntityState.Detached;
+            return Result<int>.Fail("قاعدة البيانات لا تسمح بأكثر من سجل حضور باليوم. شغّل سكربت ATTENDANCE_MULTIPLE_RECORDS_PER_DAY_DATABASE_UPDATE.sql. / The database still allows one attendance record per day; run ATTENDANCE_MULTIPLE_RECORDS_PER_DAY_DATABASE_UPDATE.sql.");
+        }
         return Result<int>.Ok(record.Id, "Login attendance recorded.");
     }
 

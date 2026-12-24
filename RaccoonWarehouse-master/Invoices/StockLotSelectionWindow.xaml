@@ -54,7 +54,7 @@
                     Width="110"
                     Margin="0,0,8,0"
                     Click="SelectButton_Click"/>
-            <Button Content="إلغاء"
+            <Button Content="تلقائي (Esc)"
                     Width="110"
                     Click="CancelButton_Click"/>
         </StackPanel>

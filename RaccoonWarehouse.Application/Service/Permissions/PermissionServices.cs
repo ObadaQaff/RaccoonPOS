@@ -20,6 +20,9 @@ public sealed class PermissionService : IPermissionService
     private readonly object _gate = new();
     private IReadOnlyDictionary<string, PermissionLevel> _snapshot = new Dictionary<string, PermissionLevel>(StringComparer.OrdinalIgnoreCase);
     private IReadOnlyDictionary<string, bool> _operationSnapshot = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+    private IReadOnlyDictionary<string, int> _limitSnapshot = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+    private sealed record LimitRow(int GroupId, string AreaKey, string LimitKey, int Value);
 
     public PermissionService(IServiceScopeFactory scopeFactory, IModuleStateStore modules)
     {
@@ -83,6 +86,17 @@ public sealed class PermissionService : IPermissionService
 
     private static string OperationKey(string areaKey, PermissionOperation operation) => $"{areaKey}|{(int)operation}";
 
+    // Loaded once at login with the rest of the permissions; null means no limit.
+    public int? GetLimit(string areaKey, string limitKey)
+    {
+        lock (_gate)
+        {
+            return _limitSnapshot.TryGetValue(LimitSnapshotKey(areaKey, limitKey), out var value) ? value : null;
+        }
+    }
+
+    private static string LimitSnapshotKey(string areaKey, string limitKey) => $"{areaKey}|{limitKey}";
+
     public async Task LoadForUserAsync(int userId, CancellationToken cancellationToken = default)
     {
         using var scope = _scopeFactory.CreateScope();
@@ -97,6 +111,24 @@ public sealed class PermissionService : IPermissionService
             .Select(x => new { GroupId = x.PermissionGroupId, x.AreaKey, x.Operation, x.IsGranted })
             .ToListAsync(cancellationToken);
         var explicitOperations = operationRows.Select(x => (x.AreaKey, x.Operation)).Distinct().ToList();
+
+        // Limits are optional: a database that has not received the PermissionGroupLimits table yet simply has none.
+        List<LimitRow> limitRows;
+        try
+        {
+            limitRows = (await db.PermissionGroupLimits.AsNoTracking()
+                    .Where(x => x.PermissionGroup != null && x.PermissionGroup.IsActive && x.PermissionGroup.Users.Any(u => u.UserId == userId))
+                    .Select(x => new { x.PermissionGroupId, x.AreaKey, x.LimitKey, x.Value })
+                    .ToListAsync(cancellationToken))
+                .Select(x => new LimitRow(x.PermissionGroupId, x.AreaKey, x.LimitKey, x.Value))
+                .ToList();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            limitRows = new List<LimitRow>();
+        }
+        // Per report: the limit of every group that opens it (null = that group does not limit it).
+        var periodLimitsByArea = new Dictionary<string, List<int?>>(StringComparer.OrdinalIgnoreCase);
         var nextOperations = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
 
         var next = rows.GroupBy(x => x.AreaKey, StringComparer.OrdinalIgnoreCase)
@@ -156,8 +188,30 @@ public sealed class PermissionService : IPermissionService
                     : PermissionOperationRegistry.IsImpliedBy(Resolve(areaKey), operation);
                 nextOperations[key] = granted || (nextOperations.TryGetValue(key, out var existing) && existing);
             }
+
+            foreach (var areaKey in PermissionLimitRegistry.PeriodAreas)
+            {
+                if (Resolve(areaKey) == PermissionLevel.None) continue;
+                var own = limitRows
+                    .Where(x => x.GroupId == groupId
+                        && string.Equals(x.AreaKey, areaKey, StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(x.LimitKey, PermissionLimitRegistry.ReportMaxDays, StringComparison.Ordinal))
+                    .Select(x => (int?)x.Value)
+                    .FirstOrDefault();
+                if (!periodLimitsByArea.TryGetValue(areaKey, out var values))
+                    periodLimitsByArea[areaKey] = values = new List<int?>();
+                values.Add(own);
+            }
         }
-        lock (_gate) { _snapshot = next; _operationSnapshot = nextOperations; }
+
+        // Across groups the widest access wins: one unlimited group removes the limit.
+        var nextLimits = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (areaKey, values) in periodLimitsByArea)
+        {
+            if (values.Count > 0 && values.All(x => x.HasValue))
+                nextLimits[LimitSnapshotKey(areaKey, PermissionLimitRegistry.ReportMaxDays)] = values.Max(x => x!.Value);
+        }
+        lock (_gate) { _snapshot = next; _operationSnapshot = nextOperations; _limitSnapshot = nextLimits; }
     }
 
     public void Clear()
@@ -166,6 +220,7 @@ public sealed class PermissionService : IPermissionService
         {
             _snapshot = new Dictionary<string, PermissionLevel>(StringComparer.OrdinalIgnoreCase);
             _operationSnapshot = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+            _limitSnapshot = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         }
     }
 
@@ -219,7 +274,7 @@ public sealed class PermissionManagementService : IPermissionManagementService
     public async Task<PermissionGroupEditDto?> GetGroupAsync(int id, CancellationToken cancellationToken = default)
     {
         RequireAdmin();
-        var group = await _db.PermissionGroups.AsNoTracking().Include(x => x.Permissions).Include(x => x.Operations).Include(x => x.Users).SingleOrDefaultAsync(x => x.Id == id, cancellationToken);
+        var group = await _db.PermissionGroups.AsNoTracking().Include(x => x.Permissions).Include(x => x.Operations).Include(x => x.Limits).Include(x => x.Users).SingleOrDefaultAsync(x => x.Id == id, cancellationToken);
         return group == null ? null : new PermissionGroupEditDto
         {
             Id = group.Id,
@@ -229,6 +284,7 @@ public sealed class PermissionManagementService : IPermissionManagementService
             IsProtectedAdministrator = group.IsProtectedAdministrator,
             Permissions = group.Permissions.Select(x => new PermissionValue(x.AreaKey, x.Level)).ToList(),
             Operations = group.Operations.Select(x => new PermissionOperationValue(x.AreaKey, x.Operation, x.IsGranted)).ToList(),
+            Limits = group.Limits.Select(x => new PermissionLimitValue(x.AreaKey, x.LimitKey, x.Value)).ToList(),
             UserIds = group.Users.Select(x => x.UserId).ToList()
         };
     }
@@ -279,6 +335,8 @@ public sealed class PermissionManagementService : IPermissionManagementService
             return Result<int>.ValidationFail(new List<string> { "The permission matrix contains an invalid value." });
         if (model.Operations.Any(x => !PermissionAreaRegistry.IsKnown(x.AreaKey) || !Enum.IsDefined(x.Operation)))
             return Result<int>.ValidationFail(new List<string> { "The permission matrix contains an invalid value." });
+        if (model.Limits.Any(x => !PermissionLimitRegistry.IsKnown(x.AreaKey, x.LimitKey) || x.Value < 0))
+            return Result<int>.ValidationFail(new List<string> { "The permission matrix contains an invalid value." });
         var levels = model.Permissions
             .GroupBy(x => x.AreaKey, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(x => x.Key, x => x.Last().Level, StringComparer.OrdinalIgnoreCase);
@@ -293,7 +351,7 @@ public sealed class PermissionManagementService : IPermissionManagementService
         if (missingParents.Count > 0)
             return Result<int>.ValidationFail(new List<string> { $"Parent category permission is required: {string.Join(", ", missingParents)}." });
 
-        var group = model.Id == 0 ? new PermissionGroup { CreatedDate = DateTime.Now } : await _db.PermissionGroups.Include(x => x.Permissions).Include(x => x.Operations).Include(x => x.Users).SingleOrDefaultAsync(x => x.Id == model.Id, cancellationToken);
+        var group = model.Id == 0 ? new PermissionGroup { CreatedDate = DateTime.Now } : await _db.PermissionGroups.Include(x => x.Permissions).Include(x => x.Operations).Include(x => x.Limits).Include(x => x.Users).SingleOrDefaultAsync(x => x.Id == model.Id, cancellationToken);
         if (group == null) return Result<int>.Fail("Permission group was not found.");
         if (group.IsProtectedAdministrator && !model.IsActive) return Result<int>.Fail("The protected administrator group cannot be deactivated.");
         if (model.Id == 0) _db.PermissionGroups.Add(group);
@@ -311,6 +369,13 @@ public sealed class PermissionManagementService : IPermissionManagementService
         group.Operations.Clear();
         foreach (var operation in operations)
             group.Operations.Add(new PermissionGroupOperation { AreaKey = operation.AreaKey, Operation = operation.Operation, IsGranted = operation.IsGranted, CreatedDate = DateTime.Now, UpdatedDate = DateTime.Now });
+        // The protected administrator group is never limited.
+        var limits = group.IsProtectedAdministrator
+            ? new List<PermissionLimitValue>()
+            : model.Limits.GroupBy(x => (x.AreaKey.ToUpperInvariant(), x.LimitKey)).Select(x => x.Last()).ToList();
+        group.Limits.Clear();
+        foreach (var limit in limits)
+            group.Limits.Add(new PermissionGroupLimit { AreaKey = limit.AreaKey, LimitKey = limit.LimitKey, Value = limit.Value, CreatedDate = DateTime.Now, UpdatedDate = DateTime.Now });
         var previousUserIds = group.Users.Select(x => x.UserId).ToHashSet();
         group.Users.Clear();
         foreach (var userId in model.UserIds.Distinct()) group.Users.Add(new UserPermissionGroup { UserId = userId, CreatedDate = DateTime.Now });

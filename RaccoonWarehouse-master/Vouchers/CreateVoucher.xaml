@@ -1,6 +1,7 @@
 <Window x:Class="RaccoonWarehouse.Vouchers.CreateVoucher"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:help="clr-namespace:RaccoonWarehouse.Helpers"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:fa="http://schemas.fontawesome.io/icons/"
@@ -300,6 +301,7 @@
                                       IsTextSearchEnabled="False"
                                       Visibility="Collapsed"/>
                             <Button x:Name="AddCustomerButton" Grid.Column="1" Width="34" Height="32" Margin="5,0,0,0" Content="+" FontSize="18" FontWeight="Bold" Click="AddCustomerBtn_Click"/>
+                            <Button x:Name="InsuranceHelpButton" Grid.Column="1" Visibility="Collapsed" help:HelpIcon.Text="هذا السند لدفعات شركات التأمين.&#x0a;عند اختيار الشركة يظهر مجموع مطالباتها المعتمدة فقط. إذا دفعت أقل فاكتب المبلغ الذي وصلك.&#x0a;يسدد المبلغ المطالبات من الأقدم للأحدث، وينقص المستحق على الشركة.&#x0a;إذا ظهر صفر فسجّل قرار الشركة أولًا من شاشة مطالبات التأمين.&#x0a;يُحفظ السند والقيد وتسديد المطالبات معًا، وإذا فشل أي جزء لا يُحفظ شيء.&#x0a;الحساب الذي يدخل إليه المبلغ يتغيّر من إعدادات المحاسبة ← ربط العمليات بالحسابات ← صندوق قبض التأمين."/>
                         </Grid>
                     </StackPanel>
                 </Grid>

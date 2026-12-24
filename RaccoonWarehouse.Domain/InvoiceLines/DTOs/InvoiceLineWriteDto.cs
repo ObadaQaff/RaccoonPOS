@@ -53,14 +53,34 @@ namespace RaccoonWarehouse.Domain.InvoiceLines.DTOs
         public int ProductId { get; set; }
         // POS-only lot preference; stock allocation still validates availability at checkout.
         public int? PreferredStockLotId { get; set; }
+        // POS-only: how much the preferred lot held, in the line's unit, when it was chosen.
+        public decimal? PreferredLotQuantity { get; set; }
         public ProductWriteDto? Product { get; set; }
         public int ProductUnitId { get; set; }
-        public ProductUnitWriteDto? ProductUnit { get; set; }
+        private ProductUnitWriteDto? _productUnit;
+        public ProductUnitWriteDto? ProductUnit
+        {
+            get => _productUnit;
+            set
+            {
+                if (ReferenceEquals(_productUnit, value))
+                    return;
+                _productUnit = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(BarcodeDisplay));
+            }
+        }
         public string BarcodeDisplay => !string.IsNullOrWhiteSpace(ProductUnit?.AlternateBarcode)
             ? ProductUnit.AlternateBarcode!
-            : SelectedProduct?.ITEMCODE?.ToString() ?? "---";
+            : SelectedProduct?.ITEMCODE?.ToString()
+              ?? ProductUnit?.AlternateBarcodes?.FirstOrDefault(code => !string.IsNullOrWhiteSpace(code))
+              ?? "---";
         public decimal QuantityPerUnitSnapshot { get; set; } = 1m;
         public decimal BaseQuantity { get; set; }
+        // POS retail sale: piece settings at the time of sale. Null = line without pieces or older line.
+        public decimal? RetailPartsPerUnitSnapshot { get; set; }
+        public decimal? RetailPiecePriceSnapshot { get; set; }
+        public decimal? RetailPieceCostSnapshot { get; set; }
         private decimal _unitPrice;
         public decimal UnitPrice
         {
@@ -421,6 +441,22 @@ namespace RaccoonWarehouse.Domain.InvoiceLines.DTOs
                 if (_availableQuantitySnapshot != value)
                 {
                     _availableQuantitySnapshot = value;
+                    OnPropertyChanged();
+                    OnPropertyChanged(nameof(RemainingAfterSaleDisplay));
+                }
+            }
+        }
+
+        // UI-only text for the POS "remaining after sale" column, written by the POS.
+        private string? _remainingAfterSaleDisplay;
+        public string RemainingAfterSaleDisplay
+        {
+            get => _remainingAfterSaleDisplay ?? AvailableQuantitySnapshot.ToString("0.000");
+            set
+            {
+                if (_remainingAfterSaleDisplay != value)
+                {
+                    _remainingAfterSaleDisplay = value;
                     OnPropertyChanged();
                 }
             }

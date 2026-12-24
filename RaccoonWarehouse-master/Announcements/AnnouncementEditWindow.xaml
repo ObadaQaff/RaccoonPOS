@@ -1,0 +1,130 @@
+<Window x:Class="RaccoonWarehouse.Announcements.AnnouncementEditWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="إعلان"
+        Width="760" Height="780" MinWidth="680" MinHeight="560"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource Doc.PageBackground}"
+        FlowDirection="RightToLeft">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="64"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <Border Style="{StaticResource Doc.HeaderBar}">
+            <TextBlock x:Name="HeaderText" Style="{StaticResource Doc.ReportHeaderTitle}"/>
+        </Border>
+
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="20,16,20,0">
+                <Border Style="{StaticResource Doc.Card}">
+                    <StackPanel>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Margin="6,0">
+                                <TextBlock Text="نوع الإعلان" Style="{StaticResource Doc.FieldLabel}"/>
+                                <ComboBox x:Name="TemplateCombo" Style="{StaticResource Doc.ComboBox}" DisplayMemberPath="Name"
+                                          SelectionChanged="TemplateCombo_SelectionChanged"/>
+                            </StackPanel>
+                            <StackPanel x:Name="EmployeePanel" Grid.Column="1" Margin="6,0">
+                                <TextBlock Text="الموظف المعنيّ" Style="{StaticResource Doc.FieldLabel}"/>
+                                <ComboBox x:Name="EmployeeCombo" Style="{StaticResource Doc.ComboBox}" DisplayMemberPath="Name"/>
+                            </StackPanel>
+                        </Grid>
+                        <StackPanel Margin="6,12,6,0">
+                            <TextBlock Text="العنوان" Style="{StaticResource Doc.FieldLabel}"/>
+                            <TextBox x:Name="TitleBox" Style="{StaticResource Doc.InputBox}" MaxLength="200"/>
+                        </StackPanel>
+                        <StackPanel Margin="6,12,6,0">
+                            <TextBlock Text="نص الإعلان" Style="{StaticResource Doc.FieldLabel}"/>
+                            <TextBox x:Name="BodyBox" Style="{StaticResource Doc.NotesBox}" Height="140" VerticalScrollBarVisibility="Auto"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Doc.Card}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <StackPanel Margin="6,0">
+                            <TextBlock Text="يظهر لـ" Style="{StaticResource Doc.FieldLabel}"/>
+                            <ComboBox x:Name="AudienceCombo" Style="{StaticResource Doc.ComboBox}" DisplayMemberPath="Name"
+                                      SelectionChanged="AudienceCombo_SelectionChanged"/>
+                        </StackPanel>
+                        <StackPanel x:Name="TargetPanel" Grid.Column="1" Margin="6,0">
+                            <TextBlock x:Name="TargetLabel" Style="{StaticResource Doc.FieldLabel}"/>
+                            <ComboBox x:Name="TargetCombo" Style="{StaticResource Doc.ComboBox}" DisplayMemberPath="Name"/>
+                        </StackPanel>
+                        <StackPanel Grid.Row="1" Margin="6,12,6,0">
+                            <TextBlock Text="يبدأ ظهوره" Style="{StaticResource Doc.FieldLabel}"/>
+                            <DatePicker x:Name="FromDate" Style="{StaticResource Doc.DatePicker}"/>
+                        </StackPanel>
+                        <StackPanel Grid.Row="1" Grid.Column="1" Margin="6,12,6,0">
+                            <TextBlock Text="ينتهي ظهوره (اتركه فارغاً ليبقى)" Style="{StaticResource Doc.FieldLabel}"/>
+                            <DatePicker x:Name="ToDate" Style="{StaticResource Doc.DatePicker}"/>
+                        </StackPanel>
+                        <CheckBox x:Name="ImportantCheck" Grid.Row="2" Margin="6,14,6,0" FontSize="14"
+                                  Content="إعلان مهم: يظهر بعد تسجيل الدخول ويطلب تأكيد القراءة"/>
+                        <CheckBox x:Name="PinnedCheck" Grid.Row="2" Grid.Column="1" Margin="6,14,6,0" FontSize="14"
+                                  Content="تثبيت في أعلى القائمة"/>
+                    </Grid>
+                </Border>
+
+                <Border Style="{StaticResource Doc.Card}">
+                    <StackPanel>
+                        <DockPanel>
+                            <TextBlock Text="صورة (اختياري)" Style="{StaticResource Doc.CardTitle}"/>
+                            <WrapPanel HorizontalAlignment="Right">
+                                <Button Content="اختيار صورة" Click="PickImage_Click" Margin="8,0,0,0" Style="{StaticResource Doc.SecondaryButton}"/>
+                                <Button x:Name="RemoveImageButton" Content="إزالة الصورة" Click="RemoveImage_Click" Margin="8,0,0,0"
+                                        Visibility="Collapsed" Style="{StaticResource Doc.SecondaryButton}"/>
+                            </WrapPanel>
+                        </DockPanel>
+                        <Image x:Name="Preview" MaxHeight="220" Stretch="Uniform" Margin="0,12,0,0" Visibility="Collapsed"/>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Doc.Card}">
+                    <StackPanel>
+                        <DockPanel>
+                            <TextBlock Text="صوت أو فيديو (اختياري)" Style="{StaticResource Doc.CardTitle}"/>
+                            <WrapPanel HorizontalAlignment="Right">
+                                <Button Content="اختيار ملف صوتي" Click="PickAudio_Click" Margin="8,0,0,0" Style="{StaticResource Doc.SecondaryButton}"/>
+                                <Button Content="اختيار فيديو" Click="PickVideo_Click" Margin="8,0,0,0" Style="{StaticResource Doc.SecondaryButton}"/>
+                                <Button x:Name="PreviewMediaButton" Content="معاينة" Click="PreviewMedia_Click" Margin="8,0,0,0"
+                                        Visibility="Collapsed" Style="{StaticResource Doc.SecondaryButton}"/>
+                                <Button x:Name="RemoveMediaButton" Content="إزالة الملف" Click="RemoveMedia_Click" Margin="8,0,0,0"
+                                        Visibility="Collapsed" Style="{StaticResource Doc.SecondaryButton}"/>
+                            </WrapPanel>
+                        </DockPanel>
+                        <TextBlock x:Name="MediaText" FontSize="13" Margin="6,10,6,0" TextWrapping="Wrap"
+                                   Foreground="{StaticResource Doc.LabelBrush}"/>
+                        <StackPanel Margin="6,12,6,0">
+                            <TextBlock Text="رابط فيديو (يوتيوب أو أي رابط)" Style="{StaticResource Doc.FieldLabel}"/>
+                            <TextBox x:Name="LinkBox" Style="{StaticResource Doc.InputBox}" MaxLength="500" FlowDirection="LeftToRight"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+
+        <Border Grid.Row="2" Style="{StaticResource Doc.ActionBar}">
+            <WrapPanel HorizontalAlignment="Right">
+                <Button x:Name="SaveButton" Content="نشر" Click="Save_Click" Margin="8,0,0,0" Style="{StaticResource Doc.SuccessButton}"/>
+                <Button Content="إلغاء" Click="Close_Click" Margin="8,0,0,0" Style="{StaticResource Doc.SecondaryButton}"/>
+            </WrapPanel>
+        </Border>
+    </Grid>
+</Window>

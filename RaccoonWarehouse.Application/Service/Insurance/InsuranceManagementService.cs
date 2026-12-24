@@ -826,7 +826,7 @@ var company = await _db.InsuranceCompanies.AsNoTracking().Where(x => x.Id == id)
             return Result<InsuranceClaimPayment>.Fail("Payment allocations must equal the payment amount.");
         if (string.IsNullOrWhiteSpace(dto.ReceiptNumber))
             return Result<InsuranceClaimPayment>.Fail("A payment receipt number is required.");
-        await using var transaction = _db.Database.IsRelational()
+        await using var transaction = _db.Database.IsRelational() && _db.Database.CurrentTransaction == null
             ? await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable) : null;
         try
         {

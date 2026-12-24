@@ -22,6 +22,8 @@ namespace RaccoonWarehouse.Stocks.Reports
         private readonly IUserService _users;
         private readonly IServiceProvider _serviceProvider;
         private bool _isReady;
+        private RaccoonWarehouse.Helpers.ReportBarcodeFilter? _barcodeFilter;
+        private RaccoonWarehouse.Helpers.ReportBarcodeFilter BarcodeFilter => _barcodeFilter ??= new RaccoonWarehouse.Helpers.ReportBarcodeFilter(_reports);
         private List<ExpiringStockRowDto> _allRows = new();
         public ExpiringStockReport(IStockReportService reports, IUserService users, IServiceProvider serviceProvider)
         {
@@ -51,11 +53,12 @@ namespace RaccoonWarehouse.Stocks.Reports
         {
             var name = ProductNameTextBox.Text.Trim();
             var barcode = BarcodeTextBox.Text.Trim();
+            BarcodeFilter.EnsureCurrent(barcode, ApplyLocalFilters);
             var nameParts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
 
             var rows = _allRows.Where(row =>
                     (nameParts.Length == 0 || nameParts.All(part => (row.ProductName ?? string.Empty).Contains(part, StringComparison.CurrentCultureIgnoreCase)))
-                    && (barcode.Length == 0 || (row.ITEMCODE ?? string.Empty).Contains(barcode, StringComparison.OrdinalIgnoreCase)))
+                    && BarcodeFilter.Matches(barcode, row.ProductId, row.ITEMCODE))
                 .ToList();
 
             ResultsGrid.ItemsSource = rows;

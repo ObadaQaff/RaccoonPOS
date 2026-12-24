@@ -108,6 +108,12 @@ public sealed class ChatAssistantDataService : IChatAssistantDataService
         var term = parsed.SearchTerm;
         if (!_guard.CanOpen("Reports.Sales")) return Denied("sales summary", term);
         var (from, to) = GetDateRange(parsed);
+        // Same "longest period" limit as the sales report window.
+        if (_guard.ReportMinDate("Sales.SalesReports.Sales") is DateTime minDate)
+        {
+            if (to < minDate) return Denied("sales summary", term);
+            if (from < minDate) from = minDate;
+        }
         var result = await _invoices.GetSalesReportAsync(new FinancialSummaryFilterDto { From = from, To = to, IncludeReturns = true });
         if (!result.Success) return Empty("sales summary", term, "sales-report", "Open sales report", "فتح تقرير المبيعات");
         var data = new { From = from, To = to, result.Data.summary, InvoiceCount = result.Data.rows.Count };
@@ -177,12 +183,14 @@ public sealed class ChatAssistantDataService : IChatAssistantDataService
     // "كم الكمية من بنادول", "is panadol in stock".
     private static bool IsStockQuestion(ChatAssistantParsedQuestion q) =>
         q.HasAny("stock", "quantity", "available") &&
+        !(q.Has("insufficient") && q.SearchTerm.Length == 0) &&
         !q.HasAny("create", "enter", "out", "adjust", "correct", "edit", "delete", "transfer", "voucher", "report", "movement",
             "valuation", "stocktake", "difference", "minimum", "expiry", "inactive", "export", "warehouse", "date");
 
     // "سعر بنادول", "barcode of panadol".
     private static bool IsProductLookupQuestion(ChatAssistantParsedQuestion q) =>
         q.HasAny("product", "price", "barcode") &&
+        !(q.Has("partial") && q.SearchTerm.Length == 0) &&
         !q.HasAny("create", "edit", "delete", "report", "list", "category", "subcategory", "brand", "unit", "profit", "cost", "pos", "offer") &&
         (q.HasAny("search", "show", "details", "price", "barcode", "available", "howmuch") || q.HasIntent("what"));
 

@@ -12,6 +12,7 @@ public sealed record PermissionArea(
     bool IsLegacy = false);
 public sealed record PermissionValue(string AreaKey, PermissionLevel Level);
 public sealed record PermissionOperationValue(string AreaKey, PermissionOperation Operation, bool IsGranted);
+public sealed record PermissionLimitValue(string AreaKey, string LimitKey, int Value);
 public sealed record PermissionGroupRowDto(int Id, string Name, string? Description, bool IsActive, bool IsProtectedAdministrator, int UserCount, int PermissionCount);
 public sealed class PermissionGroupEditDto
 {
@@ -22,6 +23,7 @@ public sealed class PermissionGroupEditDto
     public bool IsProtectedAdministrator { get; set; }
     public List<PermissionValue> Permissions { get; set; } = new();
     public List<PermissionOperationValue> Operations { get; set; } = new();
+    public List<PermissionLimitValue> Limits { get; set; } = new();
     public List<int> UserIds { get; set; } = new();
 }
 public sealed record PermissionUserDto(int Id, string Name, string? PhoneNumber);

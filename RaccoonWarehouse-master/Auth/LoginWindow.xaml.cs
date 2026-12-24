@@ -208,13 +208,13 @@ namespace RaccoonWarehouse.Auth
                         .GetRequiredService<IHrService>()
                         .RecordLoginAttendanceAsync(user.Id);
                     if (!attendanceResult.Success)
-                        MessageBox.Show(UiText.T("لم يتم تسجيل الحضور: الحساب غير مرتبط بموظف نشط.", "Attendance was not recorded because this account is not linked to an active employee."), UiText.T("تنبيه الحضور", "Attendance warning"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                        MessageBox.Show(UiText.T("لم يتم تسجيل الحضور: ", "Attendance was not recorded: ") + attendanceResult.Message, UiText.T("تنبيه الحضور", "Attendance warning"), MessageBoxButton.OK, MessageBoxImage.Warning);
                 }
                 catch (Exception attendanceException)
                 {
                     System.Diagnostics.Debug.WriteLine($"Automatic login attendance failed: {attendanceException.Message}");
                     MessageBox.Show(
-                        UiText.T("تعذر تسجيل الحضور: ", "Attendance could not be recorded: ") + attendanceException.Message,
+                        UiText.T("تعذر تسجيل الحضور: ", "Attendance could not be recorded: ") + attendanceException.GetBaseException().Message,
                         UiText.T("تنبيه الحضور", "Attendance warning"),
                         MessageBoxButton.OK,
                         MessageBoxImage.Warning);

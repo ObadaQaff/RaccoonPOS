@@ -1,7 +1,260 @@
-<Window x:Class="RaccoonWarehouse.LostCustomers.LostCustomersWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="العملاء المفقودون" Width="1350" Height="820" WindowStartupLocation="CenterOwner" FlowDirection="RightToLeft" Background="#F2F6FA">
- <Grid Margin="20"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions><Border Background="#0E594C" CornerRadius="10" Padding="16"><TextBlock Text="إدارة العملاء المفقودين" Foreground="White" FontSize="24" FontWeight="Bold"/></Border>
-  <UniformGrid Grid.Row="1" Columns="5" Margin="0,12"><Border Background="#E4F2EE" Padding="10" Margin="4"><StackPanel><TextBlock Text="إجمالي السجلات"/><TextBlock x:Name="TotalCountText" FontSize="22" FontWeight="Bold" Foreground="#0E594C"/></StackPanel></Border><Border Background="#FFF7E1" Padding="10" Margin="4"><StackPanel><TextBlock Text="منتجات غير متوفرة"/><TextBlock x:Name="MissingProductCountText" FontSize="22" FontWeight="Bold"/></StackPanel></Border><Border Background="#F3EDF7" Padding="10" Margin="4"><StackPanel><TextBlock Text="أسباب أخرى"/><TextBlock x:Name="OtherReasonCountText" FontSize="22" FontWeight="Bold"/></StackPanel></Border><Border Background="#EEF4FA" Padding="10" Margin="4"><StackPanel><TextBlock Text="إجمالي الكميات"/><TextBlock x:Name="TotalQuantityText" FontSize="22" FontWeight="Bold"/></StackPanel></Border><Border Background="#EAF6EC" Padding="10" Margin="4"><StackPanel><TextBlock Text="اليوم"/><TextBlock x:Name="TodayCountText" FontSize="22" FontWeight="Bold" Foreground="#227A42"/></StackPanel></Border></UniformGrid>
-  <Grid Grid.Row="2" Margin="0,0,0,10"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><StackPanel Orientation="Horizontal"><TextBlock Text="بحث" VerticalAlignment="Center" Margin="5"/><TextBox x:Name="SearchBox" Width="260" Height="34" TextChanged="SearchBox_TextChanged" Margin="5"/></StackPanel><StackPanel Grid.Column="1" Orientation="Horizontal" Margin="10,0"><TextBlock Text="من" VerticalAlignment="Center" Margin="0,0,5,0"/><DatePicker x:Name="FromDate" Width="135" SelectedDateChanged="DateFilter_Changed"/></StackPanel><StackPanel Grid.Column="2" Orientation="Horizontal" Margin="10,0"><TextBlock Text="إلى" VerticalAlignment="Center" Margin="0,0,5,0"/><DatePicker x:Name="ToDate" Width="135" SelectedDateChanged="DateFilter_Changed"/></StackPanel><StackPanel Grid.Column="3" Orientation="Horizontal" HorizontalAlignment="Left"><Button x:Name="AddButton" Content="إضافة سجل" Width="110" Height="34" Margin="5" Click="Add_Click"/><Button Content="تقرير" Width="90" Height="34" Margin="5" Click="Report_Click"/></StackPanel></Grid>
-  <DataGrid x:Name="Grid" Grid.Row="3" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" SelectionMode="Single" MouseDoubleClick="Grid_MouseDoubleClick"><DataGrid.Columns><DataGridTextColumn Header="النوع" Binding="{Binding TypeLabel}" Width="150"/><DataGridTextColumn Header="السبب" Binding="{Binding ReasonLabel}" Width="220"/><DataGridTextColumn Header="المنتج" Binding="{Binding ProductName}" Width="*"/><DataGridTextColumn Header="الكمية" Binding="{Binding Quantity}" Width="90"/><DataGridTextColumn Header="الملاحظات" Binding="{Binding Notes}" Width="*"/><DataGridTextColumn Header="الموظف" Binding="{Binding CreatedByName}" Width="150"/><DataGridTextColumn Header="التاريخ" Binding="{Binding CreatedDate, StringFormat=dd/MM/yyyy hh:mm tt, ConverterCulture=en-US}" Width="150"/></DataGrid.Columns></DataGrid><StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Left"><Button x:Name="EditButton" Content="تعديل" Width="100" Margin="5" Click="Edit_Click"/><Button x:Name="DeleteButton" Content="حذف" Width="100" Margin="5" Click="Delete_Click" Background="#B3261E" Foreground="White"/></StackPanel>
- </Grid>
+<Window x:Class="RaccoonWarehouse.LostCustomers.LostCustomersWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="العملاء المفقودون"
+        Width="1400" Height="820" MinWidth="1150" MinHeight="620"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource Doc.PageBackground}"
+        FlowDirection="RightToLeft">
+
+    <Window.Resources>
+        <!-- Summary stat card: white card with a coloured strip on the start side -->
+        <Style x:Key="StatCard" TargetType="Border">
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="CornerRadius" Value="12"/>
+            <Setter Property="BorderBrush" Value="#C8D3DE"/>
+            <Setter Property="BorderThickness" Value="4,1,1,1"/>
+            <Setter Property="Padding" Value="14,10"/>
+            <Setter Property="Margin" Value="6"/>
+        </Style>
+        <Style x:Key="StatCardPrimary" TargetType="Border" BasedOn="{StaticResource StatCard}">
+            <Setter Property="BorderBrush" Value="#2478D4"/>
+        </Style>
+        <Style x:Key="StatCardSuccess" TargetType="Border" BasedOn="{StaticResource StatCard}">
+            <Setter Property="BorderBrush" Value="#1E8A4C"/>
+        </Style>
+        <Style x:Key="StatCardWarning" TargetType="Border" BasedOn="{StaticResource StatCard}">
+            <Setter Property="BorderBrush" Value="#E0A100"/>
+        </Style>
+        <Style x:Key="StatCardDanger" TargetType="Border" BasedOn="{StaticResource StatCard}">
+            <Setter Property="BorderBrush" Value="#D64545"/>
+        </Style>
+        <Style x:Key="StatLabel" TargetType="TextBlock" BasedOn="{StaticResource Doc.FieldLabel}">
+            <Setter Property="Margin" Value="0,0,0,4"/>
+        </Style>
+        <Style x:Key="StatValue" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="20"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Foreground" Value="#1F2D3A"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+        </Style>
+        <!-- Coloured status pills; the colour follows the row's status -->
+        <Style x:Key="BadgeBase" TargetType="Border">
+            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="Padding" Value="10,3"/>
+            <Setter Property="HorizontalAlignment" Value="Center"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Background" Value="#EEF2F6"/>
+            <Setter Property="TextElement.Foreground" Value="#5B6B7A"/>
+            <Setter Property="TextElement.FontWeight" Value="SemiBold"/>
+            <Setter Property="TextElement.FontSize" Value="12"/>
+        </Style>
+        <Style x:Key="TypeBadge" TargetType="Border" BasedOn="{StaticResource BadgeBase}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsMissingProduct}" Value="True">
+                    <Setter Property="Background" Value="#FFF4DB"/>
+                    <Setter Property="TextElement.Foreground" Value="#9A6B00"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsMissingProduct}" Value="False">
+                    <Setter Property="Background" Value="#E3F0FC"/>
+                    <Setter Property="TextElement.Foreground" Value="#1F6FBF"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="StatusBadge" TargetType="Border" BasedOn="{StaticResource BadgeBase}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Status}" Value="New">
+                    <Setter Property="Background" Value="#FFF4DB"/>
+                    <Setter Property="TextElement.Foreground" Value="#9A6B00"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Status}" Value="Ordered">
+                    <Setter Property="Background" Value="#E3F0FC"/>
+                    <Setter Property="TextElement.Foreground" Value="#1F6FBF"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Status}" Value="CustomerNotified">
+                    <Setter Property="Background" Value="#E3F6EC"/>
+                    <Setter Property="TextElement.Foreground" Value="#1E8A4C"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="64"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Style="{StaticResource Doc.HeaderBar}">
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="العملاء المفقودون" Style="{StaticResource Doc.ReportHeaderTitle}"/>
+                <TextBlock x:Name="SelectionSummary" Text="سجل العملاء الذين لم نتمكن من خدمتهم وسبب ذلك."
+                           Style="{StaticResource Doc.ReportHeaderSubtitle}"/>
+            </StackPanel>
+        </Border>
+
+        <Grid Grid.Row="1" Margin="20,16,20,14">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <!-- Filters -->
+            <Border Grid.Row="0" Style="{StaticResource Doc.Card}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.6*"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" Margin="6,0">
+                        <TextBlock Text="بحث (المنتج، العميل، الهاتف، الموظف)" Style="{StaticResource Doc.FieldLabel}"/>
+                        <TextBox x:Name="SearchBox" Style="{StaticResource Doc.InputBox}" TextChanged="SearchBox_TextChanged"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" Margin="6,0">
+                        <TextBlock Text="الفترة" Style="{StaticResource Doc.FieldLabel}"/>
+                        <ComboBox x:Name="PeriodComboBox" Style="{StaticResource Doc.ComboBox}"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2" Margin="6,0">
+                        <TextBlock Text="من تاريخ" Style="{StaticResource Doc.FieldLabel}"/>
+                        <DatePicker x:Name="FromDate" Style="{StaticResource Doc.FilterDatePicker}" SelectedDateChanged="DateFilter_Changed"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="3" Margin="6,0">
+                        <TextBlock Text="إلى تاريخ" Style="{StaticResource Doc.FieldLabel}"/>
+                        <DatePicker x:Name="ToDate" Style="{StaticResource Doc.FilterDatePicker}" SelectedDateChanged="DateFilter_Changed"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="4" Margin="6,0">
+                        <TextBlock Text="النوع" Style="{StaticResource Doc.FieldLabel}"/>
+                        <ComboBox x:Name="TypeFilter" Style="{StaticResource Doc.ComboBox}" SelectionChanged="TypeFilter_Changed">
+                            <ComboBoxItem Content="الكل" Tag="-1" IsSelected="True"/>
+                            <ComboBoxItem Content="منتج غير متوفر" Tag="0"/>
+                            <ComboBoxItem Content="سبب آخر" Tag="1"/>
+                        </ComboBox>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="5" Margin="6,0">
+                        <TextBlock Text="حالة المتابعة" Style="{StaticResource Doc.FieldLabel}"/>
+                        <ComboBox x:Name="StatusFilter" Style="{StaticResource Doc.ComboBox}" SelectionChanged="TypeFilter_Changed">
+                            <ComboBoxItem Content="الكل" Tag="-1" IsSelected="True"/>
+                            <ComboBoxItem Content="جديد" Tag="0"/>
+                            <ComboBoxItem Content="تم طلبه" Tag="1"/>
+                            <ComboBoxItem Content="تم إبلاغ العميل" Tag="2"/>
+                            <ComboBoxItem Content="مغلق" Tag="3"/>
+                        </ComboBox>
+                    </StackPanel>
+
+                </Grid>
+            </Border>
+
+            <!-- Summary cards -->
+            <UniformGrid Grid.Row="1" Columns="6" Margin="-6,-6,-6,8">
+                <Border Style="{StaticResource StatCardPrimary}">
+                    <StackPanel>
+                        <TextBlock Text="عدد السجلات" Style="{StaticResource StatLabel}"/>
+                        <TextBlock x:Name="TotalCountText" Style="{StaticResource StatValue}" Foreground="#2478D4"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource StatCardWarning}">
+                    <StackPanel>
+                        <TextBlock Text="منتجات غير متوفرة" Style="{StaticResource StatLabel}"/>
+                        <TextBlock x:Name="MissingProductCountText" Style="{StaticResource StatValue}"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource StatCard}">
+                    <StackPanel>
+                        <TextBlock Text="أسباب أخرى" Style="{StaticResource StatLabel}"/>
+                        <TextBlock x:Name="OtherReasonCountText" Style="{StaticResource StatValue}"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource StatCardDanger}">
+                    <StackPanel>
+                        <TextBlock Text="إجمالي الكميات المفقودة" Style="{StaticResource StatLabel}"/>
+                        <TextBlock x:Name="TotalQuantityText" Style="{StaticResource StatValue}"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource StatCardDanger}">
+                    <StackPanel>
+                        <TextBlock Text="القيمة التقديرية للمبيعات الضائعة" Style="{StaticResource StatLabel}"/>
+                        <TextBlock x:Name="LostValueText" Style="{StaticResource StatValue}" Foreground="#C62828"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource StatCardSuccess}">
+                    <StackPanel>
+                        <TextBlock Text="سجلات اليوم" Style="{StaticResource StatLabel}"/>
+                        <TextBlock x:Name="TodayCountText" Style="{StaticResource StatValue}"/>
+                    </StackPanel>
+                </Border>
+            </UniformGrid>
+
+            <!-- Actions -->
+            <Border Grid.Row="2" Style="{StaticResource Doc.Card}" Padding="12,10">
+                <DockPanel LastChildFill="False">
+                    <WrapPanel DockPanel.Dock="Left">
+                        <Button x:Name="AddButton" Content="إضافة سجل" Margin="0,0,8,0" Click="Add_Click" Style="{StaticResource Doc.PrimaryButton}"/>
+                        <Button x:Name="EditButton" Content="تعديل" Margin="0,0,8,0" Click="Edit_Click" Style="{StaticResource Doc.SecondaryButton}"/>
+                        <Button x:Name="NotifiedButton" Content="تم إبلاغ العميل" Margin="0,0,8,0" Click="Notified_Click" Style="{StaticResource Doc.SuccessButton}" Visibility="Collapsed"/>
+                        <Button x:Name="CloseRecordButton" Content="إغلاق السجل" Margin="0,0,8,0" Click="CloseRecord_Click" Style="{StaticResource Doc.SecondaryButton}" Visibility="Collapsed"/>
+                        <Button x:Name="ReopenButton" Content="إعادة فتح" Margin="0,0,8,0" Click="Reopen_Click" Style="{StaticResource Doc.SecondaryButton}" Visibility="Collapsed"/>
+                        <Button x:Name="DeleteButton" Content="حذف" Margin="0,0,8,0" Click="Delete_Click" Style="{StaticResource Doc.DangerButton}"/>
+                    </WrapPanel>
+                    <WrapPanel DockPanel.Dock="Right">
+                        <Button x:Name="PurchaseRequestButton" Content="طلب شراء للمعروض" Margin="8,0,0,0" Click="PurchaseRequest_Click" Style="{StaticResource Doc.PrimaryButton}"
+                                ToolTip="ينشئ طلب شراء واحداً من السجلات المعروضة التي حالتها جديد وصنفها مسجل"/>
+                        <Button Content="التقرير" Margin="8,0,0,0" Click="Report_Click" Style="{StaticResource Doc.SecondaryButton}"/>
+                    </WrapPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- Records -->
+            <Border Grid.Row="3" Style="{StaticResource Doc.Card}" Padding="0" Margin="0" ClipToBounds="True">
+                <Grid>
+                    <DataGrid x:Name="Grid" Style="{StaticResource Doc.ReportGrid}" MouseDoubleClick="Grid_MouseDoubleClick" SelectionChanged="Grid_SelectionChanged">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="التاريخ" Binding="{Binding CreatedDate, StringFormat=dd/MM/yyyy hh:mm tt, ConverterCulture=en-US}" ElementStyle="{StaticResource Doc.CodeCell}" Width="150"/>
+                            <DataGridTemplateColumn Header="الحالة" Width="125">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Border Style="{StaticResource StatusBadge}">
+                                            <TextBlock Text="{Binding StatusLabel}"/>
+                                        </Border>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="النوع" Width="130">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Border Style="{StaticResource TypeBadge}">
+                                            <TextBlock Text="{Binding TypeLabel}"/>
+                                        </Border>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="السبب" Binding="{Binding ReasonLabel}" ElementStyle="{StaticResource Doc.TextCell}" Width="135"/>
+                            <DataGridTextColumn Header="المنتج" Binding="{Binding ProductName}" ElementStyle="{StaticResource Doc.ProductNameCell}" Width="1.6*" MinWidth="170"/>
+                            <DataGridTextColumn Header="الكمية" Binding="{Binding Quantity, StringFormat={}{0:0.###}, ConverterCulture=en-US}" ElementStyle="{StaticResource Doc.NumberCell}" Width="75"/>
+                            <DataGridTextColumn Header="القيمة" Binding="{Binding LostValue, StringFormat={}{0:N3}, ConverterCulture=en-US}" ElementStyle="{StaticResource Doc.NumberCell}" Width="95"/>
+                            <DataGridTextColumn Header="العميل" Binding="{Binding CustomerName}" ElementStyle="{StaticResource Doc.TextCell}" Width="*" MinWidth="110"/>
+                            <DataGridTextColumn Header="الهاتف" Binding="{Binding CustomerPhone}" ElementStyle="{StaticResource Doc.CodeCell}" Width="115"/>
+                            <DataGridTextColumn Header="تفاصيل السبب" Binding="{Binding Message}" ElementStyle="{StaticResource Doc.TextCell}" Width="*" MinWidth="110"/>
+                            <DataGridTextColumn Header="الملاحظات" Binding="{Binding Notes}" ElementStyle="{StaticResource Doc.TextCell}" Width="*" MinWidth="110"/>
+                            <DataGridTextColumn Header="الموظف" Binding="{Binding CreatedByName}" ElementStyle="{StaticResource Doc.TextCell}" Width="120"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <TextBlock Style="{StaticResource Doc.EmptyState}"
+                               Tag="{Binding ElementName=Grid}"
+                               Text="لا توجد سجلات ضمن الفلاتر المحددة."/>
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
 </Window>

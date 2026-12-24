@@ -7,6 +7,8 @@ namespace RaccoonWarehouse.ChatAssistant;
 internal sealed class ChatPanelPreferences
 {
     public const double DefaultWidth = 400, MinWidth = 320, MaxWidth = 640;
+    // One instance per file, so the Dashboard (open state, width) and the chat (motion) never overwrite each other.
+    private static readonly Dictionary<string, ChatPanelPreferences> Loaded = new(StringComparer.OrdinalIgnoreCase);
     private readonly string _path;
     private readonly Data _data;
 
@@ -14,21 +16,31 @@ internal sealed class ChatPanelPreferences
 
     public bool IsOpen => _data.IsOpen;
     public double Width => Math.Clamp(_data.Width <= 0 ? DefaultWidth : _data.Width, MinWidth, MaxWidth);
+    public bool ReduceMotion => _data.ReduceMotion;
 
     public static ChatPanelPreferences Load(int? userId)
     {
         var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "RaccoonWarehouse", "chat-assistant", $"panel-user-{userId ?? 0}.json");
+        if (Loaded.TryGetValue(path, out var existing)) return existing;
+        var data = new Data();
         try
         {
-            if (File.Exists(path) && JsonSerializer.Deserialize<Data>(File.ReadAllText(path)) is { } data)
-                return new ChatPanelPreferences(path, data);
+            if (File.Exists(path) && JsonSerializer.Deserialize<Data>(File.ReadAllText(path)) is { } saved)
+                data = saved;
         }
         catch (Exception)
         {
             // A damaged file starts fresh.
         }
-        return new ChatPanelPreferences(path, new Data());
+        return Loaded[path] = new ChatPanelPreferences(path, data);
+    }
+
+    public void SetReduceMotion(bool reduce)
+    {
+        if (_data.ReduceMotion == reduce) return;
+        _data.ReduceMotion = reduce;
+        Save();
     }
 
     public void SetOpen(bool open)
@@ -61,5 +73,6 @@ internal sealed class ChatPanelPreferences
     {
         public bool IsOpen { get; set; }
         public double Width { get; set; } = DefaultWidth;
+        public bool ReduceMotion { get; set; }
     }
 }

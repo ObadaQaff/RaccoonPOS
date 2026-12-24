@@ -293,12 +293,37 @@ namespace RaccoonWarehouse.Application.Service.Stocks
             if (catalogCount == 0 || catalogCount != activeUnitCount)
                 await RefreshAllCoreAsync(cancellationToken);
 
-            return await _context.Set<PosProductCatalogEntry>()
+            var catalog = await _context.Set<PosProductCatalogEntry>()
                 .AsNoTracking()
                 .Where(entry => entry.IsActive)
                 .OrderBy(entry => entry.ProductName)
                 .ThenBy(entry => entry.UnitName)
                 .ToListAsync(cancellationToken);
+
+            // Units whose only barcodes live in ProductUnitBarcodes (migrated items): show the
+            // first one so search-added lines display a barcode. In-memory only, never saved.
+            var extraBarcodes = await _context.Set<RaccoonWarehouse.Domain.ProductUnits.ProductUnitBarcode>()
+                .AsNoTracking()
+                .Where(row => row.Barcode != "" &&
+                              row.ProductUnit!.Product!.ITEMCODE == null &&
+                              (row.ProductUnit.AlternateBarcode == null || row.ProductUnit.AlternateBarcode == ""))
+                .OrderBy(row => row.Id)
+                .Select(row => new { row.ProductUnitId, row.Barcode })
+                .ToListAsync(cancellationToken);
+
+            var firstExtraByUnit = new Dictionary<int, string>();
+            foreach (var row in extraBarcodes)
+                firstExtraByUnit.TryAdd(row.ProductUnitId, row.Barcode.Trim());
+
+            foreach (var entry in catalog)
+            {
+                if (entry.ItemCode == null &&
+                    string.IsNullOrWhiteSpace(entry.AlternateBarcode) &&
+                    firstExtraByUnit.TryGetValue(entry.ProductUnitId, out var extraBarcode))
+                    entry.AlternateBarcode = extraBarcode;
+            }
+
+            return catalog;
         }
 
         public async Task<IReadOnlyList<PosProductCatalogEntry>> SearchByBarcodeAsync(

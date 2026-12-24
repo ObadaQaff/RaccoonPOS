@@ -19,6 +19,7 @@ using RaccoonWarehouse.Domain.StockLots;
 using RaccoonWarehouse.Domain.StockTransactions;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
@@ -34,6 +35,25 @@ namespace RaccoonWarehouse.Application.Service.Stocks
             _uow = uow;
         }
 
+        /// <summary>
+        /// Product ids whose main barcode (ITEMCODE, exact or partial), unit alternate barcode,
+        /// or any extra unit barcode (ProductUnitBarcodes) matches the scanned/typed text.
+        /// Scanner prefixes / GS1 are stripped first (same rules as the POS).
+        /// </summary>
+        public async Task<HashSet<int>> FindProductIdsByBarcodeAsync(string? barcode)
+        {
+            var query = BuildBarcodeProductIdsQuery(barcode);
+            if (query == null)
+                return new HashSet<int>();
+
+            var ids = await query.ToListAsync();
+            return ids.ToHashSet();
+        }
+
+        private IQueryable<int>? BuildBarcodeProductIdsQuery(string? barcode)
+            => RaccoonWarehouse.Application.Service.Products.ProductBarcodeQuery
+                .MatchingProductIds(_uow.GetRepository<Product>().AsQueryable().AsNoTracking(), barcode);
+
         public async Task<List<CurrentStockDto>> GetCurrentStockAsync(string? searchText = null, DateTime? asOfDate = null, int? supplierId = null)
         {
             if (asOfDate.HasValue)
@@ -44,10 +64,14 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                     .GroupBy(x => x.ProductId)
                     .ToDictionary(group => group.Key, group => group.First());
                 var normalizedDateSearch = string.IsNullOrWhiteSpace(searchText) ? null : searchText.Trim();
+                var dateSearchProductIds = normalizedDateSearch == null
+                    ? new HashSet<int>()
+                    : await FindProductIdsByBarcodeAsync(normalizedDateSearch);
                 return balanceRows
                     .Where(x => (!supplierId.HasValue || supplierId.Value <= 0 || x.SupplierId == supplierId.Value) &&
                                 (normalizedDateSearch == null ||
                                 (x.ProductName?.Contains(normalizedDateSearch, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                                dateSearchProductIds.Contains(x.ProductId) ||
                                 (x.ITEMCODE?.Contains(normalizedDateSearch, StringComparison.OrdinalIgnoreCase) ?? false)))
                     .Select(x => new CurrentStockDto
                     {
@@ -97,14 +121,20 @@ namespace RaccoonWarehouse.Application.Service.Stocks
 
             if (!string.IsNullOrWhiteSpace(normalizedSearch))
             {
-                query = query.Where(s =>
-                    s.Product != null &&
-                    ((s.Product.Name != null && s.Product.Name.Contains(normalizedSearch)) ||
-                     s.Product.ITEMCODE.ToString().Contains(normalizedSearch)));
+                var barcodeProductIds = BuildBarcodeProductIdsQuery(normalizedSearch);
+                query = barcodeProductIds == null
+                    ? query.Where(s =>
+                        s.Product != null &&
+                        s.Product.Name != null && s.Product.Name.Contains(normalizedSearch))
+                    : query.Where(s =>
+                        s.Product != null &&
+                        ((s.Product.Name != null && s.Product.Name.Contains(normalizedSearch)) ||
+                         barcodeProductIds.Contains(s.ProductId)));
             }
 
-            var stocks = await query.ToListAsync();
+            var stocks = LatestStockSummaryRows(await query.ToListAsync());
             var nearestLots = await GetNearestLotsByProductAsync();
+            var fallbackBarcodes = await GetFallbackBarcodesByProductAsync();
             var currentLotsByProduct = await GetCurrentLotsByProductAsync(stocks.Select(stock => stock.ProductId).Distinct().ToList());
 
             return stocks
@@ -136,7 +166,7 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                         ProductName = sample.Product?.Name,
                         SupplierId = sample.Product?.SupplierId,
                         SupplierName = sample.Product?.Supplier?.Name,
-                        ITEMCODE = sample.Product?.ITEMCODE.ToString(),
+                        ITEMCODE = GetDisplayBarcode(sample.Product, fallbackBarcodes),
                         UnitName = saleUnit?.Unit?.Name ?? sample.ProductUnit?.Unit?.Name,
                         Quantity = saleUnitFactor > 0 ? totalBaseQuantity / saleUnitFactor : totalBaseQuantity,
                         MinimumQuantity = sample.Product?.MiniQuantity is decimal minimumQuantity
@@ -202,11 +232,10 @@ namespace RaccoonWarehouse.Application.Service.Stocks
 
                 foreach (var barcodeTerm in barcodeTerms)
                 {
-                    var hasBarcode = long.TryParse(barcodeTerm, out var barcodeValue);
-                    query = query.Where(x =>
-                        (hasBarcode && x.Product.ITEMCODE == barcodeValue) ||
-                        x.Product.ITEMCODE.ToString().Contains(barcodeTerm) ||
-                        x.Product.ProductUnits!.Any(unit => unit.AlternateBarcode == barcodeTerm));
+                    // Main, alternate and extra unit barcodes (normalized like the POS).
+                    var barcodeProductIds = BuildBarcodeProductIdsQuery(barcodeTerm);
+                    if (barcodeProductIds != null)
+                        query = query.Where(x => barcodeProductIds.Contains(x.ProductId));
                 }
             }
 
@@ -401,10 +430,37 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                         .ThenInclude(pu => pu.Unit)
                 .Include(s => s.ProductUnit)
                     .ThenInclude(pu => pu.Unit)
-                .Where(s => s.Product.MiniQuantity != null &&
+                .Where(s => s.Product.MiniQuantity > 0 &&
                             (!supplierId.HasValue || supplierId.Value <= 0 || s.Product.SupplierId == supplierId.Value))
                 .ToListAsync();
+            stocks = LatestStockSummaryRows(stocks);
             var nearestLots = await GetNearestLotsByProductAsync();
+
+            var fallbackBarcodes = await GetFallbackBarcodesByProductAsync();
+            // Products with a minimum that never got a stock summary row have zero stock.
+            var stockRows = repo.AsQueryable();
+            var neverStocked = await _uow.GetRepository<Product>().AsQueryable()
+                .AsNoTracking()
+                .Include(p => p.Supplier)
+                .Include(p => p.ProductUnits)
+                    .ThenInclude(pu => pu.Unit)
+                .Where(p => p.MiniQuantity > 0 &&
+                            (!supplierId.HasValue || supplierId.Value <= 0 || p.SupplierId == supplierId.Value) &&
+                            !stockRows.Any(s => s.ProductId == p.Id))
+                .ToListAsync();
+
+            var neverStockedRows = neverStocked.Select(product => new LowStockDto
+            {
+                ProductId = product.Id,
+                ProductName = product.Name,
+                SupplierId = product.SupplierId,
+                SupplierName = product.Supplier?.Name,
+                ITEMCODE = GetDisplayBarcode(product, fallbackBarcodes),
+                UnitName = GetBaseUnit(product)?.Unit?.Name,
+                CurrentQuantity = 0m,
+                MinimumQuantity = product.MiniQuantity ?? 0m,
+                NearestExpiryDate = null
+            });
 
             return stocks
                 .GroupBy(s => s.ProductId)
@@ -418,17 +474,29 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                         ProductName = sample.Product?.Name,
                         SupplierId = sample.Product?.SupplierId,
                         SupplierName = sample.Product?.Supplier?.Name,
-                        ITEMCODE = sample.Product?.ITEMCODE.ToString(),
+                        ITEMCODE = GetDisplayBarcode(sample.Product, fallbackBarcodes),
                         UnitName = GetBaseUnit(sample.Product, sample.ProductUnit)?.Unit?.Name ?? sample.ProductUnit?.Unit?.Name,
                         CurrentQuantity = group.Sum(GetNormalizedStockQuantity),
                         MinimumQuantity = sample.Product?.MiniQuantity ?? 0m,
                         NearestExpiryDate = nearestLot?.ExpiryDate
                     };
                 })
-                .Where(x => x.CurrentQuantity <= x.MinimumQuantity)
+                .Where(x => x.MinimumQuantity > 0 && x.CurrentQuantity <= x.MinimumQuantity)
+                .Concat(neverStockedRows)
                 .OrderBy(x => x.ProductName)
                 .ToList();
         }
+
+        /// <summary>
+        /// Older data can hold several Stock summary rows for one product/unit (e.g. under
+        /// different warehouses). Stock sync keeps only the newest row current, so reports
+        /// must count that row alone instead of summing stale duplicates.
+        /// </summary>
+        private static List<Stock> LatestStockSummaryRows(IEnumerable<Stock> stocks)
+            => stocks
+                .GroupBy(s => (s.ProductId, s.ProductUnitId))
+                .Select(g => g.OrderByDescending(s => s.UpdatedDate).ThenByDescending(s => s.Id).First())
+                .ToList();
 
         public async Task<List<StockBalanceByDateDto>> GetStockBalanceByDateAsync(DateTime date, bool includeInvoices = true)
         {
@@ -450,6 +518,7 @@ namespace RaccoonWarehouse.Application.Service.Stocks
 
             var transactions = await query.ToListAsync();
 
+            var fallbackBarcodes = await GetFallbackBarcodesByProductAsync();
             var dict = new Dictionary<int, StockBalanceByDateDto>();
 
             foreach (var item in transactions)
@@ -464,7 +533,7 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                         ProductName = item.Product?.Name,
                         SupplierId = item.Product?.SupplierId,
                         SupplierName = item.Product?.Supplier?.Name,
-                        ITEMCODE = item.Product?.ITEMCODE.ToString(),
+                        ITEMCODE = GetDisplayBarcode(item.Product, fallbackBarcodes),
                         UnitName = baseUnit?.Unit?.Name ?? item.ProductUnit?.Unit?.Name,
                         MinimumQuantity = item.Product?.MiniQuantity ?? 0m
                     };
@@ -498,6 +567,7 @@ namespace RaccoonWarehouse.Application.Service.Stocks
             var from = filter.From.Date;
             var to = filter.To.Date.AddDays(1).AddTicks(-1);
 
+            var fallbackBarcodes = await GetFallbackBarcodesByProductAsync();
             var dict = new Dictionary<int, InventoryMovementSummaryRowDto>();
             var transactionRepo = _uow.GetRepository<StockTransaction>();
             var transactionsQ = transactionRepo.AsQueryable()
@@ -537,11 +607,10 @@ namespace RaccoonWarehouse.Application.Service.Stocks
 
                 foreach (var barcodeTerm in barcodeTerms)
                 {
-                    var hasBarcode = long.TryParse(barcodeTerm, out var barcodeValue);
-                    transactionsQ = transactionsQ.Where(x =>
-                        (hasBarcode && x.Product.ITEMCODE == barcodeValue) ||
-                        x.Product.ITEMCODE.ToString().Contains(barcodeTerm) ||
-                        x.Product.ProductUnits!.Any(unit => unit.AlternateBarcode == barcodeTerm));
+                    // Main, alternate and extra unit barcodes (normalized like the POS).
+                    var barcodeProductIds = BuildBarcodeProductIdsQuery(barcodeTerm);
+                    if (barcodeProductIds != null)
+                        transactionsQ = transactionsQ.Where(x => barcodeProductIds.Contains(x.ProductId));
                 }
             }
 
@@ -588,7 +657,7 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                         ProductName = item.ProductName,
                         SupplierId = item.SupplierId,
                         SupplierName = item.SupplierName,
-                        ITEMCODE = item.ItemCode?.ToString(),
+                        ITEMCODE = GetDisplayBarcode(item.ProductId, item.ItemCode, fallbackBarcodes),
                         UnitName = item.BaseUnitName ?? item.ProductUnitName,
                         MinimumQuantity = item.MinimumQuantity ?? 0m
                     };
@@ -684,6 +753,7 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                 linesQ = linesQ.Where(l => l.Invoice!.InvoiceType == InvoiceType.Sale);
 
             var lines = await linesQ.ToListAsync();
+            var fallbackBarcodes = await GetFallbackBarcodesByProductAsync();
             var dict = new Dictionary<string, ProductProfitRowDto>();
 
             foreach (var line in lines)
@@ -707,7 +777,7 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                     {
                         ProductId = line.ProductId,
                         ProductName = line.Product?.Name,
-                        ITEMCODE = line.Product?.ITEMCODE.ToString(),
+                        ITEMCODE = GetDisplayBarcode(line.Product, fallbackBarcodes),
                         SupplierId = line.Product?.SupplierId,
                         SupplierName = line.Product?.Supplier?.Name,
                         UnitName = filter.GroupByUnit
@@ -767,6 +837,7 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                 .ToListAsync();
 
             var stockDict = stocks.ToDictionary(x => x.ProductId, x => x.Qty);
+            var fallbackBarcodes = await GetFallbackBarcodesByProductAsync();
             var result = new List<InactiveProductRowDto>();
 
             foreach (var product in products)
@@ -785,7 +856,7 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                 {
                     ProductId = product.Id,
                     ProductName = product.Name,
-                    ITEMCODE = product.ITEMCODE.ToString(),
+                    ITEMCODE = GetDisplayBarcode(product, fallbackBarcodes),
                     CurrentStock = currentStock,
                     MinimumQuantity = product.MiniQuantity ?? 0,
                     LastMovementDate = lastMovement,
@@ -814,6 +885,7 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                 .ToListAsync();
             var nearestLots = await GetNearestLotsByProductAsync();
 
+            var fallbackBarcodes = await GetFallbackBarcodesByProductAsync();
             return stocks
                 .GroupBy(s => s.ProductId)
                 .Select(group =>
@@ -830,7 +902,7 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                     return new StockValuationRowDto
                     {
                         ProductId = group.Key,
-                        ITEMCODE = sample.Product?.ITEMCODE.ToString() ?? string.Empty,
+                        ITEMCODE = GetDisplayBarcode(sample.Product, fallbackBarcodes),
                         ProductName = sample.Product?.Name,
                         SupplierId = sample.Product?.SupplierId,
                         SupplierName = sample.Product?.Supplier?.Name,
@@ -877,6 +949,15 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                     DaysRemaining = EF.Functions.DateDiffDay(today, x.ExpiryDate.Value)
                 })
                 .ToListAsync();
+
+            var fallbackBarcodes = await GetFallbackBarcodesByProductAsync();
+            foreach (var lot in lots)
+            {
+                if (string.IsNullOrWhiteSpace(lot.ITEMCODE) &&
+                    fallbackBarcodes.TryGetValue(lot.ProductId, out var fallbackBarcode))
+                    lot.ITEMCODE = fallbackBarcode;
+            }
+
             return lots;
         }
 
@@ -893,6 +974,7 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                 .Where(s => s.Product != null)
                 .ToListAsync();
 
+            var fallbackBarcodes = await GetFallbackBarcodesByProductAsync();
             return stocks
                 .GroupBy(s => s.ProductId)
                 .Select(group =>
@@ -906,7 +988,7 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                     return new StockVarianceRowDto
                     {
                         ProductId = group.Key,
-                        ITEMCODE = sample.Product?.ITEMCODE.ToString() ?? string.Empty,
+                        ITEMCODE = GetDisplayBarcode(sample.Product, fallbackBarcodes),
                         ProductName = sample.Product?.Name,
                         SupplierId = sample.Product?.SupplierId,
                         SupplierName = sample.Product?.Supplier?.Name,
@@ -943,12 +1025,14 @@ namespace RaccoonWarehouse.Application.Service.Stocks
             if (to.HasValue)
                 query = query.Where(x => x.TransactionDate <= to.Value);
 
+            var fallbackBarcodes = await GetFallbackBarcodesByProductAsync();
             return (await query.ToListAsync())
                 .Select(x => new StockAdjustmentRowDto
                 {
                     TransactionId = x.Id,
                     TransactionDate = x.TransactionDate,
-                    ITEMCODE = x.Product?.ITEMCODE.ToString() ?? string.Empty,
+                    ProductId = x.ProductId,
+                    ITEMCODE = GetDisplayBarcode(x.Product, fallbackBarcodes),
                     ProductName = x.Product?.Name,
                     UnitName = GetBaseUnit(x.Product, x.ProductUnit)?.Unit?.Name ?? x.ProductUnit?.Unit?.Name,
                     Quantity = x.BaseQuantity != 0 ? x.BaseQuantity : x.Quantity * GetUnitFactor(x.ProductUnit, x.QuantityPerUnitSnapshot),
@@ -975,6 +1059,7 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                     .ThenInclude(pu => pu.Unit)
                 .ToListAsync();
 
+            var fallbackBarcodes = await GetFallbackBarcodesByProductAsync();
             return products
                 .SelectMany(product => (product.ProductUnits ?? new List<ProductUnit>())
                     .Select(unit =>
@@ -984,9 +1069,9 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                         return new PriceListRowDto
                         {
                             ProductId = product.Id,
-                            ItemID = product.ITEMCODE.ToString(),
+                            ItemID = GetDisplayBarcode(product, fallbackBarcodes),
                             ItemName = product.Name,
-                            Barcode = product.ITEMCODE.ToString(),
+                            Barcode = GetDisplayBarcode(product, fallbackBarcodes),
                             UnitName = unit.Unit?.Name ?? string.Empty,
                             PurchasePrice = stock?.PurchasePrice ?? unit.PurchasePrice,
                             SalePrice = lot?.SalePrice ?? unit.SalePrice,
@@ -1031,6 +1116,57 @@ namespace RaccoonWarehouse.Application.Service.Stocks
         private static ProductUnit? GetSaleUnit(Product? product, ProductUnit? fallbackUnit = null)
         {
             return ProductUnitSelector.GetDefaultSaleUnit(product?.ProductUnits) ?? fallbackUnit;
+        }
+
+        // Main barcode first; when the product has none, fall back to the barcode found by
+        // GetFallbackBarcodesByProductAsync (unit alternate barcode, then extra unit barcodes).
+        private static string GetDisplayBarcode(Product? product, IReadOnlyDictionary<int, string> fallbackBarcodes)
+            => product == null
+                ? string.Empty
+                : GetDisplayBarcode(product.Id, product.ITEMCODE, fallbackBarcodes);
+
+        private static string GetDisplayBarcode(int productId, long? itemCode, IReadOnlyDictionary<int, string> fallbackBarcodes)
+        {
+            if (itemCode.HasValue)
+                return itemCode.Value.ToString();
+
+            return fallbackBarcodes.TryGetValue(productId, out var barcode) ? barcode : string.Empty;
+        }
+
+        // Fallback barcode per product that has no main barcode (ITEMCODE): a unit's
+        // AlternateBarcode first, then the first extra barcode (ProductUnitBarcodes).
+        // Migrated items keep their barcodes only in ProductUnitBarcodes.
+        private async Task<Dictionary<int, string>> GetFallbackBarcodesByProductAsync()
+        {
+            var rows = await _uow.GetRepository<Product>().AsQueryable()
+                .AsNoTracking()
+                .Where(product => product.ITEMCODE == null)
+                .Select(product => new
+                {
+                    product.Id,
+                    Alternate = product.ProductUnits!
+                        .Where(unit => unit.AlternateBarcode != null && unit.AlternateBarcode != "")
+                        .OrderBy(unit => unit.Id)
+                        .Select(unit => unit.AlternateBarcode)
+                        .FirstOrDefault(),
+                    Extra = product.ProductUnits!
+                        .SelectMany(unit => unit.Barcodes)
+                        .Where(extra => extra.Barcode != "")
+                        .OrderBy(extra => extra.Id)
+                        .Select(extra => extra.Barcode)
+                        .FirstOrDefault()
+                })
+                .ToListAsync();
+
+            var result = new Dictionary<int, string>();
+            foreach (var row in rows)
+            {
+                var barcode = string.IsNullOrWhiteSpace(row.Alternate) ? row.Extra : row.Alternate;
+                if (!string.IsNullOrWhiteSpace(barcode))
+                    result[row.Id] = barcode.Trim();
+            }
+
+            return result;
         }
 
         private async Task<Dictionary<int, StockLot>> GetNearestLotsByProductAsync()
@@ -1240,5 +1376,6 @@ namespace RaccoonWarehouse.Application.Service.Stocks
         Task<List<StockAdjustmentRowDto>> GetStockAdjustmentsAsync(DateTime? from, DateTime? to);
         Task<List<PriceListRowDto>> GetPriceListAsync();
         Task<List<ItemCostDetailRowDto>> GetItemCostDetailsAsync();
+        Task<HashSet<int>> FindProductIdsByBarcodeAsync(string? barcode);
     }
 }

@@ -75,16 +75,40 @@ public sealed partial class GoalsTasksService(IServiceScopeFactory scopes, IPerm
         Task = task, AuthorUserId = actor.UserId, Kind = WorkEntryKind.Activity, Text = text,
         CreatedDate = DateTime.UtcNow, UpdatedDate = DateTime.UtcNow
     });
-    // actorUserId: nobody is notified about their own change. The dashboard mirrors these rows to the employee's phone.
-    private static async Task Notify(ApplicationDbContext db, WorkTask task, int? employeeId, string key, CancellationToken ct, int? actorUserId = null)
+    private static IEnumerable<int> AssigneeIds(WorkTask task) => task.Assignees.Select(x => x.EmployeeId).Append(task.AssignedEmployeeId);
+    private static void NotifyUser(ApplicationDbContext db, WorkTask task, int userId, string key) => db.Set<WorkTaskNotification>().Add(new()
     {
-        if (!employeeId.HasValue) return;
-        var userId = await db.Employees.Where(x => x.Id == employeeId).Select(x => x.UserId).SingleOrDefaultAsync(ct);
-        if (userId.HasValue && userId != actorUserId) db.Set<WorkTaskNotification>().Add(new()
+        Task = task, RecipientUserId = userId, Message = key, CreatedDate = DateTime.UtcNow, UpdatedDate = DateTime.UtcNow
+    });
+    // Nobody is notified about their own change. The dashboard mirrors these rows to the employee's phone.
+    private static async Task<IReadOnlyList<int>> Notify(ApplicationDbContext db, WorkTask task, IEnumerable<int> employeeIds, string key, Actor actor, CancellationToken ct)
+    {
+        var ids = employeeIds.Distinct().ToList();
+        var users = await db.Employees.Where(x => ids.Contains(x.Id) && x.UserId != null).Select(x => x.UserId!.Value).Distinct().ToListAsync(ct);
+        foreach (var userId in users.Where(x => x != actor.UserId)) NotifyUser(db, task, userId, key);
+        return users;
+    }
+    // Review requests go to the reviewer, every other move to all assignees; the creator also hears that the work ended or stopped.
+    // Same rules as PosTaskSession.NotifyStatus in the dashboard.
+    private static async Task NotifyStatus(ApplicationDbContext db, WorkTask task, WorkStatus previous, Actor actor, CancellationToken ct)
+    {
+        if (task.Status == WorkStatus.PendingReview)
         {
-            Task = task, RecipientUserId = userId.Value, Message = key,
-            CreatedDate = DateTime.UtcNow, UpdatedDate = DateTime.UtcNow
-        });
+            if (task.ReviewerEmployeeId is int reviewer) await Notify(db, task, new[] { reviewer }, "TaskReviewRequested", actor, ct);
+            return;
+        }
+        var key = (previous, task.Status) switch
+        {
+            (WorkStatus.PendingReview, WorkStatus.Done) => "TaskApproved",
+            (WorkStatus.PendingReview, WorkStatus.InProgress) => "TaskReturned",
+            _ => "TaskStatusChanged"
+        };
+        var assignees = await Notify(db, task, AssigneeIds(task), key, actor, ct);
+        if (task.Status is not (WorkStatus.Done or WorkStatus.Blocked)) return;
+        var creator = await db.Set<WorkTaskEntry>().Where(x => x.TaskId == task.Id && x.Kind == WorkEntryKind.Activity && x.Text == "TaskCreated")
+            .OrderBy(x => x.Id).Select(x => (int?)x.AuthorUserId).FirstOrDefaultAsync(ct);
+        if (creator is int creatorId && creatorId != actor.UserId && !assignees.Contains(creatorId))
+            NotifyUser(db, task, creatorId, task.Status == WorkStatus.Done ? "TaskCompleted" : "TaskBlocked");
     }
     public async Task<bool> AddDemoDataAsync(bool english, CancellationToken ct = default)
     {
@@ -155,6 +179,10 @@ public sealed partial class GoalsTasksService(IServiceScopeFactory scopes, IPerm
         if (!Has("GoalsTasks.TeamTasks", PermissionLevel.View))
             q = q.Where(x => x.OwnerEmployeeId == actor.EmployeeId || x.Owners.Any(o => o.EmployeeId == actor.EmployeeId) || db.Set<WorkTask>().Any(t => t.GoalId == x.Id && (t.AssignedEmployeeId == actor.EmployeeId || t.Assignees.Any(a => a.EmployeeId == actor.EmployeeId) || t.ReviewerEmployeeId == actor.EmployeeId)));
         var goals = await q.OrderBy(x => x.IsArchived).ThenBy(x => x.DueDate).ToListAsync(ct);
+        return await ProgressAsync(db, goals, ct);
+    }
+    private static async Task<IReadOnlyList<GoalProgress>> ProgressAsync(ApplicationDbContext db, List<WorkGoal> goals, CancellationToken ct)
+    {
         // Sales goals are not stored: their current value is read from the invoices of the goal period.
         foreach (var salesGoal in goals.Where(x => x.Measurement == GoalMeasurement.SalesTarget))
             salesGoal.CurrentValue = await SalesAsync(db, salesGoal, ct);
@@ -226,7 +254,20 @@ public sealed partial class GoalsTasksService(IServiceScopeFactory scopes, IPerm
         foreach (var ownerId in ownerIds.Where(id => !existingOwnerIds.Contains(id)))
             goal.Owners.Add(new WorkGoalOwner { EmployeeId = ownerId, CreatedDate = DateTime.UtcNow, UpdatedDate = DateTime.UtcNow });
         if (draft.Id == 0) db.Add(goal);
-        await Commit(db, ct); return goal.Id;
+        // The notification needs the id of the new goal, so both are saved together or not at all.
+        await using var transaction = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
+        await Commit(db, ct);
+        var newOwnerUsers = owners.Values.Where(x => !existingOwnerIds.Contains(x.Id) && x.UserId != null).Select(x => x.UserId!.Value).ToList();
+        if (newOwnerUsers.Count > 0 && !goal.IsArchived)
+        {
+            var key = $"goal:{goal.Id}:assigned:{goal.Version:N}";
+            foreach (var userId in (await GoalOwnersAsync(db, new[] { goal.Id }, ct))[goal.Id].Where(x => newOwnerUsers.Contains(x) && x != actor.UserId))
+                AddGoalNotice(db, goal, userId, "GoalAssigned", key);
+            await Commit(db, ct);
+        }
+        if (transaction != null) await transaction.CommitAsync(ct);
+        GoalMoved();
+        return goal.Id;
     }
     public async Task<int> SaveTaskAsync(WorkTaskDraft draft, CancellationToken ct = default)
     {
@@ -284,8 +325,7 @@ public sealed partial class GoalsTasksService(IServiceScopeFactory scopes, IPerm
                 db.Set<WorkTaskChecklistItem>().Add(new() { Task = task, Text = items[i], SortOrder = i, CreatedDate = DateTime.UtcNow, UpdatedDate = DateTime.UtcNow });
         }
         Activity(db, task, actor, draft.Id == 0 ? "TaskCreated" : "TaskUpdated");
-        foreach (var assigneeId in assigneeIds.Where(id => !previousAssigneeIds.Contains(id)))
-            await Notify(db, task, assigneeId, "TaskAssigned", ct, actor.UserId);
+        await Notify(db, task, assigneeIds.Where(id => !previousAssigneeIds.Contains(id)), "TaskAssigned", actor, ct);
         await Commit(db, ct); return task.Id;
     }
     public async Task AdjustGoalCounterAsync(int taskId, Guid goalVersion, int delta, CancellationToken ct = default)
@@ -318,6 +358,7 @@ public sealed partial class GoalsTasksService(IServiceScopeFactory scopes, IPerm
         Touch(goal);
         Activity(db, task, actor, $"Counter:{previous.ToString(System.Globalization.CultureInfo.InvariantCulture)}:{next.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
         await Commit(db, ct);
+        GoalMoved();
     }
     private async Task<IReadOnlyList<WorkStatus>> GetAllowedStatusesAsync(ApplicationDbContext db, Actor actor, WorkTask task, CancellationToken ct)
     {
@@ -412,8 +453,9 @@ public sealed partial class GoalsTasksService(IServiceScopeFactory scopes, IPerm
         task.CompletedDate = status == WorkStatus.Done ? DateTime.UtcNow : null;
         Touch(task);
         Activity(db, task, actor, $"Status:{previous}:{status}");
-        await Notify(db, task, status == WorkStatus.PendingReview ? task.ReviewerEmployeeId : task.AssignedEmployeeId, "TaskStatusChanged", ct, actor.UserId);
+        await NotifyStatus(db, task, previous, actor, ct);
         await Commit(db, ct);
+        if (task.GoalId.HasValue) GoalMoved();
     }
     public async Task<IReadOnlyList<TaskEntryView>> GetEntriesAsync(int taskId, CancellationToken ct = default)
     {
@@ -440,9 +482,10 @@ public sealed partial class GoalsTasksService(IServiceScopeFactory scopes, IPerm
             Kind = fileContent == null ? WorkEntryKind.Comment : WorkEntryKind.Attachment,
             Text = text.Trim(), FileName = fileName == null ? null : Path.GetFileName(fileName.Replace('\\', '/')),
             FileContent = fileContent, CreatedDate = DateTime.UtcNow, UpdatedDate = DateTime.UtcNow });
-        // The assignee and the reviewer hear about a new comment or file, never its author.
-        foreach (var employee in new[] { task.AssignedEmployeeId, task.ReviewerEmployeeId }.OfType<int>().Distinct())
-            await Notify(db, task, employee, "TaskCommented", ct, actor.UserId);
+        // Every assignee and the reviewer hear about a new comment or file, never its author.
+        var followers = AssigneeIds(task);
+        if (task.ReviewerEmployeeId is int reviewerId) followers = followers.Append(reviewerId);
+        await Notify(db, task, followers, "TaskCommented", actor, ct);
         await Commit(db, ct);
     }
     public async Task<byte[]> GetAttachmentAsync(int entryId, CancellationToken ct = default)
@@ -457,14 +500,20 @@ public sealed partial class GoalsTasksService(IServiceScopeFactory scopes, IPerm
     {
         using var scope = scopes.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var actor = await GetActor(db, ct); var visible = VisibleTasks(db, actor);
-        return await db.Set<WorkTaskNotification>().AsNoTracking().Where(x => x.RecipientUserId == actor.UserId && !x.IsRead && visible.Any(t => t.Id == x.TaskId))
-            .OrderByDescending(x => x.Id).Select(x => new TaskNotificationView(x.Id, x.TaskId, x.Message, x.CreatedDate)).ToListAsync(ct);
+        // A date reminder of a task that has ended is no longer useful.
+        return await db.Set<WorkTaskNotification>().AsNoTracking().Where(x => x.RecipientUserId == actor.UserId && !x.IsRead && visible.Any(t => t.Id == x.TaskId)
+                && !((x.Task!.Status == WorkStatus.Done || x.Task.Status == WorkStatus.Cancelled)
+                    && (x.Message == "TaskDueSoon" || x.Message == "TaskDueToday" || x.Message == "TaskOverdue")))
+            .OrderByDescending(x => x.Id).Take(100).Select(x => new TaskNotificationView(x.Id, x.TaskId, x.Message, x.CreatedDate, x.Task!.Title)).ToListAsync(ct);
     }
-    public async Task MarkNotificationReadAsync(int id, CancellationToken ct = default)
+    public async Task MarkNotificationsReadAsync(int? taskId, CancellationToken ct = default)
     {
         using var scope = scopes.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var actor = await GetActor(db, ct);
-        var notice = await db.Set<WorkTaskNotification>().SingleOrDefaultAsync(x => x.Id == id && x.RecipientUserId == actor.UserId, ct) ?? throw new WorkValidationException("NotFound");
-        notice.IsRead = true; notice.UpdatedDate = DateTime.UtcNow; await Commit(db, ct);
+        var notices = await db.Set<WorkTaskNotification>()
+            .Where(x => x.RecipientUserId == actor.UserId && !x.IsRead && (taskId == null || x.TaskId == taskId)).ToListAsync(ct);
+        if (notices.Count == 0) return;
+        foreach (var notice in notices) { notice.IsRead = true; notice.UpdatedDate = DateTime.UtcNow; }
+        await Commit(db, ct);
     }
 }

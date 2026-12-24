@@ -36,6 +36,12 @@ namespace RaccoonWarehouse.Navigation.Modules
                             new ModuleActionDefinition("below-min-stock", UiText.T("بضائع تحت الحد الأدنى", "Below minimum stock")),
                             new ModuleActionDefinition("customer-requests-report", UiText.T("تقرير طلبات العملاء", "Customer Requests"))
                             ,new ModuleActionDefinition("lost-customers-report", UiText.T("تقرير العملاء المفقودين", "Lost Customers Report"))
+                            // Shown in the employee purchasing launcher only (the manager dashboard lists them in its Reports tab).
+                            // Each one still needs its own report permission.
+                            ,new ModuleActionDefinition("Reports.Sales", UiText.T("تقرير المبيعات", "Sales Report"))
+                            ,new ModuleActionDefinition("Stocks.StockMovementsReport", UiText.T("تفصيل حركة المخزون", "Stock Movements"))
+                            ,new ModuleActionDefinition("Stocks.InventoryMovementSummary", UiText.T("ملخص حركة الأصناف", "Inventory Movement Summary"))
+                            ,new ModuleActionDefinition("Products.ProfitReport", UiText.T("أرباح الأصناف", "Product Profit"))
                         })
                 }));
         }

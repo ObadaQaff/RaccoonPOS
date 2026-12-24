@@ -1,5 +1,6 @@
 using RaccoonWarehouse.Core.Modules;
 using RaccoonWarehouse.Helpers.Localization;
+using RaccoonWarehouse.Insurance;
 
 namespace RaccoonWarehouse.Navigation.Modules;
 
@@ -15,6 +16,11 @@ public sealed class InsuranceDashboardModule : IModuleDefinitionProvider
             new ModuleActionDefinition("Insurance.Settlements", UiText.T("تسويات التأمين", "Insurance Settlements")),
             new ModuleActionDefinition("Insurance.Setup", UiText.T("إعدادات التأمين", "Insurance Setup"))
         };
-        return Task.FromResult(new ModuleDefinition(ModuleKey, UiText.T("التأمين", "Insurance"), new[] { new ModuleGroupDefinition(UiText.T("إدارة التأمين", "Insurance Management"), actions) }));
+        var reports = new[]
+        {
+            InsuranceReportKeys.Sales, InsuranceReportKeys.Companies, InsuranceReportKeys.Aging,
+            InsuranceReportKeys.Rejections, InsuranceReportKeys.Payments
+        }.Select(key => new ModuleActionDefinition(key, InsuranceReportKeys.Title(key))).ToArray();
+        return Task.FromResult(new ModuleDefinition(ModuleKey, UiText.T("التأمين", "Insurance"), new[] { new ModuleGroupDefinition(UiText.T("إدارة التأمين", "Insurance Management"), actions), new ModuleGroupDefinition(UiText.T("تقارير التأمين", "Insurance reports"), reports) }));
     }
 }

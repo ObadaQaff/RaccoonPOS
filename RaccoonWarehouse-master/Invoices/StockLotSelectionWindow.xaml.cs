@@ -12,12 +12,13 @@ namespace RaccoonWarehouse.Invoices
 
         public StockLotSelectionWindow(
             string productName,
-            IReadOnlyList<PosStockLotOptionDto> lots)
+            IReadOnlyList<PosStockLotOptionDto> lots,
+            int? preselectedLotId = null)
         {
             InitializeComponent();
             ProductNameTextBlock.Text = productName;
             LotsGrid.ItemsSource = lots;
-            LotsGrid.SelectedIndex = 0;
+            LotsGrid.SelectedItem = lots.FirstOrDefault(lot => lot.StockLotId == preselectedLotId) ?? lots.FirstOrDefault();
             Loaded += (_, _) => LotsGrid.Focus();
         }
 

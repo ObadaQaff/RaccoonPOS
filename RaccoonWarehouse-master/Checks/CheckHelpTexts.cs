@@ -19,6 +19,16 @@ namespace RaccoonWarehouse
             _ => UiText.T("معلق", "Pending")
         };
 
+        public static string Days(int count) => UiText.T(
+            count switch
+            {
+                1 => "يوم",
+                2 => "يومين",
+                <= 10 => $"{count} أيام",
+                _ => $"{count} يوم"
+            },
+            count == 1 ? "1 day" : $"{count} days");
+
         public static string DirectionName(bool isIssued) => isIssued
             ? UiText.T("شيك صادر (كتبناه لجهة أخرى)", "Issued check (written by us)")
             : UiText.T("شيك وارد (استلمناه من جهة أخرى)", "Received check");
@@ -89,12 +99,12 @@ namespace RaccoonWarehouse
                 "الشيك الصادر (لمورد): معلق ← مصفّى.\n\n" +
                 "في أي وقت قبل التصفية قد يصبح الشيك راجعًا أو ملغى.\n" +
                 "كل تغيير حالة يرحّل قيدًا محاسبيًا تراه قبل التأكيد.\n\n" +
-                "لتغيير الحالة: اضغط بالزر الأيمن على الشيك واختر الحركة.",
+                "لتغيير الحالة: حدّد الشيك ثم اختر الحركة من الأزرار فوق الجدول، أو بالزر الأيمن.",
                 "Received check (from a customer): Pending → Deposited → Cleared.\n" +
                 "Issued check (to a supplier): Pending → Cleared.\n\n" +
                 "Before clearing, a check may bounce or be cancelled.\n" +
                 "Every status change posts a journal entry that you see before confirming.\n\n" +
-                "To change the status: right-click the check and pick the action."));
+                "To change the status: select the check and use the buttons above the table, or right-click it."));
 
         public static (string Title, string Text) Statuses => (
             UiText.T("معنى الحالات", "What the statuses mean"),

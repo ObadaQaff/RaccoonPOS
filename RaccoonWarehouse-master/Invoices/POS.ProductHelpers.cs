@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using System.Windows.Controls;
+using RaccoonWarehouse.Domain.Enums;
 using RaccoonWarehouse.Domain.InvoiceLines.DTOs;
 using RaccoonWarehouse.Domain.Products.DTOs;
 using RaccoonWarehouse.Domain.ProductUnits;
@@ -46,17 +47,22 @@ public partial class POS
         line.Profit = line.ProfitBeforeTax;
         var quantityPerUnit = line.QuantityPerUnitSnapshot > 0 ? line.QuantityPerUnitSnapshot : 1m;
         var fractionalUnit = product?.ProductUnits?.FirstOrDefault(unit => unit.Id == line.ProductUnitId);
-        if (line.PartialSaleResolved && fractionalUnit?.AllowFractionalSale == true &&
+        // A returned retail line carries the same W.PPP notation as the sale, with a minus sign.
+        var isReturnedRetailLine = line.Quantity < 0m &&
+            _currentInvoice.InvoiceType is InvoiceType.Return or InvoiceType.Exchange;
+        if ((line.PartialSaleResolved || isReturnedRetailLine) && fractionalUnit?.AllowFractionalSale == true &&
             fractionalUnit.FractionalPartsPerUnit >= 2m &&
             fractionalUnit.FractionalPartsPerUnit == decimal.Truncate(fractionalUnit.FractionalPartsPerUnit) &&
             line.Quantity != decimal.Truncate(line.Quantity))
         {
-            var wholeUnits = decimal.Truncate(line.Quantity);
+            var absoluteQuantity = Math.Abs(line.Quantity);
+            var wholeUnits = decimal.Truncate(absoluteQuantity);
             var partsSold = wholeUnits * fractionalUnit.FractionalPartsPerUnit +
-                            (line.Quantity - wholeUnits) * 1000m;
-            line.BaseQuantity = Math.Round(
+                            (absoluteQuantity - wholeUnits) * 1000m;
+            var baseQuantity = Math.Round(
                 partsSold / fractionalUnit.FractionalPartsPerUnit * quantityPerUnit,
                 6, MidpointRounding.AwayFromZero);
+            line.BaseQuantity = line.Quantity < 0m ? -baseQuantity : baseQuantity;
         }
         else
         {
@@ -82,7 +88,13 @@ public partial class POS
             ProductId = source.ProductId,
             ProductName = source.ProductName,
             ProductUnitId = source.ProductUnitId,
+            // Unit settings travel with the copy so its base quantity can be recalculated.
+            ProductUnit = source.ProductUnit,
+            SelectedProduct = source.SelectedProduct,
             QuantityPerUnitSnapshot = source.QuantityPerUnitSnapshot,
+            RetailPartsPerUnitSnapshot = source.RetailPartsPerUnitSnapshot,
+            RetailPiecePriceSnapshot = source.RetailPiecePriceSnapshot,
+            RetailPieceCostSnapshot = source.RetailPieceCostSnapshot,
             BaseQuantity = (source.BaseQuantity / divisor) * quantity,
             UnitPrice = source.UnitPrice,
             UnitCost = source.UnitCost,
@@ -92,6 +104,8 @@ public partial class POS
             UnitNameSnapshot = source.UnitNameSnapshot,
             TaxExempt = source.TaxExempt,
             TaxRate = source.TaxRate,
+            // A return puts stock back with the sale's expiry date.
+            ExpiryDate = source.ExpiryDate,
             Quantity = quantity,
             LineDiscountAmount = source.Quantity == 0m
                 ? 0m
@@ -107,20 +121,18 @@ public partial class POS
 
     private decimal GetDefaultSalePrice(InvoiceLineWriteDto line)
     {
-        if (_stockLookup.TryGetValue((line.ProductId, line.ProductUnitId), out var stock) &&
-            stock.SalePrice > 0m)
-        {
-            return stock.SalePrice;
-        }
+        var stockPrice = _stockLookup.TryGetValue((line.ProductId, line.ProductUnitId), out var stock)
+            ? stock.SalePrice
+            : 0m;
 
         var product = FindProductForLine(line);
         var unit = product?.ProductUnits?.FirstOrDefault(u => u.Id == line.ProductUnitId)
                    ?? ProductUnitSelector.GetDefaultSaleUnit(product?.ProductUnits);
 
         if (unit != null)
-            return unit.SalePrice;
+            return SalePricePolicy.Pick(stockPrice, unit.SalePrice);
 
-        return line.UnitPrice;
+        return stockPrice > 0m ? stockPrice : line.UnitPrice;
     }
 
     private void ResetPriceBelowCost(InvoiceLineWriteDto line, decimal enteredPrice, TextBox? editor = null)
@@ -322,6 +334,8 @@ public partial class POS
         {
             Id = unit.Id,
             ProductId = unit.ProductId,
+            AlternateBarcode = unit.AlternateBarcode,
+            AlternateBarcodes = unit.AlternateBarcodes?.ToList() ?? new List<string>(),
             UnitId = unit.UnitId,
             Unit = unit.Unit == null
                 ? null

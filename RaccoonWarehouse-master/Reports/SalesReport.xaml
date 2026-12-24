@@ -134,6 +134,7 @@
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="1.2*"/>
                             <ColumnDefinition Width="1.2*"/>
                             <ColumnDefinition Width="*"/>
@@ -141,20 +142,26 @@
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
 
-                        <!-- From -->
+                        <!-- Period -->
                         <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                            <TextBlock Text="الفترة" Style="{StaticResource Doc.FieldLabel}"/>
+                            <ComboBox x:Name="PeriodComboBox" Style="{StaticResource Doc.ComboBox}"/>
+                        </StackPanel>
+
+                        <!-- From -->
+                        <StackPanel Grid.Column="1" Margin="0,0,12,0">
                             <TextBlock Text="من تاريخ" Style="{StaticResource Doc.FieldLabel}"/>
                             <DatePicker x:Name="FromDatePicker" Style="{StaticResource Doc.DatePicker}"/>
                         </StackPanel>
 
                         <!-- To -->
-                        <StackPanel Grid.Column="1" Margin="0,0,12,0">
+                        <StackPanel Grid.Column="2" Margin="0,0,12,0">
                             <TextBlock Text="إلى تاريخ" Style="{StaticResource Doc.FieldLabel}"/>
                             <DatePicker x:Name="ToDatePicker" Style="{StaticResource Doc.DatePicker}"/>
                         </StackPanel>
 
                         <!-- Customer -->
-                        <StackPanel x:Name="CustomerFilterPanel" Grid.Column="2" Margin="0,0,12,0">
+                        <StackPanel x:Name="CustomerFilterPanel" Grid.Column="3" Margin="0,0,12,0">
                             <TextBlock Text="الزبون" Style="{StaticResource Doc.FieldLabel}"/>
                             <ComboBox x:Name="CustomerComboBox"
                                       Style="{StaticResource Doc.ComboBox}"
@@ -163,7 +170,7 @@
                         </StackPanel>
 
                         <!-- Supplier (purchase report) -->
-                        <StackPanel x:Name="SupplierFilterPanel" Grid.Column="2" Margin="0,0,12,0" Visibility="Collapsed">
+                        <StackPanel x:Name="SupplierFilterPanel" Grid.Column="3" Margin="0,0,12,0" Visibility="Collapsed">
                             <TextBlock Text="المورد" Style="{StaticResource Doc.FieldLabel}"/>
                             <ComboBox x:Name="SupplierComboBox"
                                       IsEditable="True"
@@ -176,7 +183,7 @@
                                       SelectedValuePath="Id"/>
                         </StackPanel>
 
-                        <StackPanel Grid.Column="3" Margin="0,0,12,0">
+                        <StackPanel Grid.Column="4" Margin="0,0,12,0">
                             <TextBlock Text="الصيدلي" Style="{StaticResource Doc.FieldLabel}"/>
                             <ComboBox x:Name="CashierComboBox"
                                       Style="{StaticResource Doc.ComboBox}"
@@ -185,17 +192,17 @@
                         </StackPanel>
 
                         <!-- Invoice Type -->
-                        <StackPanel Grid.Column="4" Margin="0,0,12,0">
+                        <StackPanel Grid.Column="5" Margin="0,0,12,0">
                             <TextBlock Text="نوع الفاتورة" Style="{StaticResource Doc.FieldLabel}"/>
                             <ComboBox x:Name="InvoiceTypeComboBox" Style="{StaticResource Doc.ComboBox}"/>
                         </StackPanel>
 
-                        <StackPanel x:Name="PosFilterPanel" Grid.Column="5" Margin="0,0,12,0">
+                        <StackPanel x:Name="PosFilterPanel" Grid.Column="6" Margin="0,0,12,0">
                             <TextBlock Text="مصدر الفاتورة" Style="{StaticResource Doc.FieldLabel}"/>
                             <ComboBox x:Name="PosFilterComboBox" Style="{StaticResource Doc.ComboBox}"/>
                         </StackPanel>
 
-                        <StackPanel Grid.Column="6">
+                        <StackPanel Grid.Column="7">
                             <TextBlock Text="طريقة الدفع" Style="{StaticResource Doc.FieldLabel}"/>
                             <ComboBox x:Name="PaymentMethodComboBox" Style="{StaticResource Doc.ComboBox}"/>
                         </StackPanel>

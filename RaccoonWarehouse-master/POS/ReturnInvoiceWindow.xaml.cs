@@ -139,6 +139,15 @@ namespace RaccoonWarehouse.POS
 
         private async void Search_Click(object sender, RoutedEventArgs e) => await SearchAsync();
 
+        private async void SearchField_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key != Key.Enter)
+                return;
+
+            e.Handled = true;
+            await SearchAsync();
+        }
+
         private void ProductNameTextBox_TextChanged(object sender, TextChangedEventArgs e)
         {
             if (_isApplyingProductSuggestion)
@@ -268,17 +277,26 @@ namespace RaccoonWarehouse.POS
                 }
 
                 var selectedDate = DateTime.Today.AddDays(-daysBack);
+                var barcodeSearch = BarcodeLookup.Normalize(BarcodeTextBox.Text);
+                DateTime? dateFrom = selectedDate;
+                DateTime? dateTo = selectedDate;
+                if (!string.IsNullOrWhiteSpace(barcodeSearch))
+                {
+                    // Barcode: 0 days = all dates; N days = the last N days up to today.
+                    dateFrom = daysBack == 0 ? null : selectedDate;
+                    dateTo = daysBack == 0 ? null : DateTime.Today;
+                }
                 await _serviceCallLock.WaitAsync();
                 Result<List<ReturnInvoiceLookupDto>> result;
                 try
                 {
                     result = await _invoiceService.SearchReturnInvoiceHeadersAsync(
-                        selectedDate,
-                        selectedDate,
+                        dateFrom,
+                        dateTo,
                         InvoiceNumberTextBox.Text?.Trim(),
                         null,
                         ProductNameTextBox.Text?.Trim(),
-                        BarcodeLookup.Normalize(BarcodeTextBox.Text));
+                        barcodeSearch);
                 }
                 finally
                 {

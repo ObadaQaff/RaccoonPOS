@@ -8,49 +8,116 @@
         ShowInTaskbar="False"
         Topmost="True"
         ShowActivated="False"
-        Width="360"
+        Width="420"
         SizeToContent="Height"
         WindowStartupLocation="Manual">
+    <Window.Resources>
+        <Style x:Key="HeaderButton" TargetType="Button">
+            <Setter Property="Width" Value="28"/>
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Back" CornerRadius="14" Background="#26FFFFFF">
+                            <ContentPresenter TextElement.FontFamily="Segoe MDL2 Assets" TextElement.FontSize="12" TextElement.Foreground="White"
+                                              HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Back" Property="Background" Value="#59FFFFFF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
     <Border x:Name="RootBorder"
+            Margin="14"
             CornerRadius="18"
             BorderThickness="1"
             BorderBrush="{StaticResource AppBorderBrush}"
             Background="{StaticResource AppSurfaceBrush}"
             MouseLeftButtonUp="RootBorder_MouseLeftButtonUp">
-        <Grid Margin="16">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="6"/>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="Auto"/>
-            </Grid.ColumnDefinitions>
-            <Border x:Name="AccentBar"
-                    Grid.Column="0"
-                    CornerRadius="3"
-                    Background="{StaticResource AppPrimaryBrush}"
-                    Margin="0,0,12,0"/>
-            <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                <TextBlock x:Name="TitleText"
-                           FontSize="16"
-                           FontWeight="Bold"
-                           Foreground="{StaticResource AppTextBrush}"
-                           TextWrapping="Wrap"/>
-                <TextBlock x:Name="MessageText"
-                           Margin="0,6,0,0"
-                           FontSize="13"
-                           Foreground="{StaticResource AppMutedTextBrush}"
-                           TextWrapping="Wrap"/>
-            </StackPanel>
-            <Button Grid.Column="2"
-                    Width="30"
-                    Height="30"
-                    Margin="12,0,0,0"
-                    Content="×"
-                    FontSize="18"
-                    FontWeight="Bold"
-                    Background="Transparent"
-                    BorderBrush="Transparent"
-                    Foreground="{StaticResource AppMutedTextBrush}"
-                    Click="CloseButton_Click"/>
-        </Grid>
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="18" ShadowDepth="3" Direction="270" Opacity="0.22" Color="#0B2D45"/>
+        </Border.Effect>
+        <Border.Triggers>
+            <EventTrigger RoutedEvent="FrameworkElement.Loaded">
+                <BeginStoryboard>
+                    <Storyboard>
+                        <DoubleAnimation Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.25"/>
+                    </Storyboard>
+                </BeginStoryboard>
+            </EventTrigger>
+        </Border.Triggers>
+        <StackPanel>
+            <Border Background="{StaticResource HeroBrush}" CornerRadius="17,17,0,0" Padding="12,9">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Style="{StaticResource HeaderButton}" Content="&#xE711;" ToolTip="إغلاق" Click="CloseButton_Click"/>
+                    <Button x:Name="SoundButton" DockPanel.Dock="Right" Margin="6,0" Style="{StaticResource HeaderButton}" Click="SoundButton_Click"/>
+                    <TextBlock x:Name="TimeText"
+                               DockPanel.Dock="Right"
+                               Margin="10,0"
+                               FlowDirection="LeftToRight"
+                               FontSize="12"
+                               Foreground="White"
+                               VerticalAlignment="Center"/>
+                    <StackPanel Orientation="Horizontal" FlowDirection="LeftToRight" HorizontalAlignment="Left">
+                        <Border Width="36" Height="36" CornerRadius="11" Background="White">
+                            <Image Width="25" Height="25" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality">
+                                <Image.Source>
+                                    <CroppedBitmap Source="/Assets/logo/TheSystemLogo.png" SourceRect="120,170,415,400"/>
+                                </Image.Source>
+                            </Image>
+                        </Border>
+                        <TextBlock Text="the system" Margin="10,0,0,2" FontSize="16" FontWeight="Bold" Foreground="White" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+            <Grid Margin="16,14,16,16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Border x:Name="IconBorder" Width="42" Height="42" CornerRadius="21" VerticalAlignment="Top">
+                    <TextBlock x:Name="IconText" FontFamily="Segoe MDL2 Assets" FontSize="19"
+                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+                <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                    <TextBlock x:Name="TitleText"
+                               FontSize="17"
+                               FontWeight="Bold"
+                               Foreground="{StaticResource AppTextBrush}"
+                               TextWrapping="Wrap"/>
+                    <TextBlock x:Name="MessageText"
+                               Margin="0,5,0,0"
+                               FontSize="14"
+                               LineHeight="23"
+                               Foreground="{StaticResource AppMutedTextBrush}"
+                               TextWrapping="Wrap"/>
+                    <Button x:Name="ActionButton"
+                            Margin="0,12,0,0"
+                            HorizontalAlignment="Left"
+                            Cursor="Hand"
+                            Visibility="Collapsed"
+                            Click="ActionButton_Click">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border x:Name="ActionBack" CornerRadius="10" Padding="18,8" Background="{StaticResource AppPrimaryDarkBrush}">
+                                    <ContentPresenter TextElement.FontSize="13" TextElement.FontWeight="Bold" TextElement.Foreground="White"/>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="ActionBack" Property="Background" Value="{StaticResource AppBlueDarkBrush}"/>
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </StackPanel>
     </Border>
 </Window>

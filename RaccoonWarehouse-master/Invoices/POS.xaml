@@ -403,6 +403,9 @@
                         <Button Style="{StaticResource SidebarActionBtn}" Click="LostCustomerBtn_Click" ToolTip="Lost Customer">
                             <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="8"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><iconPacks:PackIconMaterial Kind="AccountAlertOutline" Width="18" Height="18"/><TextBlock Grid.Column="2" Text="Lost Customer" Style="{StaticResource SidebarButtonText}"/></Grid>
                         </Button>
+                        <Button x:Name="ExpiredLotsBtn" Style="{StaticResource SidebarActionBtn}" Click="ExpiredLotsBtn_Click" ToolTip="المواد المنتهية">
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="8"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><iconPacks:PackIconMaterial Kind="CalendarAlert" Width="18" Height="18" VerticalAlignment="Center"/><TextBlock Grid.Column="2" Text="المواد المنتهية" Style="{StaticResource SidebarButtonText}"/></Grid>
+                        </Button>
                         <Button Style="{StaticResource SidebarActionBtn}"
                                 Click="NewInvoiceBtn_Click" ToolTip="فاتورة جديدة">
                             <Grid>
@@ -1183,7 +1186,7 @@
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
                             <DataGridTextColumn Header="المتبقي بعد البيع" Width="105"
-                                                IsReadOnly="True" Binding="{Binding AvailableQuantitySnapshot, Mode=OneWay, StringFormat={}{0:0.000}}"/>
+                                                IsReadOnly="True" Binding="{Binding RemainingAfterSaleDisplay, Mode=OneWay}"/>
                             <DataGridTextColumn Header="Expiry Date" Width="135"
                                                 IsReadOnly="True" Binding="{Binding ExpiryDateDisplay, Mode=OneWay}"/>
                             <DataGridTemplateColumn Header="Discount / &#x62E;&#x635;&#x645;" Width="125">

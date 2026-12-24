@@ -211,7 +211,7 @@ public sealed class PosInsuranceBillingService
         {
             var key = receipt ? AccountingService.BankAccountCodeKey : AccountingService.SalesDiscountAccountCodeKey;
             otherId = await _postingMappings.ResolveAccountIdAsync(
-                receipt ? "Insurance.Receipt" : "Insurance.Deduction",
+                receipt ? AccountingPostingMappingService.InsuranceReceiptAccountKey : "Insurance.Deduction",
                 key,
                 receipt ? "1130000000" : "4130000000",
                 date);

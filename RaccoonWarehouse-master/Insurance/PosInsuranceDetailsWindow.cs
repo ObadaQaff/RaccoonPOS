@@ -36,24 +36,20 @@ public sealed class PosInsuranceDetailsWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Background = InsuranceUi.Background; FlowDirection = UiText.CurrentFlowDirection;
         SetResourceReference(FlowDirectionProperty, "CurrentFlowDirection");
-        var layout = new DockPanel { Margin = new Thickness(24) };
-        var hero = InsuranceUi.Hero(Title, UiText.T("أدخل بيانات المريض واختر شركة التأمين", "Enter patient details and select the insurance company"));
-        DockPanel.SetDock(hero, Dock.Top); layout.Children.Add(hero);
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0,16,0,0) };
+        var actions = new StackPanel { Orientation = Orientation.Horizontal };
         _apply = InsuranceUi.Button(UiText.T("تطبيق التأمين", "Apply insurance"), true);
         _apply.IsEnabled = false; _apply.Click += Apply;
         var remove = InsuranceUi.Button(UiText.T("إزالة التأمين", "Remove insurance"));
         remove.IsEnabled = current != null; remove.Click += (_,_) => { Removed = true; DialogResult = true; };
         var cancel = InsuranceUi.Button(UiText.T("إلغاء", "Cancel")); cancel.Click += (_,_) => DialogResult = false;
         actions.Children.Add(_apply); actions.Children.Add(remove); actions.Children.Add(cancel);
-        DockPanel.SetDock(actions, Dock.Bottom); layout.Children.Add(actions);
         var fields = new Grid(); fields.ColumnDefinitions.Add(new()); fields.ColumnDefinitions.Add(new());
         for (var i=0;i<5;i++) fields.RowDefinitions.Add(new() { Height = GridLength.Auto });
         void Field(int row, int column, string label, FrameworkElement input)
         {
-            var panel = new StackPanel { Margin = new Thickness(10,8,10,8) };
-            panel.Children.Add(new TextBlock { Text = label, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0,0,0,7) });
-            input.MinHeight = 40; panel.Children.Add(input); Grid.SetRow(panel,row); Grid.SetColumn(panel,column); fields.Children.Add(panel);
+            var panel = new StackPanel { Margin = new Thickness(6,0,6,14) };
+            panel.Children.Add(InsuranceUi.Label(label));
+            InsuranceUi.StyleInput(input); panel.Children.Add(input); Grid.SetRow(panel,row); Grid.SetColumn(panel,column); fields.Children.Add(panel);
         }
         Field(0,0,UiText.T("اسم المريض *", "Patient name *"),_customer);
         Field(0,1,UiText.T("الهاتف", "Phone"),_phone);
@@ -62,9 +58,12 @@ public sealed class PosInsuranceDetailsWindow : Window
         Field(2,0,UiText.T("رقم البوليصة", "Policy number"),_policy);
         Field(2,1,UiText.T("نسبة خصم العميل (%) *", "Customer discount (%) *"),_percent);
         Field(3,0,UiText.T("الخصم التعاقدي للشركة (%)", "Company contractual discount (%)"),_contract);
-        var summaryCard = InsuranceUi.Card(_summary); Grid.SetRow(summaryCard,4); Grid.SetColumnSpan(summaryCard,2); fields.Children.Add(summaryCard);
-        layout.Children.Add(InsuranceUi.Card(new ScrollViewer { Content = fields, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }));
-        Content = layout;
+        var summaryCard = InsuranceUi.Card(_summary, "Doc.TotalsCard"); Grid.SetRow(summaryCard,4); Grid.SetColumnSpan(summaryCard,2); fields.Children.Add(summaryCard);
+        Content = InsuranceUi.Shell(Title,
+            UiText.T("أدخل بيانات المريض واختر شركة التأمين", "Enter patient details and select the insurance company"),
+            InsuranceUi.Card(new ScrollViewer { Content = fields, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }), actions,
+            UiText.T("اسم المريض: اختر عميلًا مسجلًا أو اكتب الاسم.\nرقم العضوية: الرقم على بطاقة التأمين، وهو مطلوب.\nرقم البوليصة: اختياري.\nنسبة خصم العميل: النسبة التي لا يدفعها المريض. إذا كان التأمين يغطي 80% اكتب 80.\nالخصم التعاقدي: يأتي من بيانات الشركة، وهو خصم عليك وليس على المريض.\nمثال: فاتورة 100، خصم العميل 80%، التعاقدي 10%: يدفع المريض 20، وعلى الشركة 70، وصافي الفاتورة 90.\n(تطبيق التأمين) لا يحفظ الفاتورة. بعده اضغط الدفع واستلم حصة المريض.",
+                "Patient name: pick a registered customer or type the name.\nMember number: the number on the insurance card, required.\nPolicy number: optional.\nCustomer discount: the percentage the patient does not pay. If insurance covers 80%, enter 80.\nContractual discount: comes from the company, and is your cost, not the patient's.\nExample: invoice 100, customer discount 80%, contractual 10%: patient pays 20, insurer owes 70, invoice total 90.\nApply insurance does not save the invoice. Then press payment and collect the patient share."));
         var customerList = customers.ToList();
         InsuranceUi.Search(_customer,customerList,x=>x.Name ?? string.Empty);
         _customer.DisplayMemberPath = "Name";
@@ -138,16 +137,53 @@ public sealed class PosInsuranceDetailsWindow : Window
 
 internal static class InsuranceUi
 {
-    internal static Brush Background => new SolidColorBrush(Color.FromRgb(237,242,245));
-    internal static Border Card(UIElement content) => new() { Background=Brushes.White,CornerRadius=new CornerRadius(18),Padding=new Thickness(18),Margin=new Thickness(0,8,0,0),Child=content };
-    internal static Border Hero(string title,string subtitle)
+    // Everything here comes from UI/Styles/DocumentForm.xaml, so code-built windows match the XAML ones.
+    private static T Res<T>(string key) => (T)System.Windows.Application.Current.FindResource(key);
+    internal static Brush Background => Res<Brush>("Doc.PageBackground");
+    internal static Border Card(UIElement content, string style = "Doc.Card") => new() { Style = Res<Style>(style), Child = content };
+    internal static TextBlock Label(string text) => new() { Text = text, Style = Res<Style>("Doc.FieldLabel") };
+    internal static Button Button(string text, bool primary = false) => new()
     {
-        var p=new StackPanel(); p.Children.Add(new TextBlock { Text=title,FontSize=28,FontWeight=FontWeights.Bold,Foreground=Brushes.White });
-        p.Children.Add(new TextBlock { Text=subtitle,Margin=new Thickness(0,8,0,0),Foreground=Brushes.White,TextWrapping=TextWrapping.Wrap });
-        return new Border { Background=new SolidColorBrush(Color.FromRgb(20,85,76)),CornerRadius=new CornerRadius(20),Padding=new Thickness(24),Margin=new Thickness(0,0,0,12),Child=p };
+        Content = text, Margin = new Thickness(0, 0, 10, 0),
+        Style = Res<Style>(primary ? "Doc.PrimaryButton" : "Doc.SecondaryButton")
+    };
+    internal static void StyleInput(FrameworkElement input)
+    {
+        var key = input switch
+        {
+            TextBox => "Doc.InputBox",
+            ComboBox => "Doc.ComboBox",
+            DatePicker => "Doc.FilterDatePicker",
+            TextBlock => "Doc.ValueText",
+            _ => null
+        };
+        if (key != null) input.Style = Res<Style>(key);
     }
-    internal static Button Button(string text,bool primary=false) => new() { Content=text,Padding=new Thickness(18,10,18,10),MinHeight=42,Margin=new Thickness(0,0,12,0),
-        Background=primary?new SolidColorBrush(Color.FromRgb(20,85,76)):Brushes.White,Foreground=primary?Brushes.White:Brushes.Black };
+    /// <summary>Shared window layout: 64px header, content, fixed bottom bar.</summary>
+    internal static Grid Shell(string title, string subtitle, UIElement body, UIElement footer, string? help = null)
+    {
+        var root = new Grid();
+        root.RowDefinitions.Add(new() { Height = new GridLength(64) });
+        root.RowDefinitions.Add(new());
+        root.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        var titles = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        var titleRow = new StackPanel { Orientation = Orientation.Horizontal };
+        titleRow.Children.Add(new TextBlock { Text = title, Style = Res<Style>("Doc.ReportHeaderTitle") });
+        if (help != null)
+        {
+            var mark = new Button();
+            RaccoonWarehouse.Helpers.HelpIcon.SetText(mark, help);
+            titleRow.Children.Add(mark);
+        }
+        titles.Children.Add(titleRow);
+        titles.Children.Add(new TextBlock { Text = subtitle, Style = Res<Style>("Doc.ReportHeaderSubtitle") });
+        var header = new Border { Style = Res<Style>("Doc.HeaderBar"), Child = titles };
+        var content = new Border { Margin = new Thickness(24, 16, 24, 0), Child = body };
+        var bar = new Border { Style = Res<Style>("Doc.ActionBar"), Child = footer };
+        Grid.SetRow(content, 1); Grid.SetRow(bar, 2);
+        root.Children.Add(header); root.Children.Add(content); root.Children.Add(bar);
+        return root;
+    }
     internal static void Search<T>(ComboBox combo,List<T> all,Func<T,string> name)
     {
         combo.ItemsSource=all; var filtering=false;

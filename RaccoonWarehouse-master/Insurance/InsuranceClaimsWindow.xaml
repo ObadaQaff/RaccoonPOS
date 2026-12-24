@@ -1,86 +1,102 @@
 <Window x:Class="RaccoonWarehouse.Insurance.InsuranceClaimsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="مطالبات التأمين / Insurance Claims"
-        Width="1240" Height="820" MinWidth="980" MinHeight="650"
-        Background="{StaticResource AppPageBackgroundBrush}"
+        xmlns:help="clr-namespace:RaccoonWarehouse.Helpers"
+        Title="مطالبات التأمين"
+        Width="1300" Height="820" MinWidth="980" MinHeight="650"
+        Background="{StaticResource Doc.PageBackground}"
         WindowStartupLocation="CenterScreen"
         Loaded="Window_Loaded">
-    <Grid Margin="24" FlowDirection="{DynamicResource CurrentFlowDirection}">
-        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-        <Border Grid.Row="0" Background="{StaticResource AppDashboardHeroBrush}" CornerRadius="0,0,28,28" Padding="28,24" Margin="-24,-24,-24,20">
-            <Grid>
-                <StackPanel>
-                    <TextBlock Text="مطالبات التأمين" Foreground="White" FontSize="28" FontWeight="Bold"/>
-                    <TextBlock Text="Insurance Claims" Foreground="White" Opacity="0.88" FontSize="14" Margin="0,4,0,0"/>
-                    <TextBlock Text="مراجعة المطالبات وتسجيل قرارات شركات التأمين" Foreground="White" Opacity="0.78" FontSize="13" Margin="0,12,0,0"/>
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
-                    <Button x:Name="RefreshButton" Content="تحديث / Refresh" VerticalAlignment="Center" Padding="18,10" Style="{StaticResource AppSecondaryButtonStyle}" Click="Refresh_Click"/>
-                    <Button x:Name="PrintClaimButton" Content="طباعة المطالبة / Print claim" Margin="10,0,0,0" Padding="18,10" Style="{StaticResource AppSecondaryButtonStyle}" Click="PrintClaim_Click"/>
-                    <Button Content="طباعة / تصدير" Tag="print" Margin="10,0,0,0" Padding="18,10" Style="{StaticResource AppSecondaryButtonStyle}" Click="ExportBtn_Click"/>
-                </StackPanel>
-            </Grid>
+    <Window.Resources>
+        <!-- Claim numbers are long: one line, cut with "…", full number on hover -->
+        <Style x:Key="ClaimNumberCell" TargetType="TextBlock" BasedOn="{StaticResource Doc.CodeCell}">
+            <Setter Property="TextWrapping" Value="NoWrap"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+            <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+        </Style>
+    </Window.Resources>
+    <Grid>
+        <Grid.RowDefinitions><RowDefinition Height="64"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+
+        <!-- HEADER -->
+        <Border Grid.Row="0" Style="{StaticResource Doc.HeaderBar}">
+            <StackPanel VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal"><TextBlock Text="مطالبات التأمين" Style="{StaticResource Doc.ReportHeaderTitle}"/><Button help:HelpIcon.Text="المطالبة هي المبلغ الذي تطلبه الصيدلية من شركة التأمين عن فاتورة واحدة. تُنشأ تلقائيًا عند حفظ فاتورة التأمين.&#x0a;خطوات العمل: مجهزة ← تُجمع وتُرسل للشركة ← تسجّل قرار الشركة هنا ← تقبض الدفعة من تسويات التأمين.&#x0a;أعمدة المبالغ:&#x0a;المقدم: ما طلبته من الشركة.&#x0a;المعتمد: ما وافقت على دفعه.&#x0a;المدفوع: ما قبضته منها.&#x0a;المتبقي: ما زال عليها."/></StackPanel>
+                <TextBlock Text="مراجعة المطالبات وتسجيل قرارات شركات التأمين" Style="{StaticResource Doc.ReportHeaderSubtitle}"/>
+            </StackPanel>
         </Border>
-        <Border Grid.Row="1" Style="{StaticResource AppCardBorderStyle}" Padding="16">
-            <Grid>
-                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-                <StackPanel Margin="4,0,4,14">
-                    <TextBlock Text="المطالبات / Claims" FontSize="17" FontWeight="Bold" Foreground="{StaticResource AppTextBrush}"/>
-                    <WrapPanel Margin="0,12,0,8">
-                        <StackPanel Width="240" Margin="0,0,12,0"><TextBlock Text="شركة التأمين / Insurance company"/><ComboBox x:Name="CompanyFilter" IsEditable="True" IsTextSearchEnabled="False" StaysOpenOnEdit="True" DisplayMemberPath="Name" MinHeight="36"/></StackPanel>
-                        <StackPanel Width="150" Margin="0,0,12,0"><TextBlock Text="من / From"/><DatePicker x:Name="FromFilter" MinHeight="36"/></StackPanel>
-                        <StackPanel Width="150" Margin="0,0,12,0"><TextBlock Text="إلى / To"/><DatePicker x:Name="ToFilter" MinHeight="36"/></StackPanel>
-                        <StackPanel Width="200"><TextBlock Text="الحالة / Status"/><ComboBox x:Name="ClaimStatusFilter" DisplayMemberPath="Label" MinHeight="36"/></StackPanel>
-                    </WrapPanel>
-                    <TextBlock x:Name="ClaimsTotals" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                </StackPanel>
-                <Grid Grid.Row="1">
-                    <DataGrid x:Name="ClaimsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" CanUserSortColumns="True" SelectionMode="Single" SelectionChanged="ClaimsGrid_SelectionChanged" EnableRowVirtualization="True" Style="{StaticResource AppModernDataGridStyle}">
+
+        <!-- CONTENT -->
+        <Grid Grid.Row="1" Margin="24,16,24,0">
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+
+            <!-- FILTERS -->
+            <Border Grid.Row="0" Style="{StaticResource Doc.Card}">
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="1.3*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <StackPanel Margin="0,0,12,0"><TextBlock Text="شركة التأمين" Style="{StaticResource Doc.FieldLabel}"/><ComboBox x:Name="CompanyFilter" Style="{StaticResource Doc.ComboBox}" IsEditable="True" IsTextSearchEnabled="False" StaysOpenOnEdit="True" DisplayMemberPath="Name"/></StackPanel>
+                    <StackPanel Grid.Column="1" Margin="0,0,12,0"><TextBlock Text="من" Style="{StaticResource Doc.FieldLabel}"/><DatePicker x:Name="FromFilter" Style="{StaticResource Doc.FilterDatePicker}"/></StackPanel>
+                    <StackPanel Grid.Column="2" Margin="0,0,12,0"><TextBlock Text="إلى" Style="{StaticResource Doc.FieldLabel}"/><DatePicker x:Name="ToFilter" Style="{StaticResource Doc.FilterDatePicker}"/></StackPanel>
+                    <StackPanel Grid.Column="3" Margin="0,0,12,0"><TextBlock Text="الحالة" Style="{StaticResource Doc.FieldLabel}"/><ComboBox x:Name="ClaimStatusFilter" Style="{StaticResource Doc.ComboBox}" DisplayMemberPath="Label"/></StackPanel>
+                    <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Bottom"><Button x:Name="RefreshButton" Content="عرض" Height="38" Padding="14,0" Style="{StaticResource Doc.PrimaryButton}" Click="Refresh_Click"/><Button help:HelpIcon.Text="اختر الشركة والفترة والحالة ثم اضغط (عرض). الفترة حسب تاريخ إنشاء المطالبة.&#x0a;الحالات:&#x0a;مجهزة: لم يصدر قرار بعد.&#x0a;معتمدة أو معتمدة جزئيًا: وافقت الشركة وتنتظر الدفع.&#x0a;مرفوضة: لن تدفع الشركة.&#x0a;مدفوعة أو مدفوعة جزئيًا: وصل المبلغ كله أو بعضه.&#x0a;ملغاة: رجعت كل أصناف الفاتورة."/></StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- CLAIMS -->
+            <Border Grid.Row="1" Style="{StaticResource Doc.Card}">
+                <Grid>
+                    <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <DataGrid x:Name="ClaimsGrid" Style="{StaticResource Doc.ReportGrid}" CanUserSortColumns="True" SelectionChanged="ClaimsGrid_SelectionChanged" EnableRowVirtualization="True">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="رقم المطالبة / Claim" Binding="{Binding ClaimNumber}" Width="160"/>
-                            <DataGridTextColumn Header="الفاتورة / Invoice" Binding="{Binding InvoiceNumber}" Width="130"/>
-                            <DataGridTextColumn Header="التاريخ / Date" Binding="{Binding CreatedDate, StringFormat=yyyy-MM-dd}" Width="115"/>
-                            <DataGridTextColumn Header="الشركة / Company" Binding="{Binding CompanyName}" Width="180"/>
-                            <DataGridTextColumn Header="المريض / Patient" Binding="{Binding CustomerName}" Width="180"/>
-                            <DataGridTextColumn Header="العضوية / Member" Binding="{Binding MemberNumber}" Width="140"/>
-                            <DataGridTextColumn Header="الحالة / Status" Binding="{Binding StatusLabel}" Width="150"/>
-                            <DataGridTextColumn Header="المقدم / Submitted" Binding="{Binding SubmittedAmount, StringFormat=N3}" Width="130"/>
-                            <DataGridTextColumn Header="المعتمد / Approved" Binding="{Binding ApprovedAmount, StringFormat=N3}" Width="130"/>
-                            <DataGridTextColumn Header="المدفوع / Paid" Binding="{Binding PaidAmount, StringFormat=N3}" Width="120"/>
-                            <DataGridTextColumn Header="المتبقي / Outstanding" Binding="{Binding OutstandingAmount, StringFormat=N3}" Width="140"/>
+                            <DataGridTextColumn Header="رقم المطالبة" Binding="{Binding ClaimNumber}" ElementStyle="{StaticResource ClaimNumberCell}" Width="150"/>
+                            <DataGridTextColumn Header="رقم الفاتورة" Binding="{Binding InvoiceNumber}" ElementStyle="{StaticResource Doc.CodeCell}" Width="105"/>
+                            <DataGridTextColumn Header="التاريخ" Binding="{Binding CreatedDate, StringFormat=dd/MM/yyyy}" ElementStyle="{StaticResource Doc.CodeCell}" Width="100"/>
+                            <DataGridTextColumn Header="شركة التأمين" Binding="{Binding CompanyName}" ElementStyle="{StaticResource Doc.TextCell}" Width="1.2*" MinWidth="130"/>
+                            <DataGridTextColumn Header="المريض" Binding="{Binding CustomerName}" ElementStyle="{StaticResource Doc.TextCell}" Width="1.2*" MinWidth="130"/>
+                            <DataGridTextColumn Header="رقم العضوية" Binding="{Binding MemberNumber}" ElementStyle="{StaticResource Doc.CodeCell}" Width="115"/>
+                            <DataGridTemplateColumn Header="الحالة" SortMemberPath="StatusLabel" Width="135">
+                                <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                                    <Border Style="{StaticResource Doc.StatusBadge}"><TextBlock Text="{Binding StatusLabel}"/></Border>
+                                </DataTemplate></DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="المقدم" Binding="{Binding SubmittedAmount, StringFormat=N3}" ElementStyle="{StaticResource Doc.NumberCell}" Width="95"/>
+                            <DataGridTextColumn Header="المعتمد" Binding="{Binding ApprovedAmount, StringFormat=N3}" ElementStyle="{StaticResource Doc.NumberCell}" Width="95"/>
+                            <DataGridTextColumn Header="المدفوع" Binding="{Binding PaidAmount, StringFormat=N3}" ElementStyle="{StaticResource Doc.NumberCell}" Width="95"/>
+                            <DataGridTextColumn Header="المتبقي" Binding="{Binding OutstandingAmount, StringFormat=N3}" ElementStyle="{StaticResource Doc.NumberCell}" Width="95"/>
                         </DataGrid.Columns>
                     </DataGrid>
-                    <StackPanel x:Name="ClaimsEmptyStatePanel" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" Visibility="Collapsed">
-                        <TextBlock Text="لا توجد مطالبات تأمين" FontSize="17" FontWeight="Bold" Foreground="{StaticResource AppTextBrush}" HorizontalAlignment="Center"/>
-                        <TextBlock Text="No insurance claims found" FontSize="12" Foreground="{StaticResource AppMutedTextBrush}" HorizontalAlignment="Center" Margin="0,5,0,0"/>
-                    </StackPanel>
+                    <TextBlock x:Name="ClaimsEmptyStatePanel" Text="لا توجد مطالبات تأمين" FontSize="16" FontWeight="SemiBold" Foreground="#8A9AA8" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" Visibility="Collapsed"/>
+                    <TextBlock x:Name="ClaimsTotals" Grid.Row="1" Style="{StaticResource Doc.ValueText}" Margin="0,10,0,0" TextWrapping="Wrap"/>
                 </Grid>
-            </Grid>
-        </Border>
-        <Border Grid.Row="2" Style="{StaticResource AppCardBorderStyle}" Padding="18" Margin="0,18,0,0">
-            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"><Grid MinWidth="1140">
-                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                <StackPanel>
-                    <TextBlock Text="قرار المطالبة / Claim decision" FontSize="17" FontWeight="Bold" Foreground="{StaticResource AppTextBrush}"/>
-                    <TextBlock Text="اختر مطالبة من الجدول ثم أدخل المبالغ المعتمدة والمرفوضة والخصومات." Foreground="{StaticResource AppMutedTextBrush}" FontSize="12" Margin="0,4,0,16"/>
-                </StackPanel>
-                <Grid Grid.Row="1">
+            </Border>
+
+            <!-- DECISION -->
+            <Border Grid.Row="2" Style="{StaticResource Doc.TotalsCard}">
+                <Grid>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="180"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="150"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="150"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="150"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                    <TextBlock Text="الحالة / Decision" VerticalAlignment="Center" Foreground="{StaticResource AppTextBrush}"/>
-                    <ComboBox x:Name="StatusComboBox" DisplayMemberPath="Label" Grid.Column="1" Margin="8,0,20,0" Padding="8,6"/>
-                    <TextBlock Text="المعتمد / Approved" Grid.Column="2" VerticalAlignment="Center" Foreground="{StaticResource AppTextBrush}"/>
-                    <TextBox x:Name="ApprovedTextBox" Grid.Column="3" Margin="8,0,20,0" Padding="10,7"/>
-                    <TextBlock Text="المرفوض / Rejected" Grid.Column="4" VerticalAlignment="Center" Foreground="{StaticResource AppTextBrush}"/>
-                    <TextBox x:Name="RejectedTextBox" Grid.Column="5" Margin="8,0,20,0" Padding="10,7"/>
-                    <TextBlock Text="الخصم / Deduction" Grid.Column="6" VerticalAlignment="Center" Foreground="{StaticResource AppTextBrush}"/>
-                    <TextBox x:Name="DeductionTextBox" Grid.Column="7" Margin="8,0,0,0" Padding="10,7"/>
-                    <TextBlock Text="سبب الرفض / Reason" Grid.Row="1" VerticalAlignment="Center" Margin="0,14,0,0" Foreground="{StaticResource AppTextBrush}"/>
-                    <TextBox x:Name="ReasonTextBox" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="7" Margin="8,14,20,0" Padding="10,7"/>
-                    <Button x:Name="SaveDecisionButton" Content="حفظ القرار / Save decision" Grid.Row="1" Grid.Column="8" Margin="0,14,0,0" Padding="20,10" Style="{StaticResource AppFormButtonStyle}" Click="SaveDecision_Click"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                        <TextBlock Text="قرار المطالبة" Style="{StaticResource Doc.CardTitle}"/><Button help:HelpIcon.Text="سجّل هنا رد شركة التأمين على المطالبة المختارة.&#x0a;المبلغ المعتمد: ما ستدفعه الشركة.&#x0a;المبلغ المرفوض: ما رفضت دفعه، ويجب كتابة السبب إذا رُفضت المطالبة كلها.&#x0a;الخصم: ما أنقصته الشركة لسبب آخر.&#x0a;القاعدة: المعتمد + المرفوض + الخصم = المقدم.&#x0a;مثال: المقدم 10.000، المعتمد 8.000، المرفوض 1.500، الخصم 0.500.&#x0a;المرفوض والخصم ينزلان من المستحق على الشركة ويُسجَّلان عليك كخصم."/>
+                        <TextBlock Text="اختر مطالبة من الجدول ثم أدخل المبالغ المعتمدة والمرفوضة والخصومات." Foreground="{StaticResource Doc.LabelBrush}" FontSize="12" Margin="14,0,0,0" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <Grid Grid.Row="1">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="1.2*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="2.4*"/></Grid.ColumnDefinitions>
+                        <StackPanel Margin="0,0,12,0"><TextBlock Text="القرار" Style="{StaticResource Doc.FieldLabel}"/><ComboBox x:Name="StatusComboBox" Style="{StaticResource Doc.ComboBox}" DisplayMemberPath="Label"/></StackPanel>
+                        <StackPanel Grid.Column="1" Margin="0,0,12,0"><TextBlock Text="المبلغ المعتمد" Style="{StaticResource Doc.FieldLabel}"/><TextBox x:Name="ApprovedTextBox" Style="{StaticResource Doc.InputBox}" FlowDirection="LeftToRight"/></StackPanel>
+                        <StackPanel Grid.Column="2" Margin="0,0,12,0"><TextBlock Text="المبلغ المرفوض" Style="{StaticResource Doc.FieldLabel}"/><TextBox x:Name="RejectedTextBox" Style="{StaticResource Doc.InputBox}" FlowDirection="LeftToRight"/></StackPanel>
+                        <StackPanel Grid.Column="3" Margin="0,0,12,0"><TextBlock Text="الخصم" Style="{StaticResource Doc.FieldLabel}"/><TextBox x:Name="DeductionTextBox" Style="{StaticResource Doc.InputBox}" FlowDirection="LeftToRight"/></StackPanel>
+                        <StackPanel Grid.Column="4"><TextBlock Text="سبب الرفض" Style="{StaticResource Doc.FieldLabel}"/><TextBox x:Name="ReasonTextBox" Style="{StaticResource Doc.InputBox}"/></StackPanel>
+                    </Grid>
                 </Grid>
-            </Grid></ScrollViewer>
+            </Border>
+        </Grid>
+
+        <!-- ACTION BAR -->
+        <Border Grid.Row="2" Style="{StaticResource Doc.ActionBar}">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+                <Button x:Name="SaveDecisionButton" Content="حفظ القرار" Style="{StaticResource Doc.PrimaryButton}" Click="SaveDecision_Click"/>
+                <Button x:Name="PrintClaimButton" Content="طباعة المطالبة" Margin="10,0,0,0" Style="{StaticResource Doc.SecondaryButton}" Click="PrintClaim_Click"/>
+                <Button Content="طباعة / تصدير" Tag="print" Margin="10,0,0,0" Style="{StaticResource Doc.SecondaryButton}" Click="ExportBtn_Click"/>
+            </StackPanel>
         </Border>
     </Grid>
 </Window>

@@ -6,6 +6,7 @@ namespace RaccoonWarehouse.Domain.Reports.Stocks.Dtos
     {
         public int TransactionId { get; set; }
         public DateTime TransactionDate { get; set; }
+        public int ProductId { get; set; }
         public string ITEMCODE { get; set; } = string.Empty;
         public string? ProductName { get; set; }
         public string? UnitName { get; set; }

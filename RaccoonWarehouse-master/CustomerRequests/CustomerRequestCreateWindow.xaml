@@ -1,1 +1,125 @@
-<Window x:Class="RaccoonWarehouse.CustomerRequests.CustomerRequestCreateWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="إنشاء طلب عميل" Height="720" Width="1150" WindowStartupLocation="CenterOwner"><Grid Margin="22"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions><Border Padding="16" Background="{StaticResource AppPrimaryDarkBrush}" CornerRadius="10"><TextBlock Text="إنشاء طلب عميل" Foreground="White" FontSize="23" FontWeight="Bold"/></Border><Grid Grid.Row="1" Margin="0,14"><Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><StackPanel Margin="4"><TextBlock Text="العميل"/><Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="38"/></Grid.ColumnDefinitions><ComboBox x:Name="CustomerCombo" Height="34" DisplayMemberPath="Name" IsEditable="True" IsTextSearchEnabled="False" KeyUp="CustomerCombo_KeyUp"/><Button Grid.Column="1" Content="+" Click="AddCustomer_Click" Margin="4,0,0,0"/></Grid></StackPanel><StackPanel Grid.Column="1" Margin="8,4"><TextBlock Text="المبلغ المدفوع"/><TextBox x:Name="PaidText" Height="34"/></StackPanel><StackPanel Grid.Column="2" Margin="8,4"><TextBlock Text="ملاحظة الدفع"/><TextBox x:Name="PaymentNoteText" Height="34"/></StackPanel></Grid><DataGrid Grid.Row="2" x:Name="LinesGrid" AutoGenerateColumns="False" CanUserAddRows="False" ItemsSource="{Binding Lines}" Margin="0,0,0,12"><DataGrid.Columns><DataGridTextColumn Header="المادة" Binding="{Binding ItemName, UpdateSourceTrigger=PropertyChanged}" Width="2*"/><DataGridTextColumn Header="الوحدة" Binding="{Binding UnitName}" Width="120"/><DataGridTextColumn Header="الكمية" Binding="{Binding Quantity, UpdateSourceTrigger=PropertyChanged}" Width="110"/><DataGridTextColumn Header="السعر" Binding="{Binding UnitPrice, UpdateSourceTrigger=PropertyChanged}" Width="120"/><DataGridTextColumn Header="الإجمالي" Binding="{Binding LineTotal, StringFormat=N3}" IsReadOnly="True" Width="130"/><DataGridTemplateColumn Header="حذف"><DataGridTemplateColumn.CellTemplate><DataTemplate><Button Content="حذف" Click="DeleteLine_Click"/></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn></DataGrid.Columns></DataGrid><StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Left"><Button Content="إضافة من المنتجات" Click="AddProduct_Click" Padding="16,8" Margin="4"/><Button Content="إضافة مادة يدوية" Click="AddManual_Click" Padding="16,8" Margin="4"/><TextBlock x:Name="TotalText" FontSize="17" FontWeight="Bold" Margin="20,10"/><Button Content="حفظ الطلب" Click="Save_Click" Padding="22,8" Margin="4" Background="{StaticResource AppPrimaryBrush}" Foreground="White"/></StackPanel></Grid></Window>
+<Window x:Class="RaccoonWarehouse.CustomerRequests.CustomerRequestCreateWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="إنشاء طلب عميل"
+        Height="760" Width="1150" MinWidth="900" MinHeight="560"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource Doc.PageBackground}"
+        FlowDirection="RightToLeft">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="64"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Style="{StaticResource Doc.HeaderBar}">
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="إنشاء طلب عميل" Style="{StaticResource Doc.ReportHeaderTitle}"/>
+                <TextBlock Text="سجّل المواد التي طلبها العميل والعربون المدفوع إن وجد."
+                           Style="{StaticResource Doc.ReportHeaderSubtitle}"/>
+            </StackPanel>
+        </Border>
+
+        <Grid Grid.Row="1" Margin="20,16,20,0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <!-- Customer and payment -->
+            <Border Grid.Row="0" Style="{StaticResource Doc.Card}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="2*"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="1.5*"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Grid.Column="0" Margin="6,0">
+                        <TextBlock Text="العميل" Style="{StaticResource Doc.FieldLabel}"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <ComboBox x:Name="CustomerCombo" Style="{StaticResource Doc.ComboBox}" DisplayMemberPath="Name" SelectedValuePath="Id"
+                                      IsEditable="True" IsTextSearchEnabled="False" KeyUp="CustomerCombo_KeyUp"/>
+                            <Button Grid.Column="1" Content="+ عميل جديد" Click="AddCustomer_Click" Margin="8,0,0,0" MinWidth="0"
+                                    Style="{StaticResource Doc.SecondaryButton}"/>
+                        </Grid>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Margin="6,0">
+                        <TextBlock Text="المبلغ المدفوع (عربون)" Style="{StaticResource Doc.FieldLabel}"/>
+                        <TextBox x:Name="PaidText" Style="{StaticResource Doc.InputBox}" FlowDirection="LeftToRight"/>
+                        <TextBlock Text="العربون للتوثيق فقط: لا يُسجَّل في الصندوق ولا يُخصم تلقائياً عند البيع."
+                                   FontSize="12" Foreground="#B45309" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2" Margin="6,0">
+                        <TextBlock Text="ملاحظة الدفع" Style="{StaticResource Doc.FieldLabel}"/>
+                        <TextBox x:Name="PaymentNoteText" Style="{StaticResource Doc.InputBox}"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Row="1" Grid.ColumnSpan="3" Margin="6,12,6,0">
+                        <TextBlock Text="ملاحظات الطلب" Style="{StaticResource Doc.FieldLabel}"/>
+                        <TextBox x:Name="NotesText" Style="{StaticResource Doc.NotesBox}"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Lines -->
+            <Border Grid.Row="1" Style="{StaticResource Doc.Card}" Padding="0" ClipToBounds="True">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <DockPanel Margin="14,10" LastChildFill="False">
+                        <TextBlock DockPanel.Dock="Left" Text="مواد الطلب" Style="{StaticResource Doc.CardTitle}"/>
+                        <WrapPanel DockPanel.Dock="Right">
+                            <Button Content="إضافة من المنتجات" Click="AddProduct_Click" Margin="8,0,0,0" Style="{StaticResource Doc.PrimaryButton}"/>
+                            <Button Content="إضافة مادة يدوية" Click="AddManual_Click" Margin="8,0,0,0" Style="{StaticResource Doc.SecondaryButton}"/>
+                        </WrapPanel>
+                    </DockPanel>
+                    <DataGrid Grid.Row="1" x:Name="LinesGrid" Style="{StaticResource Doc.DataGrid}" BorderThickness="0,1,0,0"
+                              ItemsSource="{Binding Lines}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="المادة" Binding="{Binding ItemName, UpdateSourceTrigger=PropertyChanged}" Width="2*"/>
+                            <DataGridTextColumn Header="الوحدة" Binding="{Binding UnitName}" IsReadOnly="True" Width="120"/>
+                            <DataGridTextColumn Header="الكمية" Binding="{Binding Quantity, UpdateSourceTrigger=PropertyChanged}" Width="110"/>
+                            <DataGridTextColumn Header="السعر" Binding="{Binding UnitPrice, UpdateSourceTrigger=PropertyChanged}" Width="120"/>
+                            <DataGridTextColumn Header="الإجمالي" Binding="{Binding LineTotal, StringFormat={}{0:N3}, ConverterCulture=en-US}" IsReadOnly="True" ElementStyle="{StaticResource Doc.NumberCell}" Width="130"/>
+                            <DataGridTemplateColumn Header="حذف" Width="90">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Button Content="حذف" Click="DeleteLine_Click" MinWidth="0" Padding="10,3" FontSize="13" Margin="4,3"
+                                                Style="{StaticResource Doc.DangerButton}"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <TextBlock Grid.Row="1" Style="{StaticResource Doc.EmptyState}"
+                               Tag="{Binding ElementName=LinesGrid}"
+                               Text="لم تُضف مواد بعد. اختر من المنتجات أو أضف مادة يدوية."/>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- Total and save -->
+        <Border Grid.Row="2" Style="{StaticResource Doc.ActionBar}">
+            <DockPanel LastChildFill="False">
+                <TextBlock x:Name="TotalText" DockPanel.Dock="Left" FontSize="20" FontWeight="Bold" Foreground="#2478D4" VerticalAlignment="Center"/>
+                <WrapPanel DockPanel.Dock="Right">
+                    <Button Content="حفظ الطلب" Click="Save_Click" Margin="8,0,0,0" Style="{StaticResource Doc.SuccessButton}"/>
+                    <Button Content="إغلاق" Click="Close_Click" Margin="8,0,0,0" Style="{StaticResource Doc.SecondaryButton}"/>
+                </WrapPanel>
+            </DockPanel>
+        </Border>
+    </Grid>
+</Window>

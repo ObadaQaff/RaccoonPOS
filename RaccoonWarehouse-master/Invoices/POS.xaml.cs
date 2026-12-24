@@ -63,6 +63,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using MessageBox = RaccoonWarehouse.Common.Diagnostics.LoggedMessageBox;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Threading;
@@ -117,10 +118,29 @@ namespace RaccoonWarehouse.Invoices
                     _returnedQuantity = value;
                     OnPropertyChanged();
                     OnPropertyChanged(nameof(LineTotal));
+                    OnPropertyChanged(nameof(DisplayUnitPrice));
                 }
             }
 
             public decimal ReturnableQuantity { get; set; }
+
+            // Filled only for a unit that is sold in pieces; zero parts means an ordinary line.
+            // The limit is the total number of pieces. Pieces sold as pieces go back first at the
+            // piece price; the rest opens a sold unit at the unit price divided by its pieces.
+            public decimal RetailPartsPerUnit { get; set; }
+            public decimal RetailWholeUnitPrice { get; set; }
+            public decimal RetailPiecePrice { get; set; }
+            public decimal RetailWholeUnitCost { get; set; }
+            public decimal RetailPieceCost { get; set; }
+            public decimal ReturnablePackPieces { get; set; }
+            public decimal ReturnableLoosePieces { get; set; }
+            public bool IsRetailLine => RetailPartsPerUnit >= 2m;
+
+            // UnitPrice holds an equivalent price for the W.PPP quantity; show the piece price instead.
+            // A line that returns pieces shows the price actually refunded per piece.
+            public new decimal DisplayUnitPrice => RetailPiecePriceSnapshot
+                ?? (RetailPiecePrice > 0m ? RetailPiecePrice : UnitPrice);
+
             // Return quantities are entered as positive user input, but the
             // displayed line amount must clearly represent an outgoing return.
             public new decimal LineTotal => -(ReturnedQuantity * UnitPrice);
@@ -136,6 +156,9 @@ namespace RaccoonWarehouse.Invoices
                     Product = snapshot.Product,
                     SelectedProduct = snapshot.SelectedProduct,
                     QuantityPerUnitSnapshot = snapshot.QuantityPerUnitSnapshot,
+                    RetailPartsPerUnitSnapshot = snapshot.RetailPartsPerUnitSnapshot,
+                    RetailPiecePriceSnapshot = snapshot.RetailPiecePriceSnapshot,
+                    RetailPieceCostSnapshot = snapshot.RetailPieceCostSnapshot,
                     UnitPrice = snapshot.UnitPrice,
                     UnitCost = snapshot.UnitCost,
                     PurchaseAcquisitionCost = snapshot.PurchaseAcquisitionCost,
@@ -460,6 +483,9 @@ namespace RaccoonWarehouse.Invoices
             var canOpenPurchaseInvoice = _permissionService.HasPermission("Purchasing.PurchaseInvoices", PermissionLevel.Manage);
             PurchaseInvoiceBtn.Visibility = canOpenPurchaseInvoice ? Visibility.Visible : Visibility.Collapsed;
             PurchaseInvoiceShortcutChip.Visibility = canOpenPurchaseInvoice ? Visibility.Visible : Visibility.Collapsed;
+            ExpiredLotsBtn.Visibility = _permissionService.HasPermission("Inventory.StockReports.ExpiringStock", PermissionLevel.View)
+                ? Visibility.Visible
+                : Visibility.Collapsed;
             ApplyPosFeaturePermissions();
             _productSearchResetTimer.Tick += ProductSearchResetTimer_Tick;
             _browseSearchDebounceTimer.Tick += BrowseSearchDebounceTimer_Tick;
@@ -491,7 +517,8 @@ namespace RaccoonWarehouse.Invoices
             SetPosFeatureVisibility(InsuranceInvoiceBtn, "Sales.PointOfSale.InsuranceSales");
             SetPosFeatureVisibility(HoldSaleBtn, "Sales.PointOfSale.HoldResume");
             SetPosFeatureVisibility(ResumeHoldBtn, "Sales.PointOfSale.HoldResume");
-            SetPosFeatureVisibility(ExchangeItemBtn, "Sales.PointOfSale.Exchanges");
+            // Exchange is switched off until its discount handling is reviewed.
+            ExchangeItemBtn.Visibility = Visibility.Collapsed;
             SetPosFeatureVisibility(ReturnItemBtn, "Sales.PointOfSale.Returns");
             SetPosFeatureVisibility(DiscountBtn, "Sales.PointOfSale.Discounts");
             SetPosFeatureVisibility(OpenReceiptBtn, "Sales.PointOfSale.CashOperations");
@@ -534,6 +561,7 @@ namespace RaccoonWarehouse.Invoices
                 }
 
                 CreateNewInvoice();
+                _ = RefreshMultiLotProductsAsync(); // also loads the sale price source and the lot selection setting before the first item
                 CurrentCasherName = session.CashierName;
                 InvoiceGrid.ItemsSource = _invoiceLines;
                 CashierName.Text = CurrentCasherName.ToString();
@@ -701,6 +729,15 @@ namespace RaccoonWarehouse.Invoices
         private void ManageCustomerRequestsBtn_Click(object sender, RoutedEventArgs e)
         { var window = _serviceProvider.GetRequiredService<CustomerRequestsWindow>(); window.Owner = this; window.ShowDialog(); }
 
+        private void ExpiredLotsBtn_Click(object sender, RoutedEventArgs e)
+        {
+            if (!_permissionService.HasPermission("Inventory.StockReports.ExpiringStock", PermissionLevel.View))
+                return;
+
+            WindowManager.ShowDialog<RaccoonWarehouse.Stocks.StockLotsWindow>(
+                WindowSizeType.LargeRectangle, window => window.ShowExpiredOnly = true);
+        }
+
         private void LostCustomerBtn_Click(object sender, RoutedEventArgs e)
         { var window = _serviceProvider.GetRequiredService<LostCustomerCreateWindow>(); window.Owner = this; window.ShowDialog(); }
 
@@ -715,7 +752,7 @@ namespace RaccoonWarehouse.Invoices
                 if (productResult.Success && productResult.Data != null)
                     await AddProductToInvoiceAsync(productResult.Data, false, item.ProductUnitId, item.Quantity, item.UnitPrice);
             }
-            MessageBox.Show("تم نقل الكميات المتاحة إلى نقطة البيع. أكمل البيع من خلال إجراءات POS المعتادة.", "طلب عميل");
+            MessageBox.Show("تم نقل الكميات المتاحة إلى نقطة البيع. أكمل البيع من خلال إجراءات POS المعتادة.\nتنبيه: العربون المسجل على الطلب لا يُخصم من الفاتورة.", "طلب عميل");
         }
 
         private async Task LoadCustomersAsync(int? selectCustomerId = null)
@@ -1755,6 +1792,7 @@ namespace RaccoonWarehouse.Invoices
         private void RecalculateTotals()
         {
             RefreshDistributedInvoiceDiscount();
+            RefreshRemainingAfterSale();
             var isReturnInvoice = _currentInvoice.InvoiceType is InvoiceType.Return or InvoiceType.PurchaseReturn;
 
             decimal GetSignedLineTotal(InvoiceLineWriteDto line)
@@ -1871,6 +1909,7 @@ namespace RaccoonWarehouse.Invoices
             // it for that path instead of loading the full stock graph again.
             // FEFO allocation remains the authoritative stock/cost validation.
             StockReadDto? stock = null;
+            PosProductSearchResultDto? cachedStockRow = null;
             if (!knownUnitPurchasePrice.HasValue)
             {
                 // Reuse the POS stock snapshot when the product was loaded by
@@ -1878,17 +1917,27 @@ namespace RaccoonWarehouse.Invoices
                 // for the final cost and availability.
                 if (!_stockLookup.TryGetValue((product.Id, selectedUnit.Id), out stock))
                 {
-                    var stocks = await GetAvailableStocksForProductAsync(product.Id);
-                    stock = stocks.FirstOrDefault(item => item.ProductUnitId == selectedUnit.Id);
+                    // Use the POS catalog cache (loaded at startup) before going to the remote database.
+                    cachedStockRow = ProductSearchWindow.GetCachedStockRow(product.Id, selectedUnit.Id);
+                    if (cachedStockRow is not { StockQuantity: > 0m })
+                    {
+                        cachedStockRow = null;
+                        var stocks = await GetAvailableStocksForProductAsync(product.Id);
+                        stock = stocks.FirstOrDefault(item => item.ProductUnitId == selectedUnit.Id);
+                    }
                 }
             }
 
             var quantityPerUnit = selectedUnit.QuantityPerUnit > 0 ? selectedUnit.QuantityPerUnit : 1m;
-            var unitPrice = stock?.SalePrice > 0m
-                ? stock.SalePrice
-                : selectedUnit.SalePrice;
+            // The stock setting decides: the lot price or the product card price.
+            var unitPrice = SalePricePolicy.Pick(
+                stock?.SalePrice > 0m ? stock.SalePrice : cachedStockRow?.StockSalePrice ?? 0m,
+                selectedUnit.SalePrice);
             var lineTotal = line.Quantity * unitPrice;
-            var unitCost = knownUnitPurchasePrice ?? stock?.PurchasePrice ?? selectedUnit.PurchasePrice;
+            var unitCost = knownUnitPurchasePrice
+                ?? stock?.PurchasePrice
+                ?? (cachedStockRow?.StockPurchasePrice > 0m ? cachedStockRow.StockPurchasePrice : (decimal?)null)
+                ?? selectedUnit.PurchasePrice;
             var costTotal = line.Quantity * unitCost;
             var taxExempt = product.TaxExempt ?? false;
             var taxRate = taxExempt ? 0m : Math.Max(0m, product.TaxRate ?? 0m);
@@ -1906,7 +1955,7 @@ namespace RaccoonWarehouse.Invoices
             line.BaseQuantity = line.Quantity * line.QuantityPerUnitSnapshot;
             line.UnitPrice = unitPrice;
             line.UnitCost = unitCost;
-            line.ExpiryDate = product.CurrentExpiryDate ?? stock?.ExpiryDate ?? default;
+            line.ExpiryDate = product.CurrentExpiryDate ?? stock?.ExpiryDate ?? cachedStockRow?.ExpiryDate ?? default;
             line.TaxExempt = taxExempt;
             line.TaxRate = taxRate;
             line.LineSubTotal = lineSubTotal;
@@ -1983,11 +2032,11 @@ namespace RaccoonWarehouse.Invoices
                         .Sum(other => other.BaseQuantity);
                     var available = Math.Max(0m, stock.Value - otherBaseQuantity / factor);
                     line.AvailableQuantitySnapshot = stock.Value;
-                    if (quantity > available)
+                    if (quantity > available + StockQuantityTolerance)
                     {
                         textBox.Text = line.Quantity.ToString("0.000", CultureInfo.InvariantCulture);
                         ShowPaymentValidationMessage(
-                            UiText.Translate("الكمية المتوفرة") + $" {available:0.###}",
+                            UiText.Translate("الكمية المتوفرة") + $" {FormatLineStock(line, available)}",
                             UiText.T("تنبيه", "Notice"));
                         return false;
                     }
@@ -1995,9 +2044,64 @@ namespace RaccoonWarehouse.Invoices
 
                 RestoreRegularPricingAfterPartialSale(line);
                 line.PartialSaleResolved = false;
+
+                // More than the chosen lot holds: keep what it covers here and let the
+                // cashier choose the lot for the rest once the cell edit has finished.
+                var lotUnits = decimal.Truncate(line.PreferredLotQuantity ?? 0m);
+                if (lotUnits >= 1m && quantity > lotUnits && line.SelectedProduct != null)
+                {
+                    var product = line.SelectedProduct;
+                    var unitId = line.ProductUnitId;
+                    var unitPrice = line.UnitPrice;
+                    var extraQuantity = quantity - lotUnits;
+                    quantity = lotUnits;
+                    textBox.Text = quantity.ToString("0.000", CultureInfo.InvariantCulture);
+                    _ = Dispatcher.BeginInvoke(new Action(async () =>
+                    {
+                        try
+                        {
+                            await AddProductToInvoiceAsync(
+                                product,
+                                moveFocusToQuantity: false,
+                                preferredUnitId: unitId,
+                                quantity: extraQuantity,
+                                unitPriceOverride: unitPrice,
+                                cachedAvailableQuantity: stock,
+                                deferStockAllocation: true);
+                        }
+                        catch (Exception ex)
+                        {
+                            MessageBox.Show(ex.Message, UiText.T("خطأ", "Error"));
+                        }
+                    }), DispatcherPriority.Background);
+                }
+
                 line.Quantity = quantity;
                 RecalculateLineFromCurrentValues(line);
                 return true;
+            }
+
+            // Pieces are checked against the product's whole stock (all lots) before the line changes.
+            if (_currentInvoice.InvoiceType == InvoiceType.Sale && line.ProductUnit is { AllowFractionalSale: true } pieceUnit)
+            {
+                var pieceStock = ProductSearchWindow.GetCachedStockQuantity(line.ProductId, line.ProductUnitId);
+                if (pieceStock.HasValue)
+                {
+                    var pieceFactor = line.QuantityPerUnitSnapshot > 0m ? line.QuantityPerUnitSnapshot : 1m;
+                    var otherBaseQuantity = _invoiceLines
+                        .Where(other => other != line && other.ProductId == line.ProductId && other.Quantity > 0m)
+                        .Sum(other => other.BaseQuantity);
+                    var availableUnits = Math.Max(0m, pieceStock.Value - otherBaseQuantity / pieceFactor);
+                    if (ToRealUnitQuantity(quantity, true, pieceUnit.FractionalPartsPerUnit) >
+                        availableUnits + StockQuantityTolerance)
+                    {
+                        textBox.Text = line.Quantity.ToString("0.000", CultureInfo.InvariantCulture);
+                        ShowPaymentValidationMessage(
+                            UiText.Translate("الكمية المتوفرة") + $" {FormatLineStock(line, availableUnits)}",
+                            UiText.T("تنبيه", "Notice"));
+                        return false;
+                    }
+                }
             }
 
             RestoreRegularPricingAfterPartialSale(line);
@@ -2040,7 +2144,13 @@ namespace RaccoonWarehouse.Invoices
                 return false;
             }
 
-            if (quantity > availableQuantity)
+            // quantity is now in the stored W.PPP form; compare it with the stock in real units.
+            var requestedUnits = line.ProductUnit is { AllowFractionalSale: true } resolvedUnit &&
+                ProductUnitService.TrySplitNormalizedRetailQuantity(
+                    quantity, resolvedUnit.FractionalPartsPerUnit, out var requestedWholeUnits, out var requestedPieces)
+                ? requestedWholeUnits + requestedPieces / resolvedUnit.FractionalPartsPerUnit
+                : quantity;
+            if (requestedUnits > availableQuantity + StockQuantityTolerance)
             {
                 MessageBox.Show(
                     UiText.T(
@@ -2081,7 +2191,7 @@ namespace RaccoonWarehouse.Invoices
                 return;
 
             var textBox = e.EditingElement as TextBox;
-            if (textBox == null && HeaderMatches(e.Column, "الكمية"))
+            if (textBox == null && (HeaderMatches(e.Column, "الكمية") || e.Column == GetReturnQuantityColumn(InvoiceGrid)))
                 textBox = FindVisualChild<TextBox>(e.EditingElement);
             if (textBox == null)
                 return;
@@ -2157,20 +2267,24 @@ namespace RaccoonWarehouse.Invoices
                 e.Row.Item is ReturnInvoiceLine returnLine &&
                 header.Contains("Returned Quantity", StringComparison.OrdinalIgnoreCase))
             {
-                if (!TryParseDecimalInput(textBox.Text, out var returnedQuantity) || returnedQuantity < 0 || returnedQuantity > returnLine.ReturnableQuantity)
+                var returnMessage = string.Empty;
+                if (!TryParseDecimalInput(textBox.Text, out var returnedQuantity) ||
+                    !TrySetReturnedQuantity(returnLine, returnedQuantity, out returnMessage))
                 {
                     MessageBox.Show(
-                        UiText.T($"الكمية المرتجعة يجب أن تكون بين صفر و{returnLine.ReturnableQuantity:0.000}.", $"Returned quantity must be between zero and {returnLine.ReturnableQuantity:0.000}."),
+                        string.IsNullOrEmpty(returnMessage)
+                            ? UiText.T($"الكمية المرتجعة يجب أن تكون بين صفر و{returnLine.ReturnableQuantity:0.000}.", $"Returned quantity must be between zero and {returnLine.ReturnableQuantity:0.000}.")
+                            : returnMessage,
                         UiText.T("تنبيه", "Notice"));
                     returnLine.ReturnedQuantity = 0m;
                     line.Quantity = 0m;
+                    textBox.Text = 0m.ToString("0.000", CultureInfo.InvariantCulture);
                 }
                 else
                 {
-                    returnLine.ReturnedQuantity = returnedQuantity;
-                    line.Quantity = -returnedQuantity;
-                    line.BaseQuantity = -returnedQuantity * (line.QuantityPerUnitSnapshot > 0 ? line.QuantityPerUnitSnapshot : 1m);
-                    RecalculateLineFromCurrentValues(line);
+                    // The cell binding writes the text back on commit, so it must hold the stored
+                    // form (0.4 typed for four pieces is kept as 0.004).
+                    textBox.Text = returnLine.ReturnedQuantity.ToString("0.000", CultureInfo.InvariantCulture);
                 }
 
                 RecalculateTotals();
@@ -2511,6 +2625,15 @@ namespace RaccoonWarehouse.Invoices
                 })
                 .ToList();
 
+            // Matched through the extra barcodes table: keep the scanned code for display only.
+            var matchedByStoredBarcode = selectedRows.Any(row =>
+                BarcodeLookup.MatchesItemCode(row.ItemCode, lookupBarcode) ||
+                (!string.IsNullOrWhiteSpace(row.AlternateBarcode) &&
+                 string.Equals(row.AlternateBarcode.Trim(), lookupBarcode, StringComparison.OrdinalIgnoreCase)));
+            if (!matchedByStoredBarcode)
+                foreach (var unit in productUnits)
+                    unit.AlternateBarcodes = new List<string> { lookupBarcode };
+
             return new ProductReadDto
             {
                 Id = firstRow.ProductId,
@@ -2608,9 +2731,7 @@ namespace RaccoonWarehouse.Invoices
                     knownUnitPurchasePrice = cachedRow.StockPurchasePrice > 0m
                         ? cachedRow.StockPurchasePrice
                         : cachedRow.UnitPurchasePrice;
-                    cachedSalePrice = cachedRow.StockSalePrice > 0m
-                        ? cachedRow.StockSalePrice
-                        : cachedRow.UnitSalePrice;
+                    cachedSalePrice = SalePricePolicy.Pick(cachedRow.StockSalePrice, cachedRow.UnitSalePrice);
                     deferStockAllocation = true;
                 }
 
@@ -2824,7 +2945,13 @@ namespace RaccoonWarehouse.Invoices
 
             var availableBeforeInsert = cachedAvailableQuantity;
             if (!deferStockAllocation)
-                availableBeforeInsert = await GetAvailableQuantityForProductUnitAsync(product.Id, selectedUnit.Id);
+            {
+                // Trust a positive quantity from the POS catalog cache; FEFO allocation right after is authoritative.
+                var cachedQuantity = ProductSearchWindow.GetCachedStockQuantity(product.Id, selectedUnit.Id);
+                availableBeforeInsert = cachedQuantity is > 0m
+                    ? cachedQuantity
+                    : await GetAvailableQuantityForProductUnitAsync(product.Id, selectedUnit.Id);
+            }
 
             if (!deferStockAllocation && availableBeforeInsert <= 0m)
             {
@@ -2859,14 +2986,20 @@ namespace RaccoonWarehouse.Invoices
 
             // 2. Merge with an existing unit line or prepare a new invoice line.
             var isMixedQuantity = quantity != decimal.Truncate(quantity);
+            var (hasSeveralLots, lotParts) = await ChooseLotsForAddAsync(product, selectedUnit, quantity);
+            LogPosTiming("add item lot selection", timing, stepTiming);
+            foreach (var (chosenLot, partQuantity) in lotParts)
+            {
+            // With several lots, only a line of the same lot can take the quantity.
             var existingLine = isMixedQuantity ? null : _invoiceLines
                 .FirstOrDefault(l => l.ProductId == product.Id &&
                                      l.ProductUnitId == selectedUnit.Id &&
+                                     (!hasSeveralLots || l.PreferredStockLotId == chosenLot?.StockLotId) &&
                                      !l.PartialSaleResolved);
 
             if (existingLine != null)
             {
-                existingLine.Quantity += quantity;
+                existingLine.Quantity += partQuantity;
                 existingLine.UnitNameSnapshot =
                     selectedUnit.Unit?.Name
                     ?? existingLine.UnitNameSnapshot
@@ -2887,7 +3020,7 @@ namespace RaccoonWarehouse.Invoices
                     _invoiceLines.Add(line);
                 }
 
-                line.Quantity = quantity;
+                line.Quantity = partQuantity;
                 if (!await ApplyLinePricingFromProductAsync(
                         line,
                         product,
@@ -2900,6 +3033,14 @@ namespace RaccoonWarehouse.Invoices
                 }
                 if (unitPriceOverride.HasValue)
                     line.UnitPrice = unitPriceOverride.Value;
+                if (chosenLot != null)
+                {
+                    line.PreferredStockLotId = chosenLot.StockLotId;
+                    line.PreferredLotQuantity = chosenLot.AvailableQuantity;
+                    line.ExpiryDate = chosenLot.ExpiryDate ?? default;
+                    if (!isMixedQuantity && chosenLot.SalePrice > 0m)
+                        line.UnitPrice = chosenLot.SalePrice;
+                }
                 if (isMixedQuantity)
                 {
                     // Preserve the partial-sale resolution through FEFO line
@@ -2917,11 +3058,17 @@ namespace RaccoonWarehouse.Invoices
 
                 LogPosTiming("add item apply pricing", timing, stepTiming);
             }
+            }
+            if (hasSeveralLots)
+            {
+                foreach (var lotLine in _invoiceLines.Where(l => l.ProductId == product.Id && l.ProductUnitId == selectedUnit.Id))
+                    RecalculateLineFromCurrentValues(lotLine);
+            }
             // 3. Allocate available stock using FEFO and refresh line snapshots.
             var targetUnitId = selectedUnit.Id;
-            var availableAfterAllocation = deferStockAllocation
+            var availableAfterAllocation = deferStockAllocation || hasSeveralLots
                 ? null
-                : await SplitDraftLinesByFefoAsync(product.Id, targetUnitId);
+                : await SplitDraftLinesByFefoAsync(product.Id, targetUnitId, askForLot: false);
             LogPosTiming("add item FEFO allocation", timing, stepTiming);
             // SplitDraftLinesByFefoAsync already performs the authoritative
             // allocation check. If no split is needed (for example, a manually
@@ -2963,7 +3110,121 @@ namespace RaccoonWarehouse.Invoices
             return true;
         }
 
-        private async Task<decimal?> SplitDraftLinesByFefoAsync(int productId, int productUnitId)
+        // Products known to have more than one active lot, so adding a single-lot product
+        // does not cost a database round trip.
+        private static readonly TimeSpan MultiLotProductsLifetime = TimeSpan.FromMinutes(3);
+        private HashSet<int>? _multiLotProductIds;
+        private DateTime _multiLotProductsLoadedAt;
+        private bool _isLoadingMultiLotProducts;
+
+        private async Task RefreshMultiLotProductsAsync()
+        {
+            if (_isLoadingMultiLotProducts)
+                return;
+
+            _isLoadingMultiLotProducts = true;
+            try
+            {
+                using var scope = _serviceProvider.CreateScope();
+                var stockService = scope.ServiceProvider.GetRequiredService<IStockService>();
+                _multiLotProductIds = await stockService.GetMultiLotProductIdsAsync();
+                _multiLotProductsLoadedAt = DateTime.UtcNow;
+                // Same background pass: pick up a change of the sale price source or of who chooses the lot, made on another computer.
+                await scope.ServiceProvider.GetRequiredService<IInventoryCostingSettingsService>().LoadPosPoliciesAsync();
+            }
+            catch (Exception ex)
+            {
+                // Without the list every add simply reads the product's lots.
+                System.Diagnostics.Debug.WriteLine($"[POS lots] {ex.Message}");
+            }
+            finally
+            {
+                _isLoadingMultiLotProducts = false;
+            }
+        }
+
+        /// <summary>
+        /// Shows the lots of a product that has several, so the cashier chooses the one being sold.
+        /// A null lot means the program picks it when the invoice is saved.
+        /// </summary>
+        private async Task<(bool HasSeveralLots, List<(PosStockLotOptionDto? Lot, decimal Quantity)> Parts)> ChooseLotsForAddAsync(
+            ProductReadDto product,
+            ProductUnitReadDto unit,
+            decimal quantity)
+        {
+            var parts = new List<(PosStockLotOptionDto? Lot, decimal Quantity)>();
+            var listIsFresh = _multiLotProductIds != null &&
+                DateTime.UtcNow - _multiLotProductsLoadedAt < MultiLotProductsLifetime;
+            if (!listIsFresh)
+                _ = RefreshMultiLotProductsAsync();
+
+            // Setting "automatic": no lot window; the lots are taken in the automatic issue order.
+            if (PosLotSelectionPolicy.Current == PosLotSelectionMode.Automatic)
+            {
+                parts.Add((null, quantity));
+                return (false, parts);
+            }
+
+            if (listIsFresh && !_multiLotProductIds!.Contains(product.Id))
+            {
+                parts.Add((null, quantity));
+                return (false, parts);
+            }
+
+            var result = await _stockService.GetPosStockLotOptionsAsync(product.Id, unit.Id);
+            if (!result.Success || result.Data is not { Count: > 1 })
+            {
+                parts.Add((null, quantity));
+                return (false, parts);
+            }
+
+            // Leave out what this invoice already takes from each lot.
+            var factor = unit.QuantityPerUnit > 0m ? unit.QuantityPerUnit : 1m;
+            var productLines = _invoiceLines
+                .Where(line => line.ProductId == product.Id && line.Quantity > 0m && line.PreferredStockLotId is > 0)
+                .ToList();
+            foreach (var option in result.Data)
+            {
+                option.AvailableQuantity -= productLines
+                    .Where(line => line.PreferredStockLotId == option.StockLotId)
+                    .Sum(line => line.BaseQuantity) / factor;
+            }
+            var options = result.Data.Where(option => option.AvailableQuantity > 0m).ToList();
+            var lastLotId = productLines.LastOrDefault()?.PreferredStockLotId;
+
+            var isWholeQuantity = quantity == decimal.Truncate(quantity);
+            var remaining = quantity;
+            while (remaining > 0m && options.Count > 0)
+            {
+                var lot = options[0];
+                if (options.Count > 1)
+                {
+                    var picker = new StockLotSelectionWindow(product.Name ?? $"#{product.Id}", options.ToList(), lastLotId)
+                    {
+                        // The search window (F1) can be open above the POS.
+                        Owner = OwnedWindows.OfType<ProductSearchWindow>().FirstOrDefault(window => window.IsVisible)
+                            ?? (Window)this
+                    };
+                    if (picker.ShowDialog() != true || picker.SelectedLot == null)
+                        break;
+                    lot = picker.SelectedLot;
+                }
+
+                // Split only on whole units. Strips, or a lot with just an opened pack left,
+                // stay on one line and the save completes them from the next lot.
+                var wholeUnits = decimal.Truncate(lot.AvailableQuantity);
+                var take = isWholeQuantity && wholeUnits >= 1m ? Math.Min(remaining, wholeUnits) : remaining;
+                parts.Add((lot, take));
+                options.Remove(lot);
+                remaining -= take;
+            }
+
+            if (remaining > 0m)
+                parts.Add((null, remaining));
+            return (true, parts);
+        }
+
+        private async Task<decimal?> SplitDraftLinesByFefoAsync(int productId, int productUnitId, bool askForLot = true)
         {
             var matchingLines = _invoiceLines
                 .Where(l => l.ProductId == productId && l.ProductUnitId == productUnitId && l.Quantity > 0 && !l.PartialSaleResolved)
@@ -2980,7 +3241,9 @@ namespace RaccoonWarehouse.Invoices
             var templateLine = matchingLines.First();
             var insertIndex = _invoiceLines.IndexOf(templateLine);
             var totalQuantity = matchingLines.Sum(l => l.Quantity);
-            var selectedLots = await SelectLotsForQuantityAsync(productId, productUnitId, totalQuantity);
+            var selectedLots = askForLot
+                ? await SelectLotsForQuantityAsync(productId, productUnitId, totalQuantity)
+                : null;
             var useSelectedLotSalePrice = selectedLots != null;
 
             var allocationResult = await AllocateInvoiceLinesAsync(productId, productUnitId, totalQuantity, selectedLots);
@@ -3178,6 +3441,9 @@ namespace RaccoonWarehouse.Invoices
             int productUnitId,
             decimal quantity)
         {
+            if (PosLotSelectionPolicy.Current == PosLotSelectionMode.Automatic)
+                return null;
+
             var optionsResult = await _stockService.GetPosStockLotOptionsAsync(productId, productUnitId);
             if (!optionsResult.Success || optionsResult.Data == null || optionsResult.Data.Count <= 1)
                 return null;
@@ -3248,6 +3514,51 @@ namespace RaccoonWarehouse.Invoices
                 $"The item {line.ProductName} is currently unavailable in stock and was removed from the invoice.",
                 UiText.T("تنبيه", "Notice"));
             FocusBarcodeGridCellDeferred();
+        }
+
+        // Lots keep six decimals, so a third of a pack is 0.333333; allow for that when comparing.
+        private const decimal StockQuantityTolerance = 0.0005m;
+
+        // The cashier's quantity shortcut in real units: 0.2 with three parts per unit is two thirds.
+        private static decimal ToRealUnitQuantity(decimal typedQuantity, bool allowsPieces, decimal partsPerUnit)
+            => allowsPieces && typedQuantity != decimal.Truncate(typedQuantity) &&
+               ProductUnitService.TrySplitPartialQuantity(typedQuantity, partsPerUnit, out var wholeUnits, out var pieces)
+                ? wholeUnits + pieces / partsPerUnit
+                : typedQuantity;
+
+        // "1 علبة و2 شريط" for a unit sold in pieces, otherwise the plain number.
+        private static string FormatLineStock(InvoiceLineWriteDto line, decimal quantityInUnit)
+            => ProductUnitService.FormatStockQuantity(
+                quantityInUnit,
+                line.ProductUnit?.AllowFractionalSale == true ? line.ProductUnit.FractionalPartsPerUnit : 0m,
+                line.UnitNameSnapshot ?? line.UnitName,
+                line.ProductUnit?.FractionalPartName);
+
+        // "المتبقي بعد البيع": the product's stock in all lots less what this invoice takes from it.
+        private void RefreshRemainingAfterSale()
+        {
+            var isSale = _currentInvoice.InvoiceType == InvoiceType.Sale;
+            foreach (var line in _invoiceLines)
+            {
+                if (line.ProductId <= 0 || line.ProductUnitId <= 0)
+                    continue;
+
+                var stock = isSale ? ProductSearchWindow.GetCachedStockQuantity(line.ProductId, line.ProductUnitId) : null;
+                if (!stock.HasValue)
+                {
+                    line.RemainingAfterSaleDisplay = FormatLineStock(line, Math.Max(0m, line.AvailableQuantitySnapshot));
+                    continue;
+                }
+
+                var factor = line.QuantityPerUnitSnapshot > 0m ? line.QuantityPerUnitSnapshot : 1m;
+                var takenBaseQuantity = _invoiceLines
+                    .Where(other => other.ProductId == line.ProductId && other.Quantity > 0m)
+                    .Sum(other => other.BaseQuantity != 0m
+                        ? other.BaseQuantity
+                        : other.Quantity * (other.QuantityPerUnitSnapshot > 0m ? other.QuantityPerUnitSnapshot : 1m));
+                line.RemainingAfterSaleDisplay = FormatLineStock(
+                    line, Math.Max(0m, stock.Value - takenBaseQuantity / factor));
+            }
         }
 
         private async Task<decimal> GetAvailableQuantityForProductUnitAsync(int productId, int productUnitId)
@@ -3369,6 +3680,9 @@ namespace RaccoonWarehouse.Invoices
                         ?? 0m;
                     var usesNormalizedRetailQuantity = _currentInvoice.InvoiceType == InvoiceType.Sale &&
                         line.Quantity > 0m && line.PartialSaleResolved;
+                    // A returned line keeps the stored W.PPP form of the sale it comes from.
+                    var isReturnedRetailLine = line.Quantity < 0m &&
+                        _currentInvoice.InvoiceType is InvoiceType.Return or InvoiceType.Exchange;
 
                     // The final stock movement must not depend on the temporary
                     // PartialSaleResolved UI flag. If the saved unit allows
@@ -3378,9 +3692,9 @@ namespace RaccoonWarehouse.Invoices
                         fractionalPartsPerUnit >= 2m &&
                         fractionalPartsPerUnit == decimal.Truncate(fractionalPartsPerUnit) &&
                         line.Quantity != decimal.Truncate(line.Quantity) &&
-                        (usesNormalizedRetailQuantity
+                        (usesNormalizedRetailQuantity || isReturnedRetailLine
                             ? ProductUnitService.TryConvertNormalizedRetailQuantityToBaseQuantity(
-                                line.Quantity, fractionalPartsPerUnit, quantityPerUnit, out var convertedBaseQuantity)
+                                Math.Abs(line.Quantity), fractionalPartsPerUnit, quantityPerUnit, out var convertedBaseQuantity)
                             : ProductUnitService.TryConvertPartialQuantityToBaseQuantity(
                                 Math.Abs(line.Quantity), fractionalPartsPerUnit, quantityPerUnit, out convertedBaseQuantity)))
                     {
@@ -3412,6 +3726,14 @@ namespace RaccoonWarehouse.Invoices
                             ? Math.Round(Math.Abs(line.Quantity) * line.UnitCost, 6) : null,
                         SalePrice = line.UnitPrice,
                         ExpiryDate = line.ExpiryDate,
+                        // A sale return goes back to the lots its original sale took from.
+                        ReturnOfInvoiceId = line.Quantity < 0m && _currentInvoice.InvoiceType == InvoiceType.Return &&
+                                            _returnOriginalInvoice is { Id: > 0 }
+                            ? _returnOriginalInvoice.Id
+                            : null,
+                        ReturnOfInvoiceNumber = _currentInvoice.OriginalInvoiceId,
+                        RetailPartsPerUnit = line.Quantity < 0m ? line.RetailPartsPerUnitSnapshot : null,
+                        RetailPiecePrice = line.Quantity < 0m ? line.RetailPiecePriceSnapshot : null,
                         TransactionType = MapStockTransactionType(_currentInvoice.InvoiceType, line.Quantity),
                         InvoiceId = invoiceId,
                         CustomerId = _currentInvoice.CustomerId,
@@ -3543,6 +3865,16 @@ namespace RaccoonWarehouse.Invoices
                         UiText.T($"تعذر تخصيص المخزون للصنف {sourceLine.ProductName}.", $"Could not allocate stock for item {sourceLine.ProductName}."),
                         UiText.T("تنبيه", "Notice"));
                     return null;
+                }
+
+                // A whole-unit sale can hit an opened pack (a lot holding e.g. 0.667). Splitting
+                // would create lines like 0.667, which fractional-sale notation misreads as 667
+                // pieces. Keep one line; StockService spreads the deduction across lots itself.
+                if (sourceLine.Quantity == decimal.Truncate(sourceLine.Quantity) &&
+                    lineAllocations.Any(allocation => allocation.Quantity != decimal.Truncate(allocation.Quantity)))
+                {
+                    expandedLines.Add(sourceLine);
+                    continue;
                 }
 
                 var allocationIndex = 0;
@@ -4025,19 +4357,13 @@ namespace RaccoonWarehouse.Invoices
             var configuredReturnLines = _invoiceLines.OfType<ReturnInvoiceLine>().ToList();
             foreach (var configuredLine in configuredReturnLines)
             {
-                if (configuredLine.ReturnedQuantity > configuredLine.ReturnableQuantity)
+                if (!TrySetReturnedQuantity(configuredLine, configuredLine.ReturnedQuantity, out _))
                 {
                     ShowPaymentValidationMessage(
                         UiText.T($"الكمية المرتجعة للصنف {configuredLine.ProductName} أكبر من الكمية المتاحة للإرجاع.", $"The returned quantity for {configuredLine.ProductName} exceeds the remaining returnable quantity."),
                         UiText.T("تنبيه", "Notice"));
                     return false;
                 }
-
-                var baseLine = (InvoiceLineWriteDto)configuredLine;
-                baseLine.Quantity = -configuredLine.ReturnedQuantity;
-                baseLine.BaseQuantity = -configuredLine.ReturnedQuantity *
-                    (baseLine.QuantityPerUnitSnapshot > 0 ? baseLine.QuantityPerUnitSnapshot : 1m);
-                RecalculateLineFromCurrentValues(baseLine);
             }
 
             var negativeLines = _invoiceLines.Where(line => line.Quantity < 0).ToList();
@@ -4080,6 +4406,175 @@ namespace RaccoonWarehouse.Invoices
             }
 
             return true;
+        }
+
+        // The only place a returned quantity is written, so the refund amount, the
+        // price and the stock quantity of a return line always agree.
+        private bool TrySetReturnedQuantity(ReturnInvoiceLine returnLine, decimal input, out string message)
+        {
+            message = string.Empty;
+            var line = (InvoiceLineWriteDto)returnLine;
+            var invalidMessage = UiText.T("كمية غير صالحة", "Invalid quantity");
+            if (input < 0m)
+            {
+                message = invalidMessage;
+                return false;
+            }
+
+            if (!returnLine.IsRetailLine)
+            {
+                if (input > returnLine.ReturnableQuantity)
+                {
+                    message = UiText.T(
+                        $"الكمية المرتجعة يجب أن تكون بين صفر و{returnLine.ReturnableQuantity:0.000}.",
+                        $"Returned quantity must be between zero and {returnLine.ReturnableQuantity:0.000}.");
+                    return false;
+                }
+
+                returnLine.ReturnedQuantity = input;
+                line.Quantity = -input;
+                line.BaseQuantity = -input * (line.QuantityPerUnitSnapshot > 0 ? line.QuantityPerUnitSnapshot : 1m);
+                RecalculateLineFromCurrentValues(line);
+                return true;
+            }
+
+            // Same shortcut as a sale: the decimal digits count pieces (0.4 = four pieces).
+            var wholeUnits = input;
+            var pieces = 0m;
+            if (input != decimal.Truncate(input) &&
+                (HasMoreThanThreeDecimalPlaces(input) ||
+                 !ProductUnitService.TrySplitPartialQuantity(
+                     input, returnLine.RetailPartsPerUnit, out wholeUnits, out pieces)))
+            {
+                message = invalidMessage;
+                return false;
+            }
+
+            var parts = returnLine.RetailPartsPerUnit;
+            var requestedPieces = wholeUnits * parts + pieces;
+            var returnablePieces = returnLine.ReturnablePackPieces + returnLine.ReturnableLoosePieces;
+            if (requestedPieces > returnablePieces)
+            {
+                var returnableUnits = decimal.Truncate(returnablePieces / parts);
+                var returnableRemainder = returnablePieces - returnableUnits * parts;
+                var unitName = line.UnitNameSnapshot ?? UiText.T("وحدة", "unit");
+                var partName = string.IsNullOrWhiteSpace(line.ProductUnit?.FractionalPartName)
+                    ? UiText.T("جزء", "part")
+                    : line.ProductUnit!.FractionalPartName;
+                message = UiText.T(
+                    $"المتاح للإرجاع من الصنف {line.ProductName}: {returnableUnits:0} {unitName} و{returnableRemainder:0} {partName}.",
+                    $"Returnable for {line.ProductName}: {returnableUnits:0} {unitName} and {returnableRemainder:0} {partName}.");
+                return false;
+            }
+
+            var normalizedQuantity = ProductUnitService.ComposeNormalizedRetailQuantity(wholeUnits, pieces);
+            line.Quantity = -normalizedQuantity;
+
+            // Pieces sold as pieces go back first; the rest comes out of the sold units.
+            var loosePieces = Math.Min(pieces, returnLine.ReturnableLoosePieces);
+            var packPieces = requestedPieces - loosePieces;
+            if (packPieces > returnLine.ReturnablePackPieces)
+            {
+                loosePieces += packPieces - returnLine.ReturnablePackPieces;
+                packPieces = returnLine.ReturnablePackPieces;
+            }
+
+            // The complete units asked for are taken from the sold units before the pieces are.
+            var wholeFromPacks = Math.Min(wholeUnits * parts, packPieces);
+            var wholeFromLoose = wholeUnits * parts - wholeFromPacks;
+            var amount = packPieces * returnLine.RetailWholeUnitPrice / parts + loosePieces * returnLine.RetailPiecePrice;
+            var cost = packPieces * returnLine.RetailWholeUnitCost / parts + loosePieces * returnLine.RetailPieceCost;
+            var wholeAmount = wholeFromPacks * returnLine.RetailWholeUnitPrice / parts + wholeFromLoose * returnLine.RetailPiecePrice;
+            var wholeCost = wholeFromPacks * returnLine.RetailWholeUnitCost / parts + wholeFromLoose * returnLine.RetailPieceCost;
+            if (normalizedQuantity > 0m)
+            {
+                // Invoice and stock layers calculate Quantity * UnitPrice, so store the
+                // equivalent price of the refunded amount.
+                line.UnitPrice = amount / normalizedQuantity;
+                line.UnitCost = cost / normalizedQuantity;
+            }
+
+            // The saved return line states its own piece settings: the price actually refunded per piece.
+            var returnsPieces = pieces > 0m;
+            line.RetailPartsPerUnitSnapshot = returnsPieces ? parts : null;
+            line.RetailPiecePriceSnapshot = returnsPieces ? (amount - wholeAmount) / pieces : null;
+            line.RetailPieceCostSnapshot = returnsPieces ? (cost - wholeCost) / pieces : null;
+            returnLine.ReturnedQuantity = normalizedQuantity;
+            RecalculateLineFromCurrentValues(line);
+            return true;
+        }
+
+        // A return refunds what the customer really paid: the sale price less the line's discount.
+        // An insurance return sets its own price right after this.
+        private static void ApplyDiscountedReturnPrice(
+            InvoiceWriteDto? originalInvoice, InvoiceLineWriteDto originalLine, InvoiceLineWriteDto snapshot)
+        {
+            var quantity = Math.Abs(originalLine.Quantity);
+            if (quantity <= 0m || originalLine.UnitPrice <= 0m)
+                return;
+
+            var grossAmount = quantity * originalLine.UnitPrice;
+            var netAmount = Math.Max(0m, grossAmount - Math.Abs(originalLine.LineDiscountAmount));
+
+            // An older sale may keep its discount on the invoice only; each line then carries its share.
+            var saleLines = originalInvoice?.InvoiceLines;
+            var invoiceDiscount = Math.Abs(originalInvoice?.DiscountAmount ?? 0m);
+            if (invoiceDiscount > 0m && saleLines != null && saleLines.All(line => line.Quantity > 0m))
+            {
+                var linesNetAmount = saleLines.Sum(line =>
+                    Math.Max(0m, line.Quantity * line.UnitPrice - Math.Abs(line.LineDiscountAmount)));
+                if (linesNetAmount > 0m && originalInvoice!.TotalAmount > 0m &&
+                    originalInvoice.TotalAmount < linesNetAmount - 0.0005m)
+                    netAmount = netAmount * originalInvoice.TotalAmount / linesNetAmount;
+            }
+
+            if (netAmount < grossAmount)
+                snapshot.UnitPrice = Math.Round(netAmount / quantity, 6, MidpointRounding.AwayFromZero);
+        }
+
+        private static bool IsRetailPieceUnit(ProductUnitReadDto? unit)
+            => unit != null && unit.AllowFractionalSale &&
+               unit.FractionalPartsPerUnit >= 2m &&
+               unit.FractionalPartsPerUnit == decimal.Truncate(unit.FractionalPartsPerUnit);
+
+        // Reads a stored quantity (1, 2.001, 0.010000) as complete units plus pieces.
+        private static bool TrySplitStoredRetailQuantity(
+            decimal quantity, decimal partsPerUnit, out decimal wholeUnits, out decimal pieces)
+        {
+            pieces = 0m;
+            wholeUnits = quantity;
+            return quantity == decimal.Truncate(quantity) ||
+                   ProductUnitService.TrySplitNormalizedRetailQuantity(quantity, partsPerUnit, out wholeUnits, out pieces);
+        }
+
+        private static void ConfigureRetailReturnLine(
+            ReturnInvoiceLine returnLine,
+            decimal partsPerUnit,
+            decimal? piecePrice,
+            decimal? pieceCost,
+            decimal originalWholeUnits,
+            decimal originalPieces,
+            decimal returnablePackPieces,
+            decimal returnableLoosePieces)
+        {
+            var line = (InvoiceLineWriteDto)returnLine;
+            var originalQuantity = ProductUnitService.ComposeNormalizedRetailQuantity(originalWholeUnits, originalPieces);
+            ProductUnitService.SplitRetailLineAmount(
+                originalQuantity * line.UnitPrice, originalWholeUnits, originalPieces,
+                partsPerUnit, piecePrice,
+                out var wholeUnitPrice, out var returnPiecePrice);
+            ProductUnitService.SplitRetailLineAmount(
+                originalQuantity * line.UnitCost, originalWholeUnits, originalPieces,
+                partsPerUnit, pieceCost,
+                out var wholeUnitCost, out var returnPieceCost);
+
+            returnLine.RetailPartsPerUnit = partsPerUnit;
+            returnLine.RetailWholeUnitPrice = wholeUnitPrice;
+            returnLine.RetailPiecePrice = returnPiecePrice;
+            returnLine.RetailWholeUnitCost = wholeUnitCost;
+            returnLine.RetailPieceCost = returnPieceCost;
+            returnLine.ReturnablePackPieces = returnablePackPieces;
+            returnLine.ReturnableLoosePieces = returnableLoosePieces;
         }
 
         private async Task<bool> AddProductToReturnInvoiceCoreAsync(
@@ -4181,7 +4676,7 @@ namespace RaccoonWarehouse.Invoices
             var originalQuantity = matchingOriginalLines.Sum(line => Math.Abs(line.Quantity));
             var previouslyReturned = existingLine == null
                 ? (await LoadPreviouslyReturnedQuantitiesAsync(_currentInvoice.OriginalInvoiceId))
-                    .GetValueOrDefault((resolvedProduct.Id, selectedUnit.Id))
+                    .GetValueOrDefault((resolvedProduct.Id, selectedUnit.Id))?.Sum() ?? 0m
                 : 0m;
             var returnableQuantity = existingLine?.ReturnableQuantity
                 ?? Math.Max(0m, originalQuantity - previouslyReturned);
@@ -4199,12 +4694,18 @@ namespace RaccoonWarehouse.Invoices
 
             if (existingLine != null)
             {
-                existingLine.ReturnedQuantity += quantity;
+                if (!TrySetReturnedQuantity(existingLine, existingLine.ReturnedQuantity + quantity, out var returnMessage))
+                {
+                    MessageBox.Show(returnMessage, UiText.T("تنبيه", "Notice"));
+                    return false;
+                }
             }
             else
             {
                 var sourceLine = matchingOriginalLines.First();
                 var snapshot = CloneLineSnapshot(sourceLine, 0m, _currentInvoice.OriginalInvoiceId);
+                ApplyDiscountedReturnPrice(originalInvoice, sourceLine, snapshot);
+                ApplyInsuranceReturnPrice(originalInvoice, snapshot);
                 snapshot.ProductName = resolvedProduct.Name;
                 snapshot.SelectedProduct = resolvedProduct;
                 snapshot.ProductUnitId = selectedUnit.Id;
@@ -4360,10 +4861,25 @@ namespace RaccoonWarehouse.Invoices
                                                        row.StockQuantitiesByUnitId.TryGetValue(selectedUnitId, out var cachedQuantity)
                             ? cachedQuantity
                             : 0m;
-                        if (availableForSelectedUnit < row.Quantity)
+                        // The whole stock of the product (all lots) against the request, both in real units.
+                        var requestedUnit = row.SelectedUnit
+                            ?? ProductUnitSelector.GetDefaultSaleUnit(row.Product.ProductUnits);
+                        var requestedAllowsPieces = requestedUnit?.AllowFractionalSale == true;
+                        var requestedParts = requestedUnit?.FractionalPartsPerUnit ?? 0m;
+                        if (availableForSelectedUnit + StockQuantityTolerance <
+                            ToRealUnitQuantity(row.Quantity, requestedAllowsPieces, requestedParts))
                         {
+                            var availableText = ProductUnitService.FormatStockQuantity(
+                                availableForSelectedUnit,
+                                requestedAllowsPieces ? requestedParts : 0m,
+                                requestedUnit?.Unit?.Name,
+                                requestedUnit?.FractionalPartName);
                             MessageBox.Show(
-                                UiText.T("هذا الصنف غير متوفر حالياً في المخزون.", "This product is currently out of stock."),
+                                availableForSelectedUnit <= 0m
+                                    ? UiText.T("هذا الصنف غير متوفر حالياً في المخزون.", "This product is currently out of stock.")
+                                    : UiText.T(
+                                        $"الكمية المطلوبة غير متوفرة. المتوفر من الصنف {row.Product.Name}: {availableText}.",
+                                        $"The requested quantity is not available. Available for {row.Product.Name}: {availableText}."),
                                 UiText.T("الصنف غير متوفر", "Product unavailable"),
                                 MessageBoxButton.OK,
                                 MessageBoxImage.Information);
@@ -5225,6 +5741,8 @@ namespace RaccoonWarehouse.Invoices
         //replace Item 
         private async void ExchangeItemBtn_Click(object sender, RoutedEventArgs e)
         {
+            // Switched off together with the button; see where its visibility is set.
+            if (ExchangeItemBtn.Visibility != Visibility.Visible) return;
             if (!EnsurePosPermission("Sales.PointOfSale.Exchanges")) return;
             var loadingShown = false;
             try
@@ -5250,6 +5768,14 @@ namespace RaccoonWarehouse.Invoices
                     _loading.Hide();
                     loadingShown = false;
                     MessageBox.Show(UiText.T("الفاتورة الأصلية غير موجودة أو لا تحتوي على أصناف.", "The original invoice was not found or has no items."), UiText.T("تنبيه", "Notice"));
+                    return;
+                }
+
+                if (originalInvoice.IsInsuranceSale)
+                {
+                    _loading.Hide();
+                    loadingShown = false;
+                    ShowInsuranceExchangeNotAllowed();
                     return;
                 }
 
@@ -5321,7 +5847,9 @@ namespace RaccoonWarehouse.Invoices
             };
         }
 
-        private async Task<Dictionary<(int ProductId, int ProductUnitId), decimal>> LoadPreviouslyReturnedQuantitiesAsync(string originalDocumentNumber)
+        // One entry per earlier return line: a unit sold in pieces must add up its
+        // complete units and its pieces separately, never as plain decimals.
+        private async Task<Dictionary<(int ProductId, int ProductUnitId), List<decimal>>> LoadPreviouslyReturnedQuantitiesAsync(string originalDocumentNumber)
         {
             var result = await _invoiceService.GetAllWriteDtoWithFilteringAndIncludeAsync(
                 invoice => invoice.OriginalInvoiceId == originalDocumentNumber,
@@ -5331,7 +5859,7 @@ namespace RaccoonWarehouse.Invoices
                 .SelectMany(invoice => invoice.InvoiceLines ?? Array.Empty<InvoiceLineWriteDto>())
                 .Where(line => line.ProductId > 0 && line.ProductUnitId > 0 && line.Quantity < 0)
                 .GroupBy(line => (line.ProductId, line.ProductUnitId))
-                .ToDictionary(group => group.Key, group => group.Sum(line => Math.Abs(line.Quantity)));
+                .ToDictionary(group => group.Key, group => group.Select(line => Math.Abs(line.Quantity)).ToList());
         }
 
         private async Task<Dictionary<PaymentType, decimal>> LoadPreviouslyReturnedPaymentAmountsAsync(string originalDocumentNumber)
@@ -5484,9 +6012,12 @@ namespace RaccoonWarehouse.Invoices
 
 
                 // Load original lines as read-only snapshots with zero returned quantity.
+                var retailReturnedBefore = new Dictionary<(int ProductId, int ProductUnitId), (decimal WholeUnits, decimal Pieces)>();
                 foreach (var originalLine in originalLines)
                 {
                     var snapshot = CloneLineSnapshot(originalLine, 0m, win.OriginalInvoiceId);
+                    ApplyDiscountedReturnPrice(originalInvoice, originalLine, snapshot);
+                    ApplyInsuranceReturnPrice(originalInvoice, snapshot);
                     var hydratedProduct = await ResolveProductForUnitsAsync(originalLine.ProductId);
                     var hydratedUnit = hydratedProduct?.ProductUnits?
                         .FirstOrDefault(unit => unit.Id == originalLine.ProductUnitId);
@@ -5514,10 +6045,70 @@ namespace RaccoonWarehouse.Invoices
                     }
 
                     var originalQuantity = Math.Abs(originalLine.Quantity);
-                    var returnedBefore = previouslyReturned.TryGetValue(
-                        (originalLine.ProductId, originalLine.ProductUnitId), out var priorQuantity)
-                        ? priorQuantity
-                        : 0m;
+                    var returnKey = (originalLine.ProductId, originalLine.ProductUnitId);
+                    previouslyReturned.TryGetValue(returnKey, out var priorQuantities);
+
+                    // A unit sold in pieces: the limit is the total in pieces. Earlier returns are
+                    // taken off this item's lines in order, by the same rule that priced them.
+                    // Sale-time settings first; the unit's current settings only for lines saved before the snapshot.
+                    var retailParts = originalLine.RetailPartsPerUnitSnapshot
+                        ?? (IsRetailPieceUnit(hydratedUnit) ? hydratedUnit!.FractionalPartsPerUnit : (decimal?)null);
+                    if (returnType == InvoiceType.Return && retailParts is >= 2m &&
+                        TrySplitStoredRetailQuantity(originalQuantity, retailParts.Value,
+                            out var originalWholeUnits, out var originalPieces))
+                    {
+                        if (!retailReturnedBefore.TryGetValue(returnKey, out var returnedParts))
+                        {
+                            foreach (var priorQuantity in priorQuantities ?? new List<decimal>())
+                            {
+                                if (!TrySplitStoredRetailQuantity(priorQuantity, retailParts.Value,
+                                        out var priorWholeUnits, out var priorPieces))
+                                {
+                                    priorWholeUnits = decimal.Truncate(priorQuantity);
+                                    priorPieces = 0m;
+                                }
+                                returnedParts = (returnedParts.WholeUnits + priorWholeUnits, returnedParts.Pieces + priorPieces);
+                            }
+                        }
+
+                        // Returned pieces come off the pieces sold as pieces first, then off the
+                        // units; returned complete units come off the units.
+                        var packPiecesLeft = originalWholeUnits * retailParts.Value;
+                        var loosePiecesLeft = originalPieces;
+                        var usedLoosePieces = Math.Min(returnedParts.Pieces, loosePiecesLeft);
+                        loosePiecesLeft -= usedLoosePieces;
+                        var usedWholeUnits = Math.Min(returnedParts.WholeUnits,
+                            decimal.Truncate(packPiecesLeft / retailParts.Value));
+                        packPiecesLeft -= usedWholeUnits * retailParts.Value;
+                        var usedPackPieces = Math.Min(returnedParts.Pieces - usedLoosePieces, packPiecesLeft);
+                        packPiecesLeft -= usedPackPieces;
+                        retailReturnedBefore[returnKey] = (
+                            returnedParts.WholeUnits - usedWholeUnits,
+                            returnedParts.Pieces - usedLoosePieces - usedPackPieces);
+
+                        var piecesLeft = packPiecesLeft + loosePiecesLeft;
+                        var unitsLeft = decimal.Truncate(piecesLeft / retailParts.Value);
+                        var retailReturnLine = ReturnInvoiceLine.FromSnapshot(
+                            snapshot,
+                            originalQuantity,
+                            ProductUnitService.ComposeNormalizedRetailQuantity(
+                                unitsLeft, piecesLeft - unitsLeft * retailParts.Value));
+                        // An insurance return may change the line price; the piece price follows the same ratio.
+                        var priceRatio = originalLine.UnitPrice != 0m ? snapshot.UnitPrice / originalLine.UnitPrice : 1m;
+                        ConfigureRetailReturnLine(
+                            retailReturnLine,
+                            retailParts.Value,
+                            originalLine.RetailPiecePriceSnapshot.HasValue
+                                ? originalLine.RetailPiecePriceSnapshot.Value * priceRatio
+                                : hydratedUnit?.FractionalSalePrice,
+                            originalLine.RetailPieceCostSnapshot ?? hydratedUnit?.FractionalSaleCost,
+                            originalWholeUnits, originalPieces,
+                            packPiecesLeft, loosePiecesLeft);
+                        _invoiceLines.Add(retailReturnLine);
+                        continue;
+                    }
+
+                    var returnedBefore = priorQuantities?.Sum() ?? 0m;
                     var returnableQuantity = Math.Max(0m, originalQuantity - returnedBefore);
                     _invoiceLines.Add(ReturnInvoiceLine.FromSnapshot(
                         snapshot,
@@ -7177,12 +7768,41 @@ namespace RaccoonWarehouse.Invoices
 
             try
             {
+                var lotExpiryDate = line.ExpiryDate;
+                var previousFactor = line.QuantityPerUnitSnapshot;
                 if (!await ApplyLinePricingFromProductAsync(line, product, selectedUnitId))
                     return;
+
+                // The chosen lot stays on the line; only the unit it is counted in changes.
+                if (line.PreferredStockLotId is > 0)
+                {
+                    line.ExpiryDate = lotExpiryDate;
+                    if (previousFactor > 0m && line.QuantityPerUnitSnapshot > 0m)
+                        line.PreferredLotQuantity = line.PreferredLotQuantity * previousFactor / line.QuantityPerUnitSnapshot;
+                }
+
+                // A decimal quantity counts strips of the previous unit (0.002 = 2 strips) and
+                // means nothing for the new one, so continue with whole units.
+                var hadPartialQuantity = line.PartialSaleResolved;
+                if (hadPartialQuantity)
+                {
+                    line.PartialSaleResolved = false;
+                    line.Quantity = Math.Max(1m, decimal.Truncate(line.Quantity));
+                    RecalculateLineFromCurrentValues(line);
+                }
 
                 RecalculateTotals();
                 InvoiceGrid.CommitEdit(DataGridEditingUnit.Cell, true);
                 InvoiceGrid.CommitEdit(DataGridEditingUnit.Row, true);
+
+                if (hadPartialQuantity)
+                {
+                    MessageBox.Show(
+                        UiText.T(
+                            $"كان السطر يحتوي على كمية جزئية، فأصبحت الكمية {line.Quantity:0} بالوحدة الجديدة ({line.UnitNameSnapshot}). راجع الكمية قبل إكمال البيع.",
+                            $"The line had a partial quantity, so the quantity is now {line.Quantity:0} in the new unit ({line.UnitNameSnapshot}). Check it before finishing the sale."),
+                        UiText.T("تنبيه", "Notice"));
+                }
             }
             catch (Exception ex)
             {
@@ -7575,7 +8195,17 @@ namespace RaccoonWarehouse.Invoices
                     ShowLoadingForWork();
                 }
 
-                AddReturnPaymentMethodAuditNote();
+                if (_returnOriginalInvoice?.IsInsuranceSale == true && _currentInvoice.InvoiceType == InvoiceType.Return)
+                {
+                    HideLoadingForDialog();
+                    if (!await ConfirmInsuranceReturnAsync())
+                        return;
+                    ShowLoadingForWork();
+                }
+                else
+                {
+                    AddReturnPaymentMethodAuditNote();
+                }
 
                 // 4. Complete the atomic checkout, then print and reset the draft.
                 _currentInvoice.DeferAccountingPosting = true;
@@ -7886,6 +8516,19 @@ namespace RaccoonWarehouse.Invoices
         {
             try
             {
+                var confirm = MessageBox.Show(
+                    this,
+                    UiText.T(
+                        "هل أنت متأكد أنك تريد إغلاق الجلسة؟\n\nبعد المتابعة يجب إدخال المبالغ وإنهاء الجلسة، ثم سيتم تسجيل خروجك.",
+                        "Are you sure you want to close the session?\n\nOnce you continue, you must enter the amounts and finish the session, and you will then be logged out."),
+                    UiText.T("تأكيد إغلاق الجلسة", "Confirm session closing"),
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Warning,
+                    MessageBoxResult.No);
+
+                if (confirm != MessageBoxResult.Yes)
+                    return;
+
                 var win = _serviceProvider.GetRequiredService<CloseCashierSessionWindow>();
                 if (win.ShowDialog() == true)
                 {

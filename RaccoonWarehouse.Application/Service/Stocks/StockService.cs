@@ -250,40 +250,48 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                 new PagedResult<StockBatchLookupDto>(rows, totalCount, pageNumber, pageSize));
         }
 
+        public async Task<HashSet<int>> GetMultiLotProductIdsAsync()
+            => (await _uow.GetRepository<StockLot>().GetAllAsQueryable().AsNoTracking()
+                .Where(lot => lot.Status == BatchStatus.Active &&
+                              (lot.RemainingBaseQuantity > 0 || lot.RemainingQuantity > 0))
+                .GroupBy(lot => lot.ProductId)
+                .Where(group => group.Count() > 1)
+                .Select(group => group.Key)
+                .ToListAsync()).ToHashSet();
+
         public async Task<Result<List<PosStockLotOptionDto>>> GetPosStockLotOptionsAsync(int productId, int productUnitId)
         {
             if (productId <= 0 || productUnitId <= 0)
                 return Result<List<PosStockLotOptionDto>>.Fail("Product and unit are required.");
 
-            var unit = await _uow.GetRepository<ProductUnit>()
-                .GetAllAsQueryable()
-                .AsNoTracking()
-                .FirstOrDefaultAsync(x => x.Id == productUnitId && x.ProductId == productId);
-
-            if (unit == null)
-                return Result<List<PosStockLotOptionDto>>.Fail("Product unit not found.");
-
-            var requestedFactor = unit.QuantityPerUnit > 0 ? unit.QuantityPerUnit : 1m;
             var today = DateTime.Today;
-            var includeExpiredLots = await IncludeExpiredLotsForLegacyClearanceAsync();
-            var lots = await _uow.GetRepository<StockLot>()
-                .GetAllAsQueryable()
-                .AsNoTracking()
-                .Where(lot => lot.ProductId == productId &&
-                              lot.Status == BatchStatus.Active &&
-                              (includeExpiredLots || !lot.ExpiryDate.HasValue || lot.ExpiryDate.Value.Date >= today) &&
-                              (lot.RemainingBaseQuantity > 0 || lot.RemainingQuantity > 0))
-                .OrderBy(lot => lot.ExpiryDate == null ? 1 : 0)
-                .ThenBy(lot => lot.ExpiryDate)
-                .ThenBy(lot => lot.CreatedDate)
-                .ThenBy(lot => lot.Id)
+            var includeExpiredLots = await IncludeExpiredLotsForLegacyClearanceAsync(); // usually served from cache
+
+            // One round trip: the unit row joined with the product's active lots.
+            var rows = await (
+                    from unit in _uow.GetRepository<ProductUnit>().GetAllAsQueryable().AsNoTracking()
+                        .Where(x => x.Id == productUnitId && x.ProductId == productId)
+                    from lot in _uow.GetRepository<StockLot>().GetAllAsQueryable().AsNoTracking()
+                        .Where(l => l.ProductId == productId &&
+                                    l.Status == BatchStatus.Active &&
+                                    (includeExpiredLots || !l.ExpiryDate.HasValue || l.ExpiryDate.Value.Date >= today) &&
+                                    (l.RemainingBaseQuantity > 0 || l.RemainingQuantity > 0))
+                    select new { unit.QuantityPerUnit, UnitSalePrice = unit.SalePrice, Lot = lot })
+                .OrderBy(row => row.Lot.ExpiryDate == null ? 1 : 0)
+                .ThenBy(row => row.Lot.ExpiryDate)
+                .ThenBy(row => row.Lot.CreatedDate)
+                .ThenBy(row => row.Lot.Id)
                 .ToListAsync();
 
-            return Result<List<PosStockLotOptionDto>>.Ok(lots.Select(lot =>
+            return Result<List<PosStockLotOptionDto>>.Ok(rows.Select(row =>
             {
+                var requestedFactor = row.QuantityPerUnit > 0 ? row.QuantityPerUnit : 1m;
+                var lot = row.Lot;
                 var remainingBase = GetEffectiveRemainingBaseQuantity(lot);
                 var lotFactor = lot.QuantityPerUnitSnapshot > 0 ? lot.QuantityPerUnitSnapshot : 1m;
-                var salePrice = lot.SalePrice > 0 ? lot.SalePrice : unit.SalePrice;
+                // A lot price belongs to the unit it was received in.
+                var lotPrice = lotFactor == requestedFactor ? lot.SalePrice : 0m;
+                var salePrice = SalePricePolicy.Pick(lotPrice, row.UnitSalePrice);
 
                 return new PosStockLotOptionDto
                 {
@@ -819,9 +827,7 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                         : ConvertLotCostToRequestedUnit(lot, requestedFactor);
                     if (purchasePrice <= 0m && !lot.PurchaseAcquisitionCost.HasValue)
                         purchasePrice = selectedUnit.PurchasePrice;
-                    var salePrice = lot.SalePrice > 0m
-                        ? lot.SalePrice
-                        : selectedUnit.SalePrice;
+                    var salePrice = SalePricePolicy.Pick(lot.SalePrice, selectedUnit.SalePrice);
 
                     allocations.Add(new StockLotAllocationDto
                     {
@@ -874,6 +880,91 @@ namespace RaccoonWarehouse.Application.Service.Stocks
             }
 
             return Result<List<StockLotAllocationDto>>.Ok(allocations);
+        }
+
+        private sealed class SaleReturnLot
+        {
+            public StockLot Lot { get; init; } = null!;
+            // Base quantity the sale took from this lot and no return has put back yet.
+            public decimal OpenBaseQuantity { get; set; }
+        }
+
+        // For POS sale returns: the lots each original sale took from, in the order it took them.
+        private static async Task<Dictionary<(int InvoiceId, int ProductId), List<SaleReturnLot>>> LoadSaleReturnLotsAsync(
+            IReadOnlyCollection<StockMovementPostDto> items,
+            IGenericRepository<StockTransaction> transactionRepo,
+            IGenericRepository<StockLot> lotRepo)
+        {
+            var result = new Dictionary<(int InvoiceId, int ProductId), List<SaleReturnLot>>();
+            var returns = items.Where(item => item.Quantity > 0 && item.ReturnOfInvoiceId.HasValue).ToList();
+            if (returns.Count == 0)
+                return result;
+
+            var invoiceIds = returns.Select(item => item.ReturnOfInvoiceId!.Value).Distinct().ToList();
+            var productIds = returns.Select(item => item.ProductId).Distinct().ToList();
+            var invoiceIdByNumber = returns
+                .Where(item => !string.IsNullOrWhiteSpace(item.ReturnOfInvoiceNumber))
+                .GroupBy(item => item.ReturnOfInvoiceNumber!)
+                .ToDictionary(group => group.Key, group => group.First().ReturnOfInvoiceId!.Value);
+            var invoiceNumbers = invoiceIdByNumber.Keys.ToList();
+
+            // The sale's own movements, plus what earlier returns of the same sale put back.
+            var movements = await transactionRepo.GetAllAsQueryable()
+                .AsNoTracking()
+                .Where(transaction => transaction.StockLotId != null &&
+                                      transaction.InvoiceId != null &&
+                                      productIds.Contains(transaction.ProductId) &&
+                                      (invoiceIds.Contains(transaction.InvoiceId.Value) ||
+                                       (transaction.BaseQuantity > 0 &&
+                                        transaction.Invoice!.OriginalInvoiceId != null &&
+                                        invoiceNumbers.Contains(transaction.Invoice.OriginalInvoiceId))))
+                .Select(transaction => new
+                {
+                    transaction.Id,
+                    LotId = transaction.StockLotId!.Value,
+                    transaction.ProductId,
+                    InvoiceId = transaction.InvoiceId!.Value,
+                    transaction.BaseQuantity,
+                    OriginalNumber = transaction.Invoice!.OriginalInvoiceId
+                })
+                .ToListAsync();
+
+            var open = new Dictionary<(int InvoiceId, int ProductId, int LotId), decimal>();
+            var order = new List<(int InvoiceId, int ProductId, int LotId)>();
+            foreach (var movement in movements.OrderBy(movement => movement.Id))
+            {
+                int saleInvoiceId;
+                if (invoiceIds.Contains(movement.InvoiceId))
+                    saleInvoiceId = movement.InvoiceId;
+                else if (movement.OriginalNumber == null ||
+                         !invoiceIdByNumber.TryGetValue(movement.OriginalNumber, out saleInvoiceId))
+                    continue;
+
+                var key = (saleInvoiceId, movement.ProductId, movement.LotId);
+                if (!open.ContainsKey(key))
+                    order.Add(key);
+                // The sale's movements are negative; a return's are positive.
+                open[key] = open.GetValueOrDefault(key) - movement.BaseQuantity;
+            }
+
+            var lotIds = order.Where(key => open[key] > 0m).Select(key => key.LotId).Distinct().ToList();
+            if (lotIds.Count == 0)
+                return result;
+
+            var lots = await lotRepo.GetAllAsQueryable()
+                .Where(lot => lotIds.Contains(lot.Id))
+                .ToDictionaryAsync(lot => lot.Id);
+            foreach (var key in order)
+            {
+                if (open[key] <= 0m || !lots.TryGetValue(key.LotId, out var lot))
+                    continue;
+
+                if (!result.TryGetValue((key.InvoiceId, key.ProductId), out var list))
+                    result[(key.InvoiceId, key.ProductId)] = list = new List<SaleReturnLot>();
+                list.Add(new SaleReturnLot { Lot = lot, OpenBaseQuantity = open[key] });
+            }
+
+            return result;
         }
 
         private static decimal GetEffectiveRemainingBaseQuantity(StockLot lot)
@@ -935,7 +1026,7 @@ namespace RaccoonWarehouse.Application.Service.Stocks
 
             var completeUnits = decimal.Truncate(roundedPieces / partsPerUnit);
             var remainderPieces = roundedPieces - completeUnits * partsPerUnit;
-            return completeUnits + remainderPieces / 1000m;
+            return ProductUnitService.ComposeNormalizedRetailQuantity(completeUnits, remainderPieces);
         }
 
         private static decimal CalculateWeightedAverageUnitCost(
@@ -1086,9 +1177,7 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                             SubCategoryId = preferred.SubCategoryId,
                             TaxExempt = preferred.TaxExempt,
                             TaxRate = preferred.TaxRate,
-                            CurrentSalePrice = preferred.SalePrice > 0m
-                                ? preferred.SalePrice
-                                : preferred.UnitSalePrice,
+                            CurrentSalePrice = SalePricePolicy.Pick(preferred.SalePrice, preferred.UnitSalePrice),
                             LastCostIncludingTax = ToTaxInclusiveCost(
                                 latestCostByProductUnit.TryGetValue(
                                     (preferred.ProductId, preferred.ProductUnitId), out var lastCost)
@@ -1178,35 +1267,68 @@ namespace RaccoonWarehouse.Application.Service.Stocks
             if (ids.Count == 0)
                 return Result<List<PosProductSearchResultDto>>.Ok(new List<PosProductSearchResultDto>());
 
-            var stock = await _uow.GetRepository<StockLot>()
-                    .GetAllAsQueryable()
-                    .AsNoTracking()
-                    .Where(lot => ids.Contains(lot.ProductId) &&
-                                  lot.Status == BatchStatus.Active &&
-                                  lot.RemainingQuantity > 0)
-                    .GroupBy(lot => new { lot.ProductId, lot.ProductUnitId })
-                    .Select(group => new PosProductSearchResultDto
-                    {
-                        ProductId = group.Key.ProductId,
-                        ProductUnitId = group.Key.ProductUnitId,
-                        StockQuantity = group.Sum(lot => lot.RemainingQuantity),
-                        StockPurchasePrice = group.OrderBy(lot => lot.ExpiryDate == null ? 1 : 0)
-                            .ThenBy(lot => lot.ExpiryDate)
-                            .ThenBy(lot => lot.CreatedDate)
-                            .Select(lot => lot.PurchasePrice)
-                            .FirstOrDefault(),
-                        StockSalePrice = group.OrderBy(lot => lot.ExpiryDate == null ? 1 : 0)
-                            .ThenBy(lot => lot.ExpiryDate)
-                            .ThenBy(lot => lot.CreatedDate)
-                            .Select(lot => lot.SalePrice)
-                            .FirstOrDefault(),
-                        ExpiryDate = group.OrderBy(lot => lot.ExpiryDate == null ? 1 : 0)
-                            .ThenBy(lot => lot.ExpiryDate)
-                            .ThenBy(lot => lot.CreatedDate)
-                            .Select(lot => lot.ExpiryDate)
-                            .FirstOrDefault()
-                    })
+            // Same rule as the full catalog load: a product's stock is the base quantity of all
+            // its active lots, shown in each of its units by that unit's factor.
+            var lots = await _uow.GetRepository<StockLot>()
+                .GetAllAsQueryable()
+                .AsNoTracking()
+                .Where(lot => ids.Contains(lot.ProductId) &&
+                              lot.Status == BatchStatus.Active &&
+                              (lot.RemainingQuantity > 0 || lot.RemainingBaseQuantity > 0))
+                .Select(lot => new
+                {
+                    lot.ProductId,
+                    lot.ProductUnitId,
+                    lot.RemainingQuantity,
+                    lot.RemainingBaseQuantity,
+                    lot.QuantityPerUnitSnapshot,
+                    lot.PurchasePrice,
+                    lot.SalePrice,
+                    lot.ExpiryDate,
+                    lot.CreatedDate
+                })
                 .ToListAsync(cancellationToken);
+            var units = await _uow.GetRepository<ProductUnit>()
+                .GetAllAsQueryable()
+                .AsNoTracking()
+                .Where(unit => ids.Contains(unit.ProductId))
+                .Select(unit => new { unit.Id, unit.ProductId, unit.QuantityPerUnit, unit.PurchasePrice, unit.SalePrice })
+                .ToListAsync(cancellationToken);
+
+            var today = DateTime.Today;
+            var stock = units
+                .Select(unit =>
+                {
+                    var productLots = lots.Where(lot => lot.ProductId == unit.ProductId).ToList();
+                    var totalBaseQuantity = productLots.Sum(lot => lot.RemainingBaseQuantity > 0m
+                        ? lot.RemainingBaseQuantity
+                        : lot.RemainingQuantity * (lot.QuantityPerUnitSnapshot > 0m ? lot.QuantityPerUnitSnapshot : 1m));
+                    var preferredLot = productLots
+                        .Where(lot => lot.ProductUnitId == unit.Id)
+                        .OrderBy(lot => lot.ExpiryDate == null ? 1 : 0)
+                        .ThenBy(lot => lot.ExpiryDate)
+                        .ThenBy(lot => lot.CreatedDate)
+                        .FirstOrDefault();
+
+                    return new PosProductSearchResultDto
+                    {
+                        ProductId = unit.ProductId,
+                        ProductUnitId = unit.Id,
+                        StockQuantity = totalBaseQuantity / (unit.QuantityPerUnit > 0m ? unit.QuantityPerUnit : 1m),
+                        StockPurchasePrice = preferredLot != null && preferredLot.PurchasePrice > 0m
+                            ? preferredLot.PurchasePrice
+                            : unit.PurchasePrice,
+                        StockSalePrice = SalePricePolicy.Pick(preferredLot?.SalePrice ?? 0m, unit.SalePrice),
+                        ExpiryDate = preferredLot?.ExpiryDate,
+                        AvailableToSale = totalBaseQuantity > 0m,
+                        StockStatus = totalBaseQuantity <= 0m
+                            ? "OutOfStock"
+                            : preferredLot?.ExpiryDate is DateTime expiry && expiry.Date < today
+                                ? "Expired"
+                                : "Available"
+                    };
+                })
+                .ToList();
 
             return Result<List<PosProductSearchResultDto>>.Ok(stock);
         }
@@ -1374,7 +1496,7 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                                 ? totalBaseQuantity / (unit.QuantityPerUnit > 0 ? unit.QuantityPerUnit : 1m)
                                 : 0m,
                             StockPurchasePrice = stock?.PurchasePrice > 0m ? stock.PurchasePrice : unit.PurchasePrice,
-                            StockSalePrice = stock?.SalePrice > 0m ? stock.SalePrice : unit.SalePrice,
+                            StockSalePrice = SalePricePolicy.Pick(stock?.SalePrice ?? 0m, unit.SalePrice),
                             AllowFractionalSale = unit.AllowFractionalSale,
                             FractionalPartsPerUnit = unit.FractionalPartsPerUnit,
                             FractionalPartName = unit.FractionalPartName,
@@ -1521,7 +1643,7 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                     remainderPieces > 0m)
                 {
                     var factor = item.QuantityPerUnitSnapshot > 0m ? item.QuantityPerUnitSnapshot : 1m;
-                    var remainderQuantity = remainderPieces / 1000m;
+                    var remainderQuantity = ProductUnitService.ComposeNormalizedRetailQuantity(0m, remainderPieces);
                     var remainderBaseQuantity = item.UsesNormalizedRetailQuantity
                         ? Math.Round(remainderPieces / itemUnit.FractionalPartsPerUnit * factor, 6, MidpointRounding.AwayFromZero)
                         : ProductUnitService.TryConvertPartialQuantityToBaseQuantity(
@@ -1586,6 +1708,66 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                     continue;
                 }
 
+                // A POS sale return of a unit sold in pieces arrives as W.PPP with an
+                // equivalent price. Record it like the sale: complete units at the unit
+                // price, and pieces as a real part of the unit at the piece price.
+                if (item.Quantity > 0m && item.ReturnOfInvoiceId.HasValue &&
+                    item.RetailPartsPerUnit is >= 2m &&
+                    item.Quantity != decimal.Truncate(item.Quantity) &&
+                    ProductUnitService.TrySplitNormalizedRetailQuantity(
+                        item.Quantity, item.RetailPartsPerUnit.Value, out var returnedUnits, out var returnedPieces) &&
+                    returnedPieces > 0m)
+                {
+                    var parts = item.RetailPartsPerUnit.Value;
+                    var factor = item.QuantityPerUnitSnapshot > 0m ? item.QuantityPerUnitSnapshot : 1m;
+                    var piecesQuantity = returnedPieces / parts;
+                    var realQuantity = returnedUnits + piecesQuantity;
+                    var amount = item.Quantity * item.UnitPrice;
+                    var piecePrice = returnedUnits == 0m
+                        ? amount / returnedPieces
+                        : item.RetailPiecePrice ?? amount / (returnedUnits * parts + returnedPieces);
+                    var unitCost = item.PurchasePrice.HasValue
+                        ? item.Quantity * item.PurchasePrice.Value / realQuantity
+                        : (decimal?)null;
+
+                    StockMovementPostDto CopyReturn(decimal quantity, decimal unitPrice)
+                        => new()
+                        {
+                            ProductId = item.ProductId,
+                            ProductUnitId = item.ProductUnitId,
+                            StockLotId = item.StockLotId,
+                            Quantity = quantity,
+                            QuantityPerUnitSnapshot = item.QuantityPerUnitSnapshot,
+                            BaseQuantity = Math.Round(quantity * factor, 6, MidpointRounding.AwayFromZero),
+                            UnitPrice = Math.Round(unitPrice, 6, MidpointRounding.AwayFromZero),
+                            PurchasePrice = unitCost,
+                            SalePrice = amount / realQuantity,
+                            ExpiryDate = item.ExpiryDate,
+                            TransactionType = item.TransactionType,
+                            InvoiceId = item.InvoiceId,
+                            VoucherId = item.VoucherId,
+                            CasherId = item.CasherId,
+                            CashierSessionId = item.CashierSessionId,
+                            CustomerId = item.CustomerId,
+                            TransactionDate = item.TransactionDate,
+                            Notes = item.Notes,
+                            ReferenceNumber = item.ReferenceNumber,
+                            StockDocumentId = item.StockDocumentId,
+                            PurchaseAcquisitionCost = item.PurchaseAcquisitionCost.HasValue
+                                ? item.PurchaseAcquisitionCost.Value * quantity / realQuantity
+                                : null,
+                            SourcePurchaseLineId = item.SourcePurchaseLineId,
+                            UpdateCatalogAverageCost = item.UpdateCatalogAverageCost,
+                            ReturnOfInvoiceId = item.ReturnOfInvoiceId,
+                            ReturnOfInvoiceNumber = item.ReturnOfInvoiceNumber
+                        };
+
+                    if (returnedUnits > 0m)
+                        expandedItems.Add(CopyReturn(returnedUnits, (amount - piecePrice * returnedPieces) / returnedUnits));
+                    expandedItems.Add(CopyReturn(piecesQuantity, piecePrice));
+                    continue;
+                }
+
                 expandedItems.Add(item);
             }
 
@@ -1615,6 +1797,8 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                 .GroupBy(lot => lot.ProductId)
                 .ToDictionary(group => group.Key, group => group.ToList());
 
+            var saleReturnLots = await LoadSaleReturnLotsAsync(items, transactionRepo, lotRepo);
+
             foreach (var dto in items)
             {
                 touchedKeys.Add((dto.ProductId, dto.ProductUnitId));
@@ -1626,13 +1810,77 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                     var expiryDate = dto.ExpiryDate.HasValue && dto.ExpiryDate.Value > DateTime.MinValue.AddDays(1)
                         ? dto.ExpiryDate
                         : null;
+                    var lotQuantity = dto.Quantity;
+
+                    // A POS sale return goes back to the lots the original sale took from.
+                    if (dto.ReturnOfInvoiceId.HasValue)
+                    {
+                        var returnedBaseQuantity = baseQuantity;
+                        saleReturnLots.TryGetValue((dto.ReturnOfInvoiceId.Value, dto.ProductId), out var sourceLots);
+                        foreach (var source in sourceLots ?? new List<SaleReturnLot>())
+                        {
+                            var restoredBaseQuantity = Math.Min(baseQuantity, source.OpenBaseQuantity);
+                            if (restoredBaseQuantity <= 0m)
+                                continue;
+
+                            var sourceLot = source.Lot;
+                            var wasEmpty = GetEffectiveRemainingBaseQuantity(sourceLot) <= 0m;
+                            sourceLot.RemainingBaseQuantity = GetEffectiveRemainingBaseQuantity(sourceLot) + restoredBaseQuantity;
+                            sourceLot.RemainingQuantity = sourceLot.RemainingBaseQuantity /
+                                (sourceLot.QuantityPerUnitSnapshot > 0 ? sourceLot.QuantityPerUnitSnapshot : 1m);
+                            // Reopen only a lot that was closed because it ran out.
+                            if (wasEmpty && sourceLot.Status == BatchStatus.Closed)
+                            {
+                                sourceLot.Status = BatchStatus.Active;
+                                sourceLot.ClosedDate = null;
+                                sourceLot.ClosedReason = null;
+                            }
+                            sourceLot.UpdatedDate = now;
+
+                            await transactionRepo.AddAsync(new StockTransaction
+                            {
+                                ProductId = dto.ProductId,
+                                ProductUnitId = dto.ProductUnitId,
+                                StockLotId = sourceLot.Id,
+                                Quantity = restoredBaseQuantity == returnedBaseQuantity
+                                    ? dto.Quantity
+                                    : restoredBaseQuantity / quantityPerUnit,
+                                QuantityPerUnitSnapshot = quantityPerUnit,
+                                BaseQuantity = restoredBaseQuantity,
+                                UnitPrice = dto.UnitPrice,
+                                ExpiryDate = sourceLot.ExpiryDate,
+                                TransactionType = dto.TransactionType,
+                                InvoiceId = dto.InvoiceId,
+                                VoucherId = dto.VoucherId,
+                                CasherId = dto.CasherId,
+                                CashierSessionId = dto.CashierSessionId,
+                                CustomerId = dto.CustomerId,
+                                TransactionDate = dto.TransactionDate == default ? now : dto.TransactionDate,
+                                Notes = dto.Notes,
+                                ReferenceNumber = dto.ReferenceNumber,
+                                StockDocumentId = dto.StockDocumentId,
+                                CreatedDate = now,
+                                UpdatedDate = now
+                            });
+
+                            source.OpenBaseQuantity -= restoredBaseQuantity;
+                            baseQuantity -= restoredBaseQuantity;
+                        }
+
+                        if (baseQuantity <= 0m)
+                            continue;
+
+                        // What the sale's lots cannot take (a sale saved before lots were recorded)
+                        // opens a lot, counted in real units rather than the W.PPP shortcut.
+                        lotQuantity = baseQuantity / quantityPerUnit;
+                    }
 
                     var lot = new StockLot
                     {
                         ProductId = dto.ProductId,
                         ProductUnitId = dto.ProductUnitId,
-                        Quantity = dto.Quantity,
-                        RemainingQuantity = dto.Quantity,
+                        Quantity = lotQuantity,
+                        RemainingQuantity = lotQuantity,
                         QuantityPerUnitSnapshot = quantityPerUnit,
                         BaseQuantity = baseQuantity,
                         RemainingBaseQuantity = baseQuantity,
@@ -1656,7 +1904,7 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                         ProductId = dto.ProductId,
                         ProductUnitId = dto.ProductUnitId,
                         StockLot = lot,
-                        Quantity = dto.Quantity,
+                        Quantity = dto.ReturnOfInvoiceId.HasValue ? lotQuantity : dto.Quantity,
                         QuantityPerUnitSnapshot = quantityPerUnit,
                         BaseQuantity = baseQuantity,
                         UnitPrice = dto.UnitPrice,
@@ -2493,6 +2741,7 @@ namespace RaccoonWarehouse.Application.Service.Stocks
         Task<Result<List<StockBatchLookupDto>>> GetBatchLookupAsync(int? productId = null);
         Task<Result<PagedResult<StockBatchLookupDto>>> GetBatchLookupPageAsync(int productId, int pageNumber = 1, int pageSize = 80, string? searchText = null);
         Task<Result<List<PosStockLotOptionDto>>> GetPosStockLotOptionsAsync(int productId, int productUnitId);
+        Task<HashSet<int>> GetMultiLotProductIdsAsync();
         Task<Result<Dictionary<int, decimal>>> GetPurchaseLineSalePricesAsync(IEnumerable<int> sourcePurchaseLineIds);
         Task<bool> HasExpiredStockAsync(DateTime? asOfDate = null);
         Task<Result<StockLotUpdateDto>> UpdateBatchMetadataAsync(StockLotUpdateDto dto);
@@ -2526,6 +2775,12 @@ namespace RaccoonWarehouse.Application.Service.Stocks
         public decimal? PurchaseAcquisitionCost { get; set; }
         public int? SourcePurchaseLineId { get; set; }
         public bool UpdateCatalogAverageCost { get; set; }
+        // POS sale return: the sale invoice whose stock is put back, and its document number.
+        public int? ReturnOfInvoiceId { get; set; }
+        public string? ReturnOfInvoiceNumber { get; set; }
+        // POS sale return of a unit sold in pieces: pieces per unit and the refunded price of one piece.
+        public decimal? RetailPartsPerUnit { get; set; }
+        public decimal? RetailPiecePrice { get; set; }
     }
 
     public class StockAllocationRequestDto

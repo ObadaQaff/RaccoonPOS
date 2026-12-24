@@ -63,7 +63,20 @@ namespace RaccoonWarehouse.Navigation.Modules
         private bool IsActionAllowed(string actionKey)
         {
             var area = _actionResolver.GetArea(actionKey);
-            return area != null && _permissions.HasPermission(area, _actionResolver.GetRequiredLevel(actionKey));
+            if (area == null)
+                return false;
+
+            // "Create" launchers follow the Create operation (explicit grant or implied by level),
+            // matching the check the target screen performs when saving.
+            if (RequiresCreateOperation(actionKey))
+                return _permissions.Can(area, PermissionOperation.Create);
+
+            return _permissions.HasPermission(area, _actionResolver.GetRequiredLevel(actionKey));
         }
+
+        private static bool RequiresCreateOperation(string actionKey) => actionKey is
+            "PurchaseOrders.Create" or
+            "Invoices.Purchase" or
+            "Invoices.PurchaseReturn";
     }
 }

@@ -24,11 +24,19 @@ namespace RaccoonWarehouse.Core.Common
 		public static Result<T> Ok(T? data, string message = "Success")
 			=> new Result<T>(true, data, message, null);
 
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
 		public static Result<T?> Fail(string message, List<string> errors = null)
-			=> new Result<T?>(false, default, message, errors ?? new List<string>());
+		{
+			ResultFailureLog.Write(message, errors);
+			return new Result<T?>(false, default, message, errors ?? new List<string>());
+		}
 	
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
 		public static Result<T> ValidationFail(List<string> errors)
-			=> new Result<T>(false, default, "Validation failed", errors);
+		{
+			ResultFailureLog.Write("Validation failed", errors);
+			return new Result<T>(false, default, "Validation failed", errors);
+		}
 	
 	
 	
@@ -50,8 +58,12 @@ namespace RaccoonWarehouse.Core.Common
         public static Result Ok(string message = "Success")
             => new Result(true, message, null);
 
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         public static Result Fail(string message, List<string>? errors = null)
-            => new Result(false, message, errors ?? new List<string>());
+        {
+            ResultFailureLog.Write(message, errors);
+            return new Result(false, message, errors ?? new List<string>());
+        }
     }
 
 }

@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RaccoonWarehouse.Application.Service.ChatAssistant;
+using RaccoonWarehouse.Application.Service.Users;
 using RaccoonWarehouse.Core.ChatAssistant;
 using RaccoonWarehouse.Domain.ChatAssistant.DTOs;
 using System.Collections.ObjectModel;
@@ -15,6 +16,8 @@ public sealed partial class ChatViewModel : ObservableObject
     private readonly ChatAssistantPermissionGuard _guard;
     private readonly ChatAssistantActionLauncher _launcher;
     private readonly ChatSuggestionProvider _suggestions;
+    private readonly IUserSession _session;
+    private readonly ChatPanelPreferences _preferences;
     // The engine answers in milliseconds; keep the typing dots visible long enough to be seen.
     private static readonly TimeSpan MinimumThinkingTime = TimeSpan.FromMilliseconds(350);
     // Last answered topic, so follow-ups like "and why?" stay on the same subject.
@@ -22,13 +25,16 @@ public sealed partial class ChatViewModel : ObservableObject
     // Dashboard module the user is on (null outside the Dashboard).
     private string? _screenKey;
 
-    public ChatViewModel(IChatAssistantService assistant, IChatAssistantKnowledgeService knowledge, ChatAssistantPermissionGuard guard, ChatAssistantActionLauncher launcher, ChatSuggestionProvider suggestions)
+    public ChatViewModel(IChatAssistantService assistant, IChatAssistantKnowledgeService knowledge, ChatAssistantPermissionGuard guard, ChatAssistantActionLauncher launcher, ChatSuggestionProvider suggestions, IUserSession session)
     {
         _assistant = assistant;
         _knowledge = knowledge;
         _guard = guard;
         _launcher = launcher;
         _suggestions = suggestions;
+        _session = session;
+        _preferences = ChatPanelPreferences.Load(session.CurrentUserId);
+        ChatMotion.Reduce = _preferences.ReduceMotion;
         AddWelcome();
         _ = RefreshQuickSuggestionsAsync();
     }
@@ -73,13 +79,50 @@ public sealed partial class ChatViewModel : ObservableObject
 
     private static bool IsEnglishUi => ((App)System.Windows.Application.Current).IsEnglish;
     public string TitleText => IsEnglishUi ? "The System Assistant" : "مساعد The System";
-    public string DescriptionText => IsEnglishUi ? "Ask about documented workflows and features." : "اسأل عن الإجراءات والميزات الموثقة.";
+    // Header line under the name: a greeting by time of day and the user's name.
+    public string DescriptionText => TimeGreeting(IsEnglishUi);
     public string SendText => IsEnglishUi ? "Send" : "إرسال";
+    public string InputHintText => IsEnglishUi ? "Type your question…" : "اكتب سؤالك…";
     public string ClearText => IsEnglishUi ? "Clear" : "مسح";
     public string CopyText => IsEnglishUi ? "Copy" : "نسخ";
     public string PopOutText => IsEnglishUi ? "Open in a window" : "فتح في نافذة";
     public string CloseText => IsEnglishUi ? "Close" : "إغلاق";
-    public string Greeting => IsEnglishUi ? "Ask how to use ROCCOPOS." : "اسأل عن طريقة استخدام ROCCOPOS.";
+    public string LikeText => IsEnglishUi ? "Helpful answer" : "إجابة مفيدة";
+    public string DislikeText => IsEnglishUi ? "Not helpful" : "إجابة غير مفيدة";
+    public string RatedText => IsEnglishUi ? "Thanks, your rating was saved." : "شكراً، تم حفظ تقييمك.";
+    public string Greeting => IsEnglishUi
+        ? $"{TimeGreeting(true)}. I am The System assistant. Ask me about any screen or procedure, for example: how do I make a sales return?"
+        : $"{TimeGreeting(false)}. أنا مساعد The System. اسألني عن أي شاشة أو إجراء، مثل: كيف أعمل مرتجع مبيعات؟";
+
+    // Reduce motion: no entrance animation and still typing dots. Saved per user on this computer.
+    public bool ReduceMotion => _preferences.ReduceMotion;
+    public string MotionLabel => IsEnglishUi
+        ? (ReduceMotion ? "Motion: off" : "Motion: on")
+        : (ReduceMotion ? "الحركة: متوقفة" : "الحركة: تعمل");
+    public string MotionText => IsEnglishUi
+        ? (ReduceMotion ? "Motion is off. Click to turn it on." : "Motion is on. Click to reduce it.")
+        : (ReduceMotion ? "الحركة متوقفة. اضغط لتشغيلها." : "الحركة تعمل. اضغط لتقليلها.");
+
+    [RelayCommand]
+    private void ToggleMotion()
+    {
+        _preferences.SetReduceMotion(!_preferences.ReduceMotion);
+        ChatMotion.Reduce = _preferences.ReduceMotion;
+        OnPropertyChanged(nameof(ReduceMotion));
+        OnPropertyChanged(nameof(MotionLabel));
+        OnPropertyChanged(nameof(MotionText));
+    }
+
+    private string TimeGreeting(bool english)
+    {
+        var hour = DateTime.Now.Hour;
+        var name = _session.CurrentUser?.Name?.Trim();
+        var greeting = english
+            ? (hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening")
+            : (hour < 12 ? "صباح الخير" : "مساء الخير");
+        if (string.IsNullOrEmpty(name)) return greeting;
+        return english ? $"{greeting}, {name}" : $"{greeting} يا {name}";
+    }
 
     private bool CanSend() => !IsBusy && !string.IsNullOrWhiteSpace(InputText);
 
@@ -100,11 +143,12 @@ public sealed partial class ChatViewModel : ObservableObject
         var thinking = new ThinkingMessageViewModel { Text = IsEnglishUi ? "Thinking…" : "جارٍ التفكير…" };
         Messages.Add(thinking);
         ChatMessageViewModel reply;
+        ChatMessageDto? response = null;
         var answered = false;
         try
         {
             var minimumWait = Task.Delay(MinimumThinkingTime);
-            var response = await _assistant.GetResponseAsync(prompt, _lastTopicId);
+            response = await _assistant.GetResponseAsync(prompt, _lastTopicId);
             if (!string.IsNullOrWhiteSpace(response.TopicId)) _lastTopicId = response.TopicId;
             reply = await BuildReplyAsync(response, displayText);
             await minimumWait;
@@ -121,7 +165,34 @@ public sealed partial class ChatViewModel : ObservableObject
             IsBusy = false;
         }
         Messages.Add(reply);
+        LogUnanswered(response, displayText);
         AnswerAdded?.Invoke(reply, displayText, answered);
+    }
+
+    // Phase 5D: keep the questions the assistant could not answer, so the help file can be improved.
+    private void LogUnanswered(ChatMessageDto? response, string question)
+    {
+        if (response == null) return;
+        var kind = response.IsUnknown ? "unknown" : response.Suggestions.Count > 0 ? "unsure" : null;
+        if (kind == null) return;
+        ChatFeedbackLog.Unanswered(kind, question, response.Suggestions.Select(suggestion => suggestion.Label),
+            _session.CurrentUserId, _session.CurrentUser?.Name, _screenKey);
+    }
+
+    [RelayCommand]
+    private void Like(ChatMessageViewModel? message) => Rate(message, 1);
+
+    [RelayCommand]
+    private void Dislike(ChatMessageViewModel? message) => Rate(message, -1);
+
+    // Clicking the same thumb again removes the rating.
+    private void Rate(ChatMessageViewModel? message, int rating)
+    {
+        if (message is not { CanRate: true }) return;
+        message.Rating = message.Rating == rating ? 0 : rating;
+        ChatFeedbackLog.Rating(message.Rating > 0 ? "up" : message.Rating < 0 ? "down" : "removed",
+            message.Id, message.Question, message.RatedTopicId, message.RatedAnswer,
+            _session.CurrentUserId, _session.CurrentUser?.Name, _screenKey);
     }
 
     private async Task<ChatMessageViewModel> BuildReplyAsync(ChatMessageDto response, string question)
@@ -133,6 +204,7 @@ public sealed partial class ChatViewModel : ObservableObject
         }
         return new AssistantTextMessageViewModel
         {
+            Question = question,
             Text = response.Text,
             ActionKey = response.ActionKey,
             ActionLabel = response.ActionLabel,
@@ -191,5 +263,9 @@ public sealed partial class ChatViewModel : ObservableObject
         AddWelcome();
     }
 
-    private void AddWelcome() => Messages.Add(new AssistantTextMessageViewModel { Text = Greeting, IsWelcome = true });
+    private void AddWelcome()
+    {
+        Messages.Add(new AssistantTextMessageViewModel { Text = Greeting, IsWelcome = true });
+        OnPropertyChanged(nameof(DescriptionText)); // the time of day may have changed since the panel opened
+    }
 }

@@ -1,0 +1,48 @@
+<UserControl x:Class="RaccoonWarehouse.Announcements.AnnouncementsStrip"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             FlowDirection="{DynamicResource CurrentFlowDirection}"
+             Visibility="Collapsed">
+    <Border Background="White" BorderBrush="#CDE5EA" BorderThickness="1" CornerRadius="16" Padding="18,14">
+        <StackPanel>
+            <DockPanel Margin="0,0,0,10">
+                <TextBlock x:Name="ManageText" DockPanel.Dock="Right" FontSize="13" Foreground="#1698C7" Cursor="Hand"
+                           VerticalAlignment="Center" Margin="16,0,0,0" Visibility="Collapsed" MouseLeftButtonUp="Manage_Click"/>
+                <TextBlock x:Name="AllText" DockPanel.Dock="Right" FontSize="13" Foreground="#1698C7" Cursor="Hand"
+                           VerticalAlignment="Center" MouseLeftButtonUp="Open_Click"/>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE789;" FontFamily="Segoe MDL2 Assets" FontSize="18" Foreground="#1698C7"
+                               VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <TextBlock x:Name="TitleText" FontSize="17" FontWeight="Bold" Foreground="#1F2D3A" VerticalAlignment="Center"/>
+                    <Border x:Name="UnreadBadge" Background="#E24B4A" CornerRadius="9" MinWidth="20" Height="20" Padding="5,0"
+                            Margin="10,0,0,0" VerticalAlignment="Center" Visibility="Collapsed">
+                        <TextBlock x:Name="UnreadText" Foreground="White" FontSize="11" FontWeight="Bold"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                </StackPanel>
+            </DockPanel>
+            <TextBlock x:Name="EmptyText" FontSize="13" Foreground="#5B6B7A" Visibility="Collapsed"/>
+            <ItemsControl x:Name="List">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border Background="{Binding Soft}" CornerRadius="10" Padding="12,9" Margin="0,3" Cursor="Hand"
+                                MouseLeftButtonUp="Open_Click">
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding DateText}" FontSize="11" Foreground="#5B6B7A"
+                                           FlowDirection="LeftToRight" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                                <Border DockPanel.Dock="Left" Background="White" CornerRadius="9" Padding="9,2" Margin="0,0,10,0"
+                                        VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding TemplateText}" Foreground="{Binding Tint}" FontSize="12" FontWeight="SemiBold"/>
+                                </Border>
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding MediaGlyph}" FontFamily="Segoe MDL2 Assets" FontSize="13"
+                                           Foreground="{Binding Tint}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="{Binding TitleWeight}" Foreground="#1F2D3A"
+                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                            </DockPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </Border>
+</UserControl>

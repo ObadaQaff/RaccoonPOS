@@ -43,6 +43,7 @@ namespace RaccoonWarehouse.Application.Service.Sales
     {
         private readonly IAccountingService? _immediateAccounting;
         private readonly PosInsuranceBillingService? _insuranceBilling;
+        private readonly InsuranceReturnService? _insuranceReturns;
         private readonly IInvoiceService _invoiceService;
         private readonly IStockService _stockService;
         private readonly IFinancialTransactionService _financialService;
@@ -60,8 +61,10 @@ namespace RaccoonWarehouse.Application.Service.Sales
             IAuditLogService auditLogService,
             IPosProductCatalogRefreshQueue? posProductCatalogRefreshQueue = null,
             PosInsuranceBillingService? insuranceBilling = null,
-            IAccountingService? immediateAccounting = null)
+            IAccountingService? immediateAccounting = null,
+            InsuranceReturnService? insuranceReturns = null)
         {
+            _insuranceReturns = insuranceReturns;
             _immediateAccounting = immediateAccounting;
             _insuranceBilling = insuranceBilling;
             _invoiceService = invoiceService;
@@ -79,6 +82,12 @@ namespace RaccoonWarehouse.Application.Service.Sales
 
             var timing = Stopwatch.StartNew();
             var stepTiming = Stopwatch.StartNew();
+            InsuranceReturnPlan? insuranceReturn = null;
+            void DiscardInsuranceTracking()
+            {
+                if (request.InsuranceDetails != null || insuranceReturn != null)
+                    _insuranceBilling?.DiscardTrackingAfterRollback();
+            }
             await using var transaction = await _uow.BeginTransactionAsync();
             try
             {
@@ -91,11 +100,22 @@ namespace RaccoonWarehouse.Application.Service.Sales
                     if (!prepared.Success || prepared.Data == null)
                     {
                         await transaction.RollbackAsync();
-                        if (request.InsuranceDetails != null) _insuranceBilling?.DiscardTrackingAfterRollback();
+                        DiscardInsuranceTracking();
                         return Result<SaleCheckoutResult>.Fail(prepared.Message);
                     }
                     invoice = prepared.Data.Invoice;
                     insuranceSnapshot = prepared.Data.Snapshot;
+                }
+                if (_insuranceReturns != null && insuranceSnapshot == null)
+                {
+                    var preparedReturn = await _insuranceReturns.PrepareAsync(invoice);
+                    if (!preparedReturn.Success)
+                    {
+                        await transaction.RollbackAsync();
+                        return Result<SaleCheckoutResult>.Fail(preparedReturn.Message);
+                    }
+                    insuranceReturn = preparedReturn.Data;
+                    if (insuranceReturn != null) invoice = insuranceReturn.Invoice;
                 }
                 // POS can retain an invoice id after a draft/held invoice was deleted or
                 // rolled back. Do not try to update a row that no longer exists.
@@ -134,8 +154,9 @@ namespace RaccoonWarehouse.Application.Service.Sales
 
                 if (!invoiceResult.Success || invoiceResult.Data == null)
                 {
+                    PosPerformanceLogger.WriteCheckoutFailure("invoice save", invoiceResult.Message, DescribeInvoice(invoice));
                     await transaction.RollbackAsync();
-                    if (request.InsuranceDetails != null) _insuranceBilling?.DiscardTrackingAfterRollback();
+                    DiscardInsuranceTracking();
                     return Result<SaleCheckoutResult>.Fail(invoiceResult.Message ?? "Failed to save the invoice.");
                 }
 
@@ -143,17 +164,21 @@ namespace RaccoonWarehouse.Application.Service.Sales
                 var savedInvoiceId = savedInvoice.Id > 0 ? savedInvoice.Id : invoice.Id;
                 TraceInvoiceQuantities("checkout.after_invoice_save_input", invoice, savedInvoiceId);
                 TraceInvoiceQuantities("checkout.saved_invoice", savedInvoice, savedInvoiceId);
-                if (insuranceSnapshot != null)
+                if (insuranceSnapshot != null || insuranceReturn != null)
                 {
                     if (_immediateAccounting == null)
                         throw new InvalidOperationException("Insurance accounting is unavailable.");
-                    await _insuranceBilling!.SaveCoverageAndClaimAsync(savedInvoice, insuranceSnapshot);
+                    if (insuranceSnapshot != null)
+                        await _insuranceBilling!.SaveCoverageAndClaimAsync(savedInvoice, insuranceSnapshot);
+                    else
+                        await _insuranceReturns!.ApplyAsync(insuranceReturn!, savedInvoice);
                     // The claim must not commit before its company receivable reaches the ledger.
                     var posting = await _immediateAccounting.PostInvoiceEntryAsync(savedInvoice);
                     if (!posting.Success)
                     {
+                        PosPerformanceLogger.WriteCheckoutFailure("insurance accounting", posting.Message, DescribeInvoice(invoice));
                         await transaction.RollbackAsync();
-                        _insuranceBilling.DiscardTrackingAfterRollback();
+                        DiscardInsuranceTracking();
                         return Result<SaleCheckoutResult>.Fail("Insurance accounting posting failed: " + posting.Message);
                     }
                 }
@@ -173,8 +198,9 @@ namespace RaccoonWarehouse.Application.Service.Sales
                 LogTiming("stock posting", timing, stepTiming);
                 if (!movementResult.Success)
                 {
+                    PosPerformanceLogger.WriteCheckoutFailure("stock posting", movementResult.Message, DescribeInvoice(invoice));
                     await transaction.RollbackAsync();
-                    if (request.InsuranceDetails != null) _insuranceBilling?.DiscardTrackingAfterRollback();
+                    DiscardInsuranceTracking();
                     return Result<SaleCheckoutResult>.Fail(movementResult.Message ?? "Failed to update stock.");
                 }
 
@@ -197,7 +223,7 @@ namespace RaccoonWarehouse.Application.Service.Sales
                 }
 
                 // Persist patient receipt queue rows before committing the insurance transaction.
-                if (insuranceSnapshot != null)
+                if (insuranceSnapshot != null || insuranceReturn != null)
                     await _uow.CommitAsync();
                 await transaction.CommitAsync();
                 TraceInvoiceQuantities("checkout.committed", savedInvoice, savedInvoiceId);
@@ -216,12 +242,25 @@ namespace RaccoonWarehouse.Application.Service.Sales
                     },
                     "Sale checkout completed successfully.");
             }
-            catch
+            catch (Exception ex)
             {
+                PosPerformanceLogger.WriteCheckoutFailure(
+                    "exception", $"{ex.GetType().Name}: {ex.Message}", DescribeInvoice(request.Invoice));
                 await transaction.RollbackAsync();
-                if (request.InsuranceDetails != null) _insuranceBilling?.DiscardTrackingAfterRollback();
+                DiscardInsuranceTracking();
                 throw;
             }
+        }
+
+        private static string DescribeInvoice(InvoiceWriteDto? invoice)
+        {
+            if (invoice == null)
+                return "invoice=-";
+
+            var lines = string.Join(" | ", (invoice.InvoiceLines ?? Enumerable.Empty<RaccoonWarehouse.Domain.InvoiceLines.DTOs.InvoiceLineWriteDto>())
+                .Select(line => FormattableString.Invariant(
+                    $"product={line.ProductId},unit={line.ProductUnitId},qty={line.Quantity},base={line.BaseQuantity},price={line.UnitPrice},lot={line.PreferredStockLotId}")));
+            return $"invoice_number={invoice.InvoiceNumber}\ttype={invoice.InvoiceType}\tlines={lines}";
         }
 
         private static FinancialPostDto BuildFinancialPost(

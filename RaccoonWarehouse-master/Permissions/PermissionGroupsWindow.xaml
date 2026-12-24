@@ -154,6 +154,10 @@
                                                 <DockPanel Margin="{Binding Indent}" LastChildFill="False">
                                                     <TextBlock Text="{Binding ArabicName}" TextWrapping="Wrap" VerticalAlignment="Center" MaxWidth="210"/>
                                                     <ContentControl Style="{StaticResource HelpBadge}" ToolTip="{Binding Help}"/>
+                                                    <StackPanel Orientation="Horizontal" Margin="10,0,0,0" VerticalAlignment="Center" ToolTip="{Binding PeriodHelp}" Visibility="{Binding HasPeriodLimit, Converter={StaticResource BoolToVisibility}}">
+                                                        <TextBlock Text="أقصى فترة / Max period" FontSize="11" VerticalAlignment="Center" Foreground="{StaticResource AppMutedTextBrush}"/>
+                                                        <ComboBox Width="150" Height="28" Margin="6,0,0,0" FontSize="12" VerticalContentAlignment="Center" ItemsSource="{Binding PeriodOptions}" DisplayMemberPath="DisplayName" SelectedItem="{Binding SelectedPeriod, Mode=TwoWay}" IsEnabled="{Binding IsEditable}"/>
+                                                    </StackPanel>
                                                 </DockPanel>
                                                 <ItemsControl Grid.Column="1" ItemsSource="{Binding Cells}">
                                                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" Columns="9"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>

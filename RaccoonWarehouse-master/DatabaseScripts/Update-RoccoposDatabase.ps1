@@ -62,6 +62,14 @@ $Steps = @(
     @{ Name = 'GOALS_TASKS_PHASE4';              File = 'GOALS_TASKS_PHASE4_DATABASE_UPDATE.sql' }
     @{ Name = 'PERMISSION_LEVEL_NONE_FIX';       File = 'PERMISSION_LEVEL_NONE_FIX_DATABASE_UPDATE.sql' }
     @{ Name = 'PAYROLL_ATTENDANCE';              File = 'PAYROLL_ATTENDANCE_DATABASE_UPDATE.sql' }
+    @{ Name = 'REPORT_PERIOD_LIMIT';             File = 'REPORT_PERIOD_LIMIT_DATABASE_UPDATE.sql' }
+    @{ Name = 'LOST_CUSTOMERS_FOLLOWUP';         File = 'LOST_CUSTOMERS_FOLLOWUP_DATABASE_UPDATE.sql' }
+    @{ Name = 'ANNOUNCEMENTS';                   File = 'ANNOUNCEMENTS_DATABASE_UPDATE.sql' }
+    @{ Name = 'POS_RETAIL_LINE_SNAPSHOT';        File = 'POS_RETAIL_LINE_SNAPSHOT_DATABASE_UPDATE.sql' }
+    @{ Name = 'USER_NOTIFICATIONS';              File = 'USER_NOTIFICATIONS_DATABASE_UPDATE.sql' }
+    @{ Name = 'ANNOUNCEMENTS_MEDIA';             File = 'ANNOUNCEMENTS_MEDIA_DATABASE_UPDATE.sql' }
+    @{ Name = 'STOCK_LOT_UNIT_FACTOR_FIX';       File = 'STOCK_LOT_UNIT_FACTOR_FIX_DATABASE_UPDATE.sql' }
+    @{ Name = 'ANNOUNCEMENTS_MEDIA_ROTATION';    File = 'ANNOUNCEMENTS_MEDIA_ROTATION_DATABASE_UPDATE.sql' }
 )
 
 function New-Connection([string]$db) {

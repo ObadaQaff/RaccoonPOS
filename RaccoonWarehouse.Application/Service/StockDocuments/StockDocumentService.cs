@@ -267,12 +267,12 @@ namespace RaccoonWarehouse.Application.Service.StockDocuments
 
             if (!string.IsNullOrWhiteSpace(productBarcode))
             {
-                var barcode = RaccoonWarehouse.Domain.Products.BarcodeLookup.Normalize(productBarcode);
-                var hasNumericItemCode = long.TryParse(barcode, out var numericItemCode);
-                query = query.Where(d => d.Items.Any(item =>
-                    item.Product != null &&
-                    ((hasNumericItemCode && item.Product.ITEMCODE == numericItemCode) ||
-                     item.Product.ProductUnits!.Any(unit => unit.AlternateBarcode == barcode))));
+                // Same barcode rules as the item reports / return search: main ITEMCODE (exact/partial),
+                // AlternateBarcode and extra ProductUnitBarcodes of any unit of the product.
+                var barcodeProductIds = RaccoonWarehouse.Application.Service.Products.ProductBarcodeQuery
+                    .MatchingProductIds(_uow.GetRepository<RaccoonWarehouse.Domain.Products.Product>().AsQueryable(), productBarcode);
+                if (barcodeProductIds != null)
+                    query = query.Where(d => d.Items.Any(item => barcodeProductIds.Contains(item.ProductId)));
             }
 
             if (dateFrom.HasValue)

@@ -1,90 +1,77 @@
 <Window x:Class="RaccoonWarehouse.Insurance.CreateInsuranceCompany"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="إنشاء شركة تأمين" Height="800" Width="1400" MinWidth="1000" MinHeight="650"
-        WindowStartupLocation="CenterOwner" Background="{StaticResource AppPageBackgroundBrush}">
+        xmlns:help="clr-namespace:RaccoonWarehouse.Helpers"
+        Title="إنشاء شركة تأمين" Height="800" Width="1300" MinWidth="900" MinHeight="620"
+        WindowStartupLocation="CenterOwner" Background="{StaticResource Doc.PageBackground}">
     <Grid>
-        <Grid.RowDefinitions><RowDefinition Height="240"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-        <Border Grid.Row="0" CornerRadius="0,0,36,36" Background="{StaticResource AppGreenHeroBrush}">
-            <StackPanel Margin="34,24,34,30" VerticalAlignment="Center">
-                <TextBlock x:Name="FormTitleText" Text="إنشاء شركة تأمين" FontSize="34" FontWeight="Bold" Foreground="White"/>
-                <TextBlock x:Name="FormSubtitleText" Text="أدخل بيانات جهة التأمين والخصم التعاقدي ثم احفظها في جدول شركات التأمين."
-                           FontSize="14" Foreground="White" Opacity="0.85" TextWrapping="Wrap" Margin="0,12,0,0"/>
+        <Grid.RowDefinitions><RowDefinition Height="64"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+
+        <!-- HEADER -->
+        <Border Grid.Row="0" Style="{StaticResource Doc.HeaderBar}">
+            <StackPanel VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal"><TextBlock x:Name="FormTitleText" Text="إنشاء شركة تأمين" Style="{StaticResource Doc.ReportHeaderTitle}"/><Button help:HelpIcon.Text="عرّف كل شركة تأمين مرة واحدة، وبعدها تختارها من نقطة البيع عند عمل فاتورة تأمين.&#x0a;الحقول التي عليها نجمة (*) مطلوبة."/></StackPanel>
+                <TextBlock x:Name="FormSubtitleText" Text="أدخل بيانات جهة التأمين والخصم التعاقدي ثم احفظها في جدول شركات التأمين." Style="{StaticResource Doc.ReportHeaderSubtitle}"/>
             </StackPanel>
         </Border>
-        <Grid Grid.Row="1" Margin="28,-70,28,28">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="2.1*"/><ColumnDefinition Width="1*"/></Grid.ColumnDefinitions>
-            <Border Grid.Column="0" Style="{StaticResource AppCardBorderStyle}" Padding="28" Margin="0,0,20,0">
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <Grid x:Name="FormGrid">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="20"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
-                        </Grid.RowDefinitions>
-                        <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,0,16">
-                            <TextBlock Text="الرمز" Style="{StaticResource AppFieldLabelStyle}"/>
-                            <TextBox x:Name="CodeTextBox" Style="{StaticResource AppTextInputStyle}"/>
-                        </StackPanel>
-                        <StackPanel Grid.Row="0" Grid.Column="2" Margin="0,0,0,16">
-                            <TextBlock Text="اسم شركة التأمين" Style="{StaticResource AppFieldLabelStyle}"/>
-                            <TextBox x:Name="NameTextBox" Style="{StaticResource AppTextInputStyle}"/>
-                        </StackPanel>
-                        <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,0,0,16">
-                            <TextBlock Text="الاسم بالإنجليزية" Style="{StaticResource AppFieldLabelStyle}"/>
-                            <TextBox x:Name="NameEnglishTextBox" Style="{StaticResource AppTextInputStyle}" FlowDirection="LeftToRight"/>
-                        </StackPanel>
-                        <StackPanel Grid.Row="1" Grid.Column="2" Margin="0,0,0,16">
-                            <TextBlock Text="نوع جهة التأمين" Style="{StaticResource AppFieldLabelStyle}"/>
-                            <ComboBox x:Name="OrganizationTypeComboBox" Style="{StaticResource AppComboBoxStyle}"/>
-                        </StackPanel>
-                        <StackPanel Grid.Row="2" Grid.Column="0" Margin="0,0,0,16">
-                            <TextBlock Text="الخصم التعاقدي (%)" Style="{StaticResource AppFieldLabelStyle}"/>
-                            <TextBox x:Name="ContractualDiscountTextBox" Text="0" FlowDirection="LeftToRight" Style="{StaticResource AppTextInputStyle}"/>
-                            <TextBlock Text="نسبة من 0 إلى 100" Foreground="{StaticResource AppMutedTextBrush}" FontSize="12" Margin="0,5,0,0"/>
-                        </StackPanel>
-                        <StackPanel Grid.Row="2" Grid.Column="2" Margin="0,0,0,16">
-                            <TextBlock Text="الحالة" Style="{StaticResource AppFieldLabelStyle}"/>
-                            <ComboBox x:Name="StatusComboBox" Style="{StaticResource AppComboBoxStyle}"/>
-                        </StackPanel>
-                        <StackPanel Grid.Row="3" Grid.Column="0" Margin="0,0,0,16">
-                            <TextBlock Text="الهاتف" Style="{StaticResource AppFieldLabelStyle}"/>
-                            <TextBox x:Name="PhoneTextBox" FlowDirection="LeftToRight" Style="{StaticResource AppTextInputStyle}"/>
-                        </StackPanel>
-                        <StackPanel Grid.Row="3" Grid.Column="2" Margin="0,0,0,16">
-                            <TextBlock Text="البريد الإلكتروني" Style="{StaticResource AppFieldLabelStyle}"/>
-                            <TextBox x:Name="EmailTextBox" FlowDirection="LeftToRight" Style="{StaticResource AppTextInputStyle}"/>
-                        </StackPanel>
-                        <StackPanel Grid.Row="4" Grid.Column="0" Margin="0,0,0,16">
-                            <TextBlock Text="الرقم الضريبي" Style="{StaticResource AppFieldLabelStyle}"/>
-                            <TextBox x:Name="TaxNumberTextBox" Style="{StaticResource AppTextInputStyle}"/>
-                        </StackPanel>
-                        <StackPanel Grid.Row="4" Grid.Column="2" Margin="0,0,0,16">
-                            <TextBlock Text="العنوان" Style="{StaticResource AppFieldLabelStyle}"/>
-                            <TextBox x:Name="AddressTextBox" Style="{StaticResource AppTextInputStyle}"/>
-                        </StackPanel>
-                        <StackPanel Grid.Row="5" Grid.Column="0" Margin="0,0,0,16">
-                            <TextBlock Text="Insurance receivable account" Style="{StaticResource AppFieldLabelStyle}"/>
-                            <ComboBox x:Name="ReceivableAccountComboBox" Style="{StaticResource AppComboBoxStyle}"/>
-                            <TextBlock Text="Only active posting Asset accounts are listed. Leave automatic to create a dedicated account." Foreground="{StaticResource AppMutedTextBrush}" FontSize="12" Margin="0,5,0,0" TextWrapping="Wrap"/>
-                        </StackPanel>
-                        <StackPanel Grid.Row="6" Grid.ColumnSpan="3">
-                            <TextBlock Text="ملاحظات" Style="{StaticResource AppFieldLabelStyle}"/>
-                            <TextBox x:Name="NotesTextBox" Style="{StaticResource AppTextInputStyle}" Height="100" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
-                        </StackPanel>
-                    </Grid>
-                </ScrollViewer>
-            </Border>
-            <Border Grid.Column="1" Style="{StaticResource AppCardBorderStyle}" Padding="24">
-                <StackPanel>
-                    <TextBlock Text="الإجراءات" FontSize="24" FontWeight="Bold" Foreground="{StaticResource AppPrimaryBrush}"/>
-                    <TextBlock x:Name="ActionHelpText" Text="احفظ شركة التأمين الجديدة أو عد إلى الجدول." Margin="0,12,0,0" FontSize="14"
-                               Foreground="{StaticResource AppMutedTextBrush}" TextWrapping="Wrap"/>
-                    <Button x:Name="SaveButton" Content="حفظ" Style="{StaticResource AppFormButtonStyle}" Margin="0,34,0,0" Click="Save_Click"/>
-                    <Button x:Name="BackButton" Content="عودة" Style="{StaticResource AppSecondaryButtonStyle}" Margin="0,14,0,0" Click="Back_Click"/>
-                </StackPanel>
-            </Border>
-        </Grid>
+
+        <!-- CONTENT -->
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="24,16,24,0">
+            <StackPanel x:Name="FormGrid">
+                <Border Style="{StaticResource Doc.Card}">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,12"><TextBlock Text="البيانات الأساسية" Style="{StaticResource Doc.CardTitle}"/><Button help:HelpIcon.Text="الرمز: رمز قصير لا يتكرر، مثل NAT.&#x0a;نوع جهة التأمين: للتصنيف فقط، ولا يغيّر الحساب.&#x0a;الحالة: الشركة غير الفعالة لا تظهر في نقطة البيع، وتبقى فواتيرها ومطالباتها السابقة."/></StackPanel>
+                        <UniformGrid Columns="3" Margin="-6,0">
+                            <StackPanel Margin="6,0,6,12"><TextBlock Text="الرمز *" Style="{StaticResource Doc.FieldLabel}"/><TextBox x:Name="CodeTextBox" Style="{StaticResource Doc.InputBox}"/></StackPanel>
+                            <StackPanel Margin="6,0,6,12"><TextBlock Text="اسم شركة التأمين *" Style="{StaticResource Doc.FieldLabel}"/><TextBox x:Name="NameTextBox" Style="{StaticResource Doc.InputBox}"/></StackPanel>
+                            <StackPanel Margin="6,0,6,12"><TextBlock Text="الاسم بالإنجليزية" Style="{StaticResource Doc.FieldLabel}"/><TextBox x:Name="NameEnglishTextBox" Style="{StaticResource Doc.InputBox}" FlowDirection="LeftToRight"/></StackPanel>
+                            <StackPanel Margin="6,0"><TextBlock Text="نوع جهة التأمين" Style="{StaticResource Doc.FieldLabel}"/><ComboBox x:Name="OrganizationTypeComboBox" Style="{StaticResource Doc.ComboBox}"/></StackPanel>
+                            <StackPanel Margin="6,0"><TextBlock Text="الحالة" Style="{StaticResource Doc.FieldLabel}"/><ComboBox x:Name="StatusComboBox" Style="{StaticResource Doc.ComboBox}"/></StackPanel>
+                            <StackPanel Margin="6,0"><TextBlock Text="الرقم الضريبي" Style="{StaticResource Doc.FieldLabel}"/><TextBox x:Name="TaxNumberTextBox" Style="{StaticResource Doc.InputBox}" FlowDirection="LeftToRight"/></StackPanel>
+                        </UniformGrid>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Doc.Card}">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,12"><TextBlock Text="الخصم والمحاسبة" Style="{StaticResource Doc.CardTitle}"/><Button help:HelpIcon.Text="الخصم التعاقدي: خصم تعطيه الصيدلية لشركة التأمين حسب العقد، ولا يدفعه المريض ولا الشركة.&#x0a;مثال: فاتورة 100، خصم المريض 80%، والتعاقدي 10%: يدفع المريض 20، وتدفع الشركة 70، و10 خصم عليك.&#x0a;يجب ألا يزيد التعاقدي عن خصم المريض، وتغييره يؤثر على الفواتير الجديدة فقط.&#x0a;حساب ذمم التأمين: الحساب الذي يتجمع عليه ما تدين به الشركة. اتركه تلقائيًا إذا لم تكن متأكدًا."/></StackPanel>
+                        <Grid Margin="-6,0">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
+                            <StackPanel Margin="6,0">
+                                <TextBlock Text="الخصم التعاقدي (%)" Style="{StaticResource Doc.FieldLabel}"/>
+                                <TextBox x:Name="ContractualDiscountTextBox" Text="0" FlowDirection="LeftToRight" Style="{StaticResource Doc.InputBox}"/>
+                                <TextBlock Text="نسبة من 0 إلى 100" Foreground="{StaticResource Doc.LabelBrush}" FontSize="12" Margin="0,5,0,0"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Margin="6,0">
+                                <TextBlock Text="حساب ذمم التأمين" Style="{StaticResource Doc.FieldLabel}"/>
+                                <ComboBox x:Name="ReceivableAccountComboBox" Style="{StaticResource Doc.ComboBox}"/>
+                                <TextBlock Text="تظهر حسابات الأصول الفعالة القابلة للترحيل فقط. اتركه تلقائيًا لإنشاء حساب مخصص." Foreground="{StaticResource Doc.LabelBrush}" FontSize="12" Margin="0,5,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Doc.Card}">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,12"><TextBlock Text="بيانات التواصل" Style="{StaticResource Doc.CardTitle}"/><Button help:HelpIcon.Text="للرجوع إليها عند المتابعة مع الشركة. كلها اختيارية ولا تؤثر على الفواتير."/></StackPanel>
+                        <UniformGrid Columns="3" Margin="-6,0,-6,12">
+                            <StackPanel Margin="6,0"><TextBlock Text="الهاتف" Style="{StaticResource Doc.FieldLabel}"/><TextBox x:Name="PhoneTextBox" FlowDirection="LeftToRight" Style="{StaticResource Doc.InputBox}"/></StackPanel>
+                            <StackPanel Margin="6,0"><TextBlock Text="البريد الإلكتروني" Style="{StaticResource Doc.FieldLabel}"/><TextBox x:Name="EmailTextBox" FlowDirection="LeftToRight" Style="{StaticResource Doc.InputBox}"/></StackPanel>
+                            <StackPanel Margin="6,0"><TextBlock Text="العنوان" Style="{StaticResource Doc.FieldLabel}"/><TextBox x:Name="AddressTextBox" Style="{StaticResource Doc.InputBox}"/></StackPanel>
+                        </UniformGrid>
+                        <TextBlock Text="ملاحظات" Style="{StaticResource Doc.FieldLabel}"/>
+                        <TextBox x:Name="NotesTextBox" Style="{StaticResource Doc.NotesBox}" VerticalScrollBarVisibility="Auto"/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- ACTION BAR -->
+        <Border Grid.Row="2" Style="{StaticResource Doc.ActionBar}">
+            <DockPanel>
+                <Button x:Name="SaveButton" DockPanel.Dock="Left" Content="حفظ" Style="{StaticResource Doc.PrimaryButton}" Click="Save_Click"/>
+                <Button x:Name="BackButton" DockPanel.Dock="Right" Content="عودة" Style="{StaticResource Doc.SecondaryButton}" Click="Back_Click"/>
+                <TextBlock x:Name="ActionHelpText" Text="احفظ شركة التأمين الجديدة أو عد إلى الجدول." Margin="16,0" FontSize="13"
+                           VerticalAlignment="Center" Foreground="{StaticResource Doc.LabelBrush}" TextWrapping="Wrap"/>
+            </DockPanel>
+        </Border>
     </Grid>
 </Window>

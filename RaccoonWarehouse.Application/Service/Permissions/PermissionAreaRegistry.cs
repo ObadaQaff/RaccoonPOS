@@ -109,6 +109,7 @@ public static class PermissionAreaRegistry
         Child("Settings.AuditLogs", "سجل التدقيق", "Audit Logs", "Settings"),
         Child("Settings.PermissionManagement", "إدارة الصلاحيات", "Permission Management", "Settings"),
         Child("Settings.PrintPreviewEditing", "تعديل القيم في معاينة الطباعة", "Edit values in print preview", "Settings"),
+        Child("Settings.Announcements", "إدارة الإعلانات", "Announcements Management", "Settings"),
 
         // Legacy keys remain recognized so existing database rows are not invalidated.
         Legacy("POS", "نقطة البيع", "Point of Sale"),
@@ -205,14 +206,14 @@ public static class PermissionAreaRegistry
         "Customers.Create" or "Customers.List" => "Customers.CustomerProfiles",
         "CustomerRequests.List" or "customer-requests-report" => "Customers.CustomerRequests",
         "LostCustomers.List" or "lost-customers-report" => "Customers.LostCustomers",
-        "Insurance.Claims" or "Insurance.Companies" or "Insurance.Settlements" or "Insurance.Setup" => "Insurance.Management",
+        "Insurance.Claims" or "Insurance.Companies" or "Insurance.Settlements" or "Insurance.Setup" or "Insurance.Reports.Sales" or "Insurance.Reports.Companies" or "Insurance.Reports.Aging" or "Insurance.Reports.Rejections" or "Insurance.Reports.Payments" => "Insurance.Management",
         "Orders.Import" => "Sales.SalesInvoices",
         "Users.Create" or "Users.List" => "Users.UserManagement",
         "Delegates.List" or "Delegates.Customers" or "Delegates.Regions" or "Delegates.Profiles"
             or "Delegates.Orders" or "Delegates.Collections" or "Delegates.Returns" or "Delegates.Van" or "Delegates.Board" or "Delegates.Performance" or "Delegates.VisitsReport" or "Delegates.SalesReport" => "Users.Delegates",
         "Settings.Delegates" => "Settings.SystemConfiguration",
         "Settings.Permissions" => "Settings.PermissionManagement",
-        "Settings.Employees" or "Settings.Hr" or "Settings.Accounting" or "Accounting.Settings" or "Settings.InventoryCosting" or "Settings.RefundCode" or "Settings.DocumentBranding" or "Settings.DashboardAppearance" or "Settings.JoFotara" or "Settings.PosRowColors" or "Settings.Language" => "Settings.SystemConfiguration",
+        "Settings.Employees" or "Settings.Hr" or "Settings.Accounting" or "Accounting.Settings" or "Settings.InventoryCosting" or "Settings.RefundCode" or "Settings.DocumentBranding" or "Settings.DashboardAppearance" or "Settings.JoFotara" or "Settings.PosRowColors" or "Settings.Language" or "Settings.Notifications" => "Settings.SystemConfiguration",
         "Settings.AuditLogs" => "Settings.AuditLogs",
         "Settings.SwitchDatabase" => "Settings.ModuleManagement",
         "GoalsTasks.Goals" => "GoalsTasks.Goals",

@@ -2,11 +2,13 @@ using Microsoft.Extensions.DependencyInjection;
 using RaccoonWarehouse.Application.Service.Insurance;
 using RaccoonWarehouse.Domain.Enums;
 using RaccoonWarehouse.Domain.Insurance;
+using RaccoonWarehouse.Domain.InvoiceLines.DTOs;
 using RaccoonWarehouse.Domain.Invoices.DTOs;
 using RaccoonWarehouse.Domain.Users.DTOs;
 using RaccoonWarehouse.Helpers.Localization;
 using RaccoonWarehouse.Insurance;
 using System.Windows;
+using MessageBox = RaccoonWarehouse.Common.Diagnostics.LoggedMessageBox;
 
 namespace RaccoonWarehouse.Invoices;
 
@@ -44,6 +46,38 @@ public partial class POS
         TotalTextBlock.Text=c.InvoiceTotal.ToString("0.000");
         var summary=$"{UiText.T("المريض","Patient")}: {c.PatientAmount:0.000} | {UiText.T("التأمين","Insurance")}: {c.InsurerAmount:0.000} | {UiText.T("الخصم التعاقدي","Contractual discount")}: {c.ContractualDiscountAmount:0.000}";
         NetTotalText.ToolTip=summary; StatusTotal.Text=summary;
+    }
+
+    // Returned items show what was really charged after the contractual discount, not the shelf price.
+    private static void ApplyInsuranceReturnPrice(InvoiceWriteDto? original, InvoiceLineWriteDto line)
+    {
+        if (original?.IsInsuranceSale != true || original.InvoiceLines == null) return;
+        line.UnitPrice = InsuranceReturnService.NetUnitPrice(original.InvoiceLines
+            .Where(x => x.ProductId == line.ProductId && x.ProductUnitId == line.ProductUnitId)
+            .Select(x => (x.Quantity, x.UnitPrice, x.LineDiscountAmount)));
+    }
+
+    private void ShowInsuranceExchangeNotAllowed() => MessageBox.Show(this,
+        UiText.T("فاتورة التأمين لا تُستبدل. اعمل مرتجعًا للصنف، ثم بِع الصنف الجديد بفاتورة تأمين جديدة.",
+            "Insurance invoices cannot be exchanged. Return the item, then sell the new one on a new insurance invoice."),
+        UiText.T("تنبيه", "Notice"));
+
+    // Shows the split before saving. The checkout calculates it again inside its own transaction.
+    private async Task<bool> ConfirmInsuranceReturnAsync()
+    {
+        var plan = await _serviceProvider.GetRequiredService<InsuranceReturnService>().PrepareAsync(_currentInvoice);
+        if (!plan.Success)
+        {
+            MessageBox.Show(this, plan.Message, UiText.T("تنبيه", "Notice"));
+            return false;
+        }
+        if (plan.Data == null) return true;
+        return MessageBox.Show(this,
+            UiText.T("مرتجع فاتورة تأمين", "Insurance invoice return") + "\n\n"
+            + $"{UiText.T("يسترد المريض", "Refund to patient")}: {plan.Data.PatientAmount:0.000}\n"
+            + $"{UiText.T("ينزل عن مطالبة شركة", "Taken off the claim of")} {plan.Data.CompanyName}: {plan.Data.InsurerAmount:0.000}\n\n"
+            + UiText.T("ادفع للمريض حصته فقط. هل تريد المتابعة؟", "Pay the patient their share only. Continue?"),
+            UiText.T("تأكيد المرتجع", "Confirm return"), MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
     }
 
     private async Task OpenInsurancePaymentAsync()

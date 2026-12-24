@@ -36,6 +36,10 @@ namespace RaccoonWarehouse.Domain.InvoiceLines
 
         public decimal QuantityPerUnitSnapshot { get; set; } = 1m;
         public decimal BaseQuantity { get; set; }
+        // POS retail sale: piece settings at the time of sale. Null = line without pieces or older line.
+        public decimal? RetailPartsPerUnitSnapshot { get; set; }
+        public decimal? RetailPiecePriceSnapshot { get; set; }
+        public decimal? RetailPieceCostSnapshot { get; set; }
         public decimal UnitPrice { get; set; }
 
         public decimal LineTotal => Math.Max(0m, Quantity * UnitPrice - LineDiscountAmount);

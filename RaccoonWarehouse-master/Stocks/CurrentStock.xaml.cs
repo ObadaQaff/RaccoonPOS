@@ -91,6 +91,7 @@ namespace RaccoonWarehouse.Stocks
                 if (requestVersion != _searchVersion)
                     return;
 
+                _loadingService.Show();
                 var data = await _stockReportService.GetCurrentStockAsync(normalizedSearch, AsOfDatePicker.SelectedDate?.Date, _selectedSupplierId);
                 if (requestVersion != _searchVersion)
                     return;
@@ -107,6 +108,8 @@ namespace RaccoonWarehouse.Stocks
                 if (requestVersion != _searchVersion)
                     return;
 
+                // Close the (topmost) loading window before showing the error.
+                _loadingService.Hide();
                 MessageBox.Show(
                     $"{UiText.T("خطأ أثناء تحميل المخزون", "Error loading stock")}: {ex.Message}",
                     UiText.T("خطأ", "Error"),
@@ -115,6 +118,7 @@ namespace RaccoonWarehouse.Stocks
             }
             finally
             {
+                _loadingService.Hide();
                 _stockLoadLock.Release();
             }
         }

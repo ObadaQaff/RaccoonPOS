@@ -17,7 +17,8 @@ public sealed record AccountingPostingMappingDefinition(
     string Description,
     string FallbackSettingKey,
     string FallbackCode,
-    AccountType ExpectedAccountType);
+    AccountType ExpectedAccountType,
+    bool AutomaticByDefault = false);   // true: no saved choice means "decide by payment method"
 
 public sealed record AccountingPostingMappingRow(
     string Key,
@@ -28,7 +29,8 @@ public sealed record AccountingPostingMappingRow(
     int? AccountId,
     string AccountCode,
     string AccountName,
-    bool IsFallback);
+    bool IsFallback,
+    bool AllowsAutomatic = false);
 
 public interface IAccountingPostingMappingService
 {
@@ -37,11 +39,17 @@ public interface IAccountingPostingMappingService
     Task<List<AccountingPostingMappingRow>> GetMappingsAsync(int? fiscalYearId);
     Task<Result> SaveMappingsAsync(int? fiscalYearId, IReadOnlyDictionary<string, int> mappings);
     Task<int> ResolveAccountIdAsync(string operationKey, string fallbackSettingKey, string fallbackCode, DateTime postingDate);
+    /// <summary>The account chosen in the settings for this date, or null when it was left automatic.</summary>
+    Task<int?> GetChosenAccountIdAsync(string operationKey, DateTime postingDate);
     void ClearCache();
 }
 
 public sealed class AccountingPostingMappingService : IAccountingPostingMappingService
 {
+    /// <summary>Saved as this value in SaveMappingsAsync, an automatic operation has its choice removed.</summary>
+    public const int AutomaticAccountId = 0;
+    public const string InsuranceReceiptAccountKey = "Insurance.ReceiptAccount";
+
     private readonly ConcurrentDictionary<string, int> _cache = new(StringComparer.OrdinalIgnoreCase);
     private readonly ApplicationDbContext _db;
 
@@ -82,8 +90,8 @@ public sealed class AccountingPostingMappingService : IAccountingPostingMappingS
         new("Cashier.Closing", "مقابل إغلاق جلسة الصيدلي", "Pharmacist session closing counterpart", "جلسات الصيدلي", "الحساب المقابل عند إغلاق جلسة POS.", AccountingService.OtherPayablesAccountCodeKey, "2130000000", AccountType.Liability),
         new("Payroll.Expense", "مصروف الرواتب", "Payroll expense", "الرواتب", "مصروف الرواتب والضمان على المنشأة.", AccountingService.GeneralExpenseAccountCodeKey, "5130000000", AccountType.Expense),
         new("Payroll.Payable", "رواتب مستحقة", "Payroll payable", "الرواتب", "صافي الرواتب المستحقة للموظفين.", AccountingService.AccountsPayableAccountCodeKey, "2110000000", AccountType.Liability),
-        new("Insurance.Receipt", "تحصيل شركات التأمين", "Insurance company receipt", "التأمين", "الحساب المقابل لتحصيل مستحقات شركة التأمين.", AccountingService.BankAccountCodeKey, "1130000000", AccountType.Asset),
-        new("Insurance.Deduction", "خصم شركات التأمين", "Insurance company deduction", "التأمين", "الحساب المقابل لخصومات أو تسويات شركة التأمين.", AccountingService.SalesDiscountAccountCodeKey, "4130000000", AccountType.Revenue),
+        new(InsuranceReceiptAccountKey, "صندوق قبض التأمين", "Insurance receipt account", "التأمين", "الحساب الذي يدخل إليه مبلغ سند قبض التأمين. (تلقائي) يعني حسب طريقة الدفع: النقدي إلى الصندوق والبطاقة إلى حسابها. الشيكات تبقى على شيكات برسم التحصيل.", AccountingService.BankAccountCodeKey, "1130000000", AccountType.Asset, true),
+        new("Insurance.Deduction", "خصم شركات التأمين", "Insurance company deduction", "التأمين", "الحساب الذي تُسجل عليه المبالغ التي رفضتها شركة التأمين أو خصمتها من المطالبات.", AccountingService.SalesDiscountAccountCodeKey, "4130000000", AccountType.Revenue),
         new("Equity.OwnerFunding", "تمويل المالك", "Owner funding", "حقوق الملكية", "الحساب المقابل عند إدخال تمويل من المالك.", AccountingService.OwnerEquityAccountCodeKey, "3110000000", AccountType.Equity)
     ];
 
@@ -112,7 +120,14 @@ public sealed class AccountingPostingMappingService : IAccountingPostingMappingS
             if (mappings.TryGetValue(definition.Key, out var mapping) && accounts.TryGetValue(mapping.AccountId, out var mappedAccount))
             {
                 result.Add(new(definition.Key, definition.ArabicName, definition.EnglishName, definition.Area, definition.Description, mappedAccount.Id,
-                    mappedAccount.Code, mappedAccount.ArabicName ?? mappedAccount.Name, false));
+                    mappedAccount.Code, mappedAccount.ArabicName ?? mappedAccount.Name, false, definition.AutomaticByDefault));
+                continue;
+            }
+
+            if (definition.AutomaticByDefault)
+            {
+                result.Add(new(definition.Key, definition.ArabicName, definition.EnglishName, definition.Area, definition.Description, null,
+                    string.Empty, string.Empty, true, true));
                 continue;
             }
 
@@ -129,6 +144,10 @@ public sealed class AccountingPostingMappingService : IAccountingPostingMappingS
             return Result.Fail("Fiscal year was not found / السنة المالية غير موجودة.");
 
         var definitions = Definitions.ToDictionary(x => x.Key, StringComparer.OrdinalIgnoreCase);
+        var automaticKeys = mappings.Where(x => x.Value == AutomaticAccountId
+                && definitions.TryGetValue(x.Key, out var definition) && definition.AutomaticByDefault)
+            .Select(x => x.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        mappings = mappings.Where(x => !automaticKeys.Contains(x.Key)).ToDictionary(x => x.Key, x => x.Value);
         var accountIds = mappings.Values.Distinct().ToList();
         var accounts = await _db.Accounts.Where(x => accountIds.Contains(x.Id)).ToListAsync();
         if (accounts.Count != accountIds.Count || accounts.Any(x => !x.IsActive || !x.IsPosting))
@@ -145,6 +164,7 @@ public sealed class AccountingPostingMappingService : IAccountingPostingMappingS
 
         var existing = await _db.Set<AccountingPostingMapping>()
             .Where(x => x.FiscalYearId == fiscalYearId).ToListAsync();
+        _db.RemoveRange(existing.Where(x => automaticKeys.Contains(x.OperationKey)));
         foreach (var pair in mappings)
         {
             var row = existing.FirstOrDefault(x => x.OperationKey == pair.Key);
@@ -184,6 +204,18 @@ public sealed class AccountingPostingMappingService : IAccountingPostingMappingS
         var accountId = mapped ?? await ResolveConfiguredAccountIdAsync(fallbackSettingKey, fallbackCode);
         _cache[cacheKey] = accountId;
         return accountId;
+    }
+
+    // Not cached, so a change in the settings applies to the next receipt.
+    public async Task<int?> GetChosenAccountIdAsync(string operationKey, DateTime postingDate)
+    {
+        var fiscalYearId = await _db.FiscalYears.AsNoTracking()
+            .Where(x => x.StartDate.Date <= postingDate.Date && x.EndDate.Date >= postingDate.Date)
+            .Select(x => (int?)x.Id).FirstOrDefaultAsync();
+        return await _db.Set<AccountingPostingMapping>().AsNoTracking()
+            .Where(x => x.OperationKey == operationKey && (x.FiscalYearId == fiscalYearId || x.FiscalYearId == null))
+            .OrderByDescending(x => x.FiscalYearId.HasValue)
+            .Select(x => (int?)x.AccountId).FirstOrDefaultAsync();
     }
 
     public void ClearCache() => _cache.Clear();

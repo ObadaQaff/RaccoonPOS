@@ -36,6 +36,7 @@ namespace RaccoonWarehouse.Reports
         private List<UserReadDto> _suppliers = new();
         private List<SalesReportRowDto> _currentRows = new();
         private bool _purchaseReportMode;
+        private ReportPeriodFilter? _period;
         private bool _isFilteringSuppliers;
         private bool _isNavigatingSuppliers;
         private string _supplierSearchText = string.Empty;
@@ -220,16 +221,13 @@ namespace RaccoonWarehouse.Reports
                 PaymentMethodComboBox.Items.Add(new ComboBoxItem { Content = "Visa", Tag = PaymentType.Visa });
                 PaymentMethodComboBox.SelectedIndex = 0;
 
-                var rangeResult = await _invoiceService.GetSalesReportDateRangeAsync(_purchaseReportMode);
-                if (!rangeResult.Success)
-                    errorMessage = rangeResult.Message;
-
-                FromDatePicker.SelectedDate = rangeResult.Success
-                    ? rangeResult.Data.from?.Date ?? DateTime.Today
-                    : DateTime.Today;
-                ToDatePicker.SelectedDate = rangeResult.Success
-                    ? rangeResult.Data.to?.Date ?? DateTime.Today
-                    : DateTime.Today;
+                // Opens on today; the period list and calendars follow the user's "longest period" permission.
+                _period = ReportPeriodFilter.Attach(
+                    PeriodComboBox,
+                    FromDatePicker,
+                    ToDatePicker,
+                    _purchaseReportMode ? "Purchasing.PurchaseReports.Purchase" : "Sales.SalesReports.Sales",
+                    LoadReportAsync);
 
                 var usersRes = await _userService.GetAllAsync();
                 if (!usersRes.Success)
@@ -297,6 +295,8 @@ namespace RaccoonWarehouse.Reports
 
             try
             {
+                _period?.EnsureAllowed();
+
                 if (FromDatePicker.SelectedDate == null || ToDatePicker.SelectedDate == null)
                 {
                     MessageBox.Show(UiText.T("يرجى اختيار تاريخ البداية والنهاية.", "Please choose the start and end dates."));

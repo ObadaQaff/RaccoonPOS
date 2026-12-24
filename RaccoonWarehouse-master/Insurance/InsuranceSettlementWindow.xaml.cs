@@ -12,8 +12,16 @@ public partial class InsuranceSettlementWindow : Window
 {
     private readonly IInsuranceManagementService _service;
     private readonly ILoadingService _loading;
-    private readonly ObservableCollection<InsuranceClaimSummaryDto> _claims = new();
+    private readonly ObservableCollection<SettlementRow> _claims = new();
     private readonly RaccoonWarehouse.Core.Permissions.IPermissionService _permissions;
+
+    public sealed class SettlementRow
+    {
+        public InsuranceClaimSummaryDto Claim { get; init; } = new();
+        public string CompanyName { get; init; } = string.Empty;
+        public string StatusLabel => InsuranceClaimsWindow.StatusText(Claim.Status);
+    }
+
     private bool _canPay;
     private bool _canBatch;
 
@@ -32,17 +40,27 @@ public partial class InsuranceSettlementWindow : Window
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
-        var canPay = _canPay = _permissions.Can("Insurance.Management", RaccoonWarehouse.Domain.Enums.PermissionOperation.Post);
-        var canBatch = _canBatch = _permissions.Can("Insurance.Management", RaccoonWarehouse.Domain.Enums.PermissionOperation.Create);
-        PaymentClaimIdTextBox.IsEnabled = canPay;
-        ReceiptNumberTextBox.IsEnabled = canPay;
-        PaymentAmountTextBox.IsEnabled = canPay;
-        PaymentCompanyIdTextBox.IsEnabled = canPay;
-        PaymentReferenceTextBox.IsEnabled = canPay;
+        _canPay = _permissions.Can("Insurance.Management", RaccoonWarehouse.Domain.Enums.PermissionOperation.Post);
+        _canBatch = _permissions.Can("Insurance.Management", RaccoonWarehouse.Domain.Enums.PermissionOperation.Create);
+        await LoadCompaniesAsync();
         await LoadAsync();
     }
 
     private async void Refresh_Click(object sender, RoutedEventArgs e) => await LoadAsync();
+
+    private List<InsuranceCompanyDto> _companies = new();
+
+    private async Task LoadCompaniesAsync()
+    {
+        var result = await _service.GetCompaniesAsync();
+        if (!result.Success)
+        {
+            MessageBox.Show(result.Message, UiText.T("خطأ", "Error"));
+            return;
+        }
+        _companies = result.Data ?? new List<InsuranceCompanyDto>();
+        InsuranceUi.Search(BatchCompanyComboBox, _companies, x => x.Name);
+    }
 
     private async Task LoadAsync()
     {
@@ -55,10 +73,12 @@ public partial class InsuranceSettlementWindow : Window
                 MessageBox.Show(result.Message, UiText.T("خطأ", "Error"));
                 return;
             }
+            var names = _companies.ToDictionary(x => x.Id, x => x.Name);
             _claims.Clear();
             foreach (var claim in result.Data ?? new List<InsuranceClaimSummaryDto>())
                 if (claim.OutstandingAmount > 0)
-                    _claims.Add(claim);
+                    _claims.Add(new SettlementRow { Claim = claim, CompanyName = names.GetValueOrDefault(claim.InsuranceCompanyId) ?? "—" });
+            OutstandingTotalText.Text = _claims.Sum(x => x.Claim.OutstandingAmount).ToString("N3", CultureInfo.InvariantCulture);
         }
         finally
         {
@@ -77,39 +97,11 @@ public partial class InsuranceSettlementWindow : Window
             RaccoonWarehouse.Navigation.WindowSizeType.LargeRectangle,
             window => window.InitializeInsuranceReceipt());
         await LoadAsync();
-        return;
-
-        if (!int.TryParse(PaymentClaimIdTextBox.Text, out var claimId)
-            || !int.TryParse(PaymentCompanyIdTextBox.Text, out var companyId)
-            || !decimal.TryParse(PaymentAmountTextBox.Text, NumberStyles.Number, CultureInfo.CurrentCulture, out var amount)
-            || amount <= 0
-            || string.IsNullOrWhiteSpace(ReceiptNumberTextBox.Text))
-        {
-            MessageBox.Show(UiText.T("أدخل رقم المطالبة والشركة والمبلغ ورقم الإيصال بشكل صحيح.", "Enter valid claim, company, amount, and receipt values."));
-            return;
-        }
-
-        var result = await _service.RecordPaymentAsync(new InsuranceClaimPaymentWriteDto
-        {
-            InsuranceCompanyId = companyId,
-            ReceiptNumber = ReceiptNumberTextBox.Text.Trim(),
-            PaymentDate = DateTime.Today,
-            Amount = amount,
-            ReferenceNumber = PaymentReferenceTextBox.Text.Trim(),
-            Allocations = new List<InsuranceClaimPaymentAllocationDto>
-            {
-                new() { InsuranceClaimId = claimId, Amount = amount }
-            }
-        });
-        MessageBox.Show(result.Message, result.Success ? UiText.T("تم", "Success") : UiText.T("خطأ", "Error"));
-        if (result.Success)
-            await LoadAsync();
-#pragma warning restore CS0162
     }
 
     private async void CreateBatch_Click(object sender, RoutedEventArgs e)
     {if (!_canBatch) { ShowDenied(); return; }
-        if (!int.TryParse(BatchCompanyIdTextBox.Text, out var companyId)
+        if (BatchCompanyComboBox.SelectedItem is not InsuranceCompanyDto company || company.Name != BatchCompanyComboBox.Text
             || BatchFromDatePicker.SelectedDate is not DateTime from
             || BatchToDatePicker.SelectedDate is not DateTime to)
         {
@@ -117,7 +109,7 @@ public partial class InsuranceSettlementWindow : Window
             return;
         }
 
-        var result = await _service.CreateClaimBatchAsync(companyId, from.Date, to.Date.AddDays(1).AddTicks(-1));
+        var result = await _service.CreateClaimBatchAsync(company.Id, from.Date, to.Date.AddDays(1).AddTicks(-1));
         MessageBox.Show(result.Message, result.Success ? UiText.T("تم", "Success") : UiText.T("خطأ", "Error"));
         if (result.Success)
             await LoadAsync();
@@ -135,7 +127,7 @@ public partial class InsuranceSettlementWindow : Window
         var companies = await _service.GetCompaniesAsync();
         var names = (companies.Success ? companies.Data : null)?.GroupBy(x => x.Id).ToDictionary(x => x.Key, x => x.First().Name) ?? new Dictionary<int, string>();
         var aging = result.Data ?? new List<InsuranceReceivableAgingDto>();
-        var claims = _claims.ToList();
+        var claims = _claims.Select(x => x.Claim).ToList();
         string Company(int id) => names.TryGetValue(id, out var name) ? name : id.ToString(CultureInfo.InvariantCulture);
 
         RaccoonWarehouse.Helpers.Reports.AccountingReportExporter.Show(RaccoonWarehouse.Helpers.Printing.PreviewAction.Print, () =>

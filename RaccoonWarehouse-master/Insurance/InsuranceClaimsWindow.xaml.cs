@@ -49,7 +49,7 @@ public partial class InsuranceClaimsWindow : Window
         FromFilter.SelectedDate=DateTime.Today.AddYears(-1);ToFilter.SelectedDate=DateTime.Today;
         UiText.ApplyWindow(this);Closing+=(_,e)=>{if(_busy)e.Cancel=true;};
     }
-    private static string StatusText(InsuranceClaimStatus s)=>s switch
+    internal static string StatusText(InsuranceClaimStatus s)=>s switch
     {
         InsuranceClaimStatus.Draft=>UiText.T("مسودة","Draft"),
         InsuranceClaimStatus.Prepared=>UiText.T("مجهزة","Prepared"),

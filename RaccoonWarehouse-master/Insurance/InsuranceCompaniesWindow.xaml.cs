@@ -98,6 +98,15 @@ public partial class InsuranceCompaniesWindow : Window
         if (saved) await LoadAsync();
     }
 
+    // The action-bar buttons work on the same row as the right-click menu.
+    private void CompaniesGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        _contextRow = CompaniesGrid.SelectedItem as CompanyRow;
+        StatementButton.IsEnabled = _contextRow != null;
+        EditButton.IsEnabled = _contextRow != null && _canEdit;
+        DeleteButton.IsEnabled = _contextRow != null && _canDelete;
+    }
+
     private void CompaniesGrid_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
     {
         if (_busy) { e.Handled = true; return; }

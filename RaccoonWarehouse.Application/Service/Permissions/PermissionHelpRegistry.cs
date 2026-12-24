@@ -87,9 +87,10 @@ public static class PermissionHelpRegistry
 
         ["Settings"] = "إعدادات النظام والصلاحيات وسجل التدقيق.",
         ["Settings.ModuleManagement"] = "تفعيل الوحدات وإيقافها وتبديل قاعدة البيانات.",
-        ["Settings.SystemConfiguration"] = "إعدادات المحاسبة، التكلفة، الفوترة الإلكترونية، شكل المستندات، واللغة.",
+        ["Settings.SystemConfiguration"] = "إعدادات المحاسبة، التكلفة، الفوترة الإلكترونية، شكل المستندات، اللغة، والإشعارات.",
         ["Settings.AuditLogs"] = "سجل التدقيق: من عمل ماذا ومتى.",
-        ["Settings.PermissionManagement"] = "هذه الشاشة: مجموعات الصلاحيات وأعضاؤها."
+        ["Settings.PermissionManagement"] = "هذه الشاشة: مجموعات الصلاحيات وأعضاؤها.",
+        ["Settings.Announcements"] = "نشر الإعلانات للموظفين وتعديلها وحذفها ومتابعة من قرأها. قراءة الإعلانات نفسها متاحة للجميع بدون صلاحية."
     };
 
     public static string AreaHelp(string areaKey)

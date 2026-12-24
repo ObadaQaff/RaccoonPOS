@@ -171,6 +171,79 @@ namespace RaccoonWarehouse.Application.Service.ProductUnits
             return baseQuantity > 0m;
         }
 
+        // Builds the stored W.PPP quantity with exactly three decimal places
+        // (10 pieces = 0.010), whatever scale the inputs carry. Dividing by 1000
+        // would give 0.01, which the cashier-input parser reads as one piece.
+        public static decimal ComposeNormalizedRetailQuantity(decimal wholeUnits, decimal remainderPieces)
+        {
+            var thousandths = decimal.Truncate(wholeUnits) * 1000m + decimal.Truncate(remainderPieces);
+            return Math.Abs(thousandths) <= 9_000_000_000_000_000m
+                ? (long)thousandths * 0.001m
+                : thousandths / 1000m;
+        }
+
+        // Splits what a retail line was charged into an amount per complete unit
+        // and an amount per piece. The two always add up to the line amount, so
+        // returning the whole line refunds exactly what was charged.
+        // A stock quantity in the unit (1.666667 with three parts) as complete units and pieces.
+        // False for a unit that is not sold in pieces.
+        public static bool TrySplitStockQuantity(
+            decimal quantityInUnit, decimal partsPerUnit, out decimal wholeUnits, out decimal pieces)
+        {
+            wholeUnits = 0m;
+            pieces = 0m;
+            if (partsPerUnit < 2m || partsPerUnit != decimal.Truncate(partsPerUnit) || quantityInUnit < 0m)
+                return false;
+
+            // Lots keep six decimals, so a third of a pack is 0.333333; round to the nearest piece.
+            var totalPieces = Math.Round(quantityInUnit * partsPerUnit, 0, MidpointRounding.AwayFromZero);
+            wholeUnits = decimal.Truncate(totalPieces / partsPerUnit);
+            pieces = totalPieces - wholeUnits * partsPerUnit;
+            return true;
+        }
+
+        // "1 علبة و2 شريط" for a unit sold in pieces, otherwise the plain number.
+        public static string FormatStockQuantity(
+            decimal quantityInUnit, decimal partsPerUnit, string? unitName, string? partName)
+        {
+            if (!TrySplitStockQuantity(quantityInUnit, partsPerUnit, out var wholeUnits, out var pieces))
+                return quantityInUnit.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+
+            var unitText = $"{wholeUnits:0} {(string.IsNullOrWhiteSpace(unitName) ? "وحدة" : unitName)}";
+            return pieces <= 0m
+                ? unitText
+                : $"{unitText} و{pieces:0} {(string.IsNullOrWhiteSpace(partName) ? "جزء" : partName)}";
+        }
+
+        public static void SplitRetailLineAmount(
+            decimal lineAmount,
+            decimal wholeUnits,
+            decimal remainderPieces,
+            decimal partsPerUnit,
+            decimal? configuredPieceAmount,
+            out decimal wholeUnitAmount,
+            out decimal pieceAmount)
+        {
+            wholeUnitAmount = 0m;
+            pieceAmount = 0m;
+            if (remainderPieces <= 0m)
+            {
+                if (wholeUnits > 0m)
+                    wholeUnitAmount = lineAmount / wholeUnits;
+                return;
+            }
+            if (wholeUnits <= 0m)
+            {
+                pieceAmount = lineAmount / remainderPieces;
+                return;
+            }
+
+            pieceAmount = configuredPieceAmount is > 0m && configuredPieceAmount.Value * remainderPieces < lineAmount
+                ? configuredPieceAmount.Value
+                : lineAmount / (wholeUnits * partsPerUnit + remainderPieces);
+            wholeUnitAmount = (lineAmount - pieceAmount * remainderPieces) / wholeUnits;
+        }
+
         private static decimal Pow10(int scale)
         {
             var result = 1m;

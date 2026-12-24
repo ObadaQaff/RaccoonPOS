@@ -44,6 +44,7 @@ namespace RaccoonWarehouse.Stocks.Reports
         private int _productSearchVersion;
         private int _movementSearchVersion;
         private readonly SemaphoreSlim _movementLoadLock = new(1, 1);
+        private ReportPeriodFilter? _period;
         private bool _isUpdatingProductCombo;
 
         public InventoryMovementSummary(
@@ -66,8 +67,13 @@ namespace RaccoonWarehouse.Stocks.Reports
 
         private async void InventoryMovementSummary_Loaded(object sender, RoutedEventArgs e)
         {
-            FromDatePicker.SelectedDate = DateTime.Now.Date;
-            ToDatePicker.SelectedDate = DateTime.Now.Date;
+            // Opens on today; the period list and calendars follow the user's "longest period" permission.
+            _period = ReportPeriodFilter.Attach(
+                PeriodComboBox,
+                FromDatePicker,
+                ToDatePicker,
+                "Inventory.StockReports.MovementSummary",
+                LoadSummaryAsync);
             InitializeProductFilter();
             InitializeMovementSourceFilter();
             AttachProductSearchTextBox();
@@ -159,6 +165,8 @@ namespace RaccoonWarehouse.Stocks.Reports
             var loadingShown = false;
             try
             {
+                _period?.EnsureAllowed();
+
                 if (FromDatePicker.SelectedDate == null || ToDatePicker.SelectedDate == null)
                 {
                     MessageBox.Show(
@@ -410,12 +418,18 @@ namespace RaccoonWarehouse.Stocks.Reports
         private async Task<List<ProductReadDto>> QueryProductsAsync(string searchText, int pageSize)
         {
             var normalized = searchText.Trim();
-            var hasBarcode = long.TryParse(normalized, out var barcodeValue);
+            // Scanner prefixes / GS1 removed; match main, alternate and extra unit barcodes (like the POS).
+            var barcode = BarcodeLookup.Normalize(normalized);
+            var hasBarcodeText = barcode.Length > 0;
+            var hasBarcode = long.TryParse(barcode, out var barcodeValue);
 
             Expression<Func<Product, bool>> filter = product =>
                 !product.IsDeleted &&
                 ((product.Name != null && product.Name.Contains(normalized)) ||
-                 (hasBarcode && product.ITEMCODE == barcodeValue));
+                 (hasBarcode && product.ITEMCODE == barcodeValue) ||
+                 (hasBarcodeText && product.ProductUnits!.Any(unit =>
+                     unit.AlternateBarcode == barcode ||
+                     unit.Barcodes.Any(entry => entry.NormalizedBarcode == barcode))));
 
             var page = await _productService.GetReadDtoPagedListAsync(
                 pageNumber: 1,

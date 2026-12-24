@@ -289,16 +289,7 @@ namespace RaccoonWarehouse.Application.Service.Checks
         }
 
         private static bool IsIssued(Check check)
-        {
-            if (check.Invoice != null)
-                return CheckWorkflow.IsOutgoingInvoiceCheck(check.Invoice.InvoiceType);
-
-            if (check.Voucher != null)
-                return CheckWorkflow.IsOutgoingVoucherCheck(check.Voucher.VoucherType);
-
-            // A stock-in paid by check is a purchase: the check is one we issued.
-            return check.StockDocument != null && check.StockDocument.Type == StockVoucherType.In;
-        }
+            => CheckWorkflow.IsIssued(check.Invoice?.InvoiceType, check.Voucher?.VoucherType, check.StockDocument?.Type);
 
         /// <summary>
         /// Checks deposited before the under-collection account was used posted their

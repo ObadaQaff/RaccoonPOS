@@ -57,6 +57,19 @@ namespace RaccoonWarehouse.Application.Service.Checks
         public static bool IsOutgoingInvoiceCheck(InvoiceType invoiceType)
             => invoiceType is InvoiceType.Purchase or InvoiceType.PurchaseReturn;
 
+        /// <summary>True for a check we wrote (issued), false for a check we received.</summary>
+        public static bool IsIssued(InvoiceType? invoiceType, VoucherType? voucherType, StockVoucherType? stockDocumentType)
+        {
+            if (invoiceType.HasValue)
+                return IsOutgoingInvoiceCheck(invoiceType.Value);
+
+            if (voucherType.HasValue)
+                return IsOutgoingVoucherCheck(voucherType.Value);
+
+            // A stock-in paid by check is a purchase: the check is one we issued.
+            return stockDocumentType == StockVoucherType.In;
+        }
+
         public const string ProcessedChecksLockedMessage =
             "The checks of this document cannot be changed because one of them is deposited, cleared, bounced or cancelled. "
             + "/ لا يمكن تغيير شيكات هذا المستند لأن أحدها مودع أو مصفّى أو راجع أو ملغى.";

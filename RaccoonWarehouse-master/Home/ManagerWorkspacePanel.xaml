@@ -1,25 +1,27 @@
 <UserControl x:Class="RaccoonWarehouse.ManagerWorkspacePanel"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:ann="clr-namespace:RaccoonWarehouse.Announcements"
  FlowDirection="{DynamicResource CurrentFlowDirection}" Background="White">
  <UserControl.Resources><ResourceDictionary><ResourceDictionary.MergedDictionaries>
   <ResourceDictionary Source="Management.Manager.xaml"/>
  </ResourceDictionary.MergedDictionaries></ResourceDictionary></UserControl.Resources>
  <Grid>
-  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
   <Border x:Name="AdminBrandHeader" Padding="24,10" BorderThickness="0,0,0,1" BorderBrush="#CDE5EA">
    <Image Source="/Assets/logo/TheSystemLogo.png" Width="160" Height="46" Stretch="Uniform" HorizontalAlignment="Left"/>
   </Border>
-  <ContentControl Grid.Row="1" x:Name="WorkspaceContent" ContentTemplate="{StaticResource Management.Manager}"
+  <ann:AnnouncementsStrip Grid.Row="1" Margin="24,12,24,0"/>
+  <ContentControl Grid.Row="2" x:Name="WorkspaceContent" ContentTemplate="{StaticResource Management.Manager}"
    HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
    <ContentControl.LayoutTransform><ScaleTransform ScaleX="1.2" ScaleY="1.2"/></ContentControl.LayoutTransform>
   </ContentControl>
-  <Border Grid.RowSpan="2" x:Name="LoadingPanel" Background="#F2FFFFFF" Visibility="Collapsed" Padding="24">
+  <Border Grid.RowSpan="3" x:Name="LoadingPanel" Background="#F2FFFFFF" Visibility="Collapsed" Padding="24">
    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
     <TextBlock x:Name="LoadingText" TextWrapping="Wrap"/>
     <ProgressBar IsIndeterminate="True" Width="180" Height="4" Margin="0,12,0,0"/>
    </StackPanel>
   </Border>
-  <Border Grid.RowSpan="2" x:Name="ErrorPanel" Background="White" Visibility="Collapsed" Padding="24">
+  <Border Grid.RowSpan="3" x:Name="ErrorPanel" Background="White" Visibility="Collapsed" Padding="24">
    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
     <TextBlock x:Name="ErrorText" TextWrapping="Wrap" MaxWidth="500"/>
     <Button x:Name="RetryButton" Click="Retry_Click" Style="{StaticResource Workspace.Action}" Margin="0,16,0,0"/>

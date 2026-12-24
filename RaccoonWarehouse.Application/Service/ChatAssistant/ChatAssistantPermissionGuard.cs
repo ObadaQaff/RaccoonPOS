@@ -1,3 +1,4 @@
+using RaccoonWarehouse.Application.Service.Permissions;
 using RaccoonWarehouse.Core.Permissions;
 using RaccoonWarehouse.Domain.Enums;
 
@@ -68,4 +69,8 @@ public sealed class ChatAssistantPermissionGuard
     public bool CanView(string areaKey) => _permissions.Can(areaKey, PermissionOperation.View);
 
     public bool CanSeeCost => CanView(CostArea);
+
+    // Oldest date the user may see in a report ("longest period" permission); null = no limit.
+    public DateTime? ReportMinDate(string areaKey)
+        => _permissions.GetLimit(areaKey, PermissionLimitRegistry.ReportMaxDays) is int days ? DateTime.Today.AddDays(-days) : null;
 }

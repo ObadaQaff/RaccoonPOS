@@ -1,34 +1,45 @@
 <UserControl x:Class="RaccoonWarehouse.ChatAssistant.ChatAssistantView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             x:Name="Root">
+             x:Name="Root" Background="White"
+             FontFamily="{DynamicResource ChatFontFamily}"
+             FlowDirection="{DynamicResource CurrentFlowDirection}">
     <UserControl.Resources>
         <ResourceDictionary Source="/ChatAssistant/Themes/ChatStyles.xaml"/>
     </UserControl.Resources>
-    <Grid Margin="12">
+    <Grid Margin="14,12">
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
 
-        <Border Background="{StaticResource AppSidebarBrush}" CornerRadius="16" Padding="14,12" Margin="0,0,0,10">
+        <!-- Light header: no dark block, a thin divider under it. -->
+        <Border BorderBrush="{DynamicResource ChatDividerBrush}" BorderThickness="0,0,0,1" Padding="0,0,0,10" Margin="0,0,0,6">
             <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <StackPanel>
-                    <TextBlock Text="{Binding TitleText}" Foreground="{StaticResource AppSidebarTextBrush}" FontSize="18" FontWeight="Bold"/>
-                    <TextBlock Text="{Binding DescriptionText}" Foreground="{StaticResource AppAccentBrush}" Margin="0,4,0,0" TextWrapping="Wrap" FontSize="12"/>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <!-- Persona: the product mark (same crop as the Dashboard sidebar), name and a greeting. -->
+                <Border Width="36" Height="36" CornerRadius="18" Background="{DynamicResource ChatStepBrush}" Margin="0,0,10,0" VerticalAlignment="Top">
+                    <Image Width="24" Height="24" Stretch="Uniform">
+                        <Image.Source><CroppedBitmap Source="/Assets/logo/TheSystemLogo.png" SourceRect="120,170,415,400"/></Image.Source>
+                    </Image>
+                </Border>
+                <StackPanel Grid.Column="1">
+                    <TextBlock Text="{Binding TitleText}" Foreground="{DynamicResource ChatTextBrush}" FontSize="16" FontWeight="Bold" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding DescriptionText}" Foreground="{DynamicResource ChatMutedTextBrush}" Margin="0,2,0,0" TextWrapping="Wrap" FontSize="12"/>
+                    <!-- Motion stays a written label (an icon alone was unclear). -->
+                    <Button Content="{Binding MotionLabel}" ToolTip="{Binding MotionText}" Command="{Binding ToggleMotionCommand}" Style="{StaticResource ChatLinkButton}"
+                            Padding="6,1" FontSize="11" Margin="-6,2,0,0" HorizontalAlignment="Left"/>
                 </StackPanel>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
-                    <Button Content="{Binding ClearText}" Command="{Binding ClearCommand}" Style="{StaticResource ChatLinkButton}" Margin="6,0,0,0"/>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top">
+                    <Button Content="&#xE74D;" ToolTip="{Binding ClearText}" AutomationProperties.Name="{Binding ClearText}" Command="{Binding ClearCommand}" Style="{StaticResource ChatIconButton}"/>
                     <!-- Docked mode only. -->
-                    <Button x:Name="PopOutButton" Content="⧉" ToolTip="{Binding PopOutText}" Click="PopOutButton_Click" Style="{StaticResource ChatLinkButton}" Margin="6,0,0,0"/>
-                    <Button x:Name="CloseButton" Content="✕" ToolTip="{Binding CloseText}" Click="CloseButton_Click" Style="{StaticResource ChatLinkButton}" Margin="6,0,0,0"/>
+                    <Button x:Name="PopOutButton" Content="&#xE8A7;" ToolTip="{Binding PopOutText}" AutomationProperties.Name="{Binding PopOutText}" Click="PopOutButton_Click" Style="{StaticResource ChatIconButton}"/>
+                    <Button x:Name="CloseButton" Content="&#xE711;" ToolTip="{Binding CloseText}" AutomationProperties.Name="{Binding CloseText}" Click="CloseButton_Click" Style="{StaticResource ChatIconButton}"/>
                 </StackPanel>
             </Grid>
         </Border>
 
-        <Border Grid.Row="1" Style="{StaticResource AppCardBorderStyle}" Padding="10" Margin="0,0,0,10">
-            <ScrollViewer x:Name="MessagesScrollViewer" VerticalScrollBarVisibility="Auto">
-                <ItemsControl ItemsSource="{Binding Messages}" ItemTemplateSelector="{StaticResource ChatMessageTemplateSelector}"/>
-            </ScrollViewer>
-        </Border>
+        <!-- Messages sit straight on the white panel, without a framed box. -->
+        <ScrollViewer Grid.Row="1" x:Name="MessagesScrollViewer" VerticalScrollBarVisibility="Auto" Margin="0,0,0,8">
+            <ItemsControl ItemsSource="{Binding Messages}" ItemTemplateSelector="{StaticResource ChatMessageTemplateSelector}"/>
+        </ScrollViewer>
 
         <!-- Quick chips by current screen / role; hidden while the assistant is answering. -->
         <ItemsControl Grid.Row="2" ItemsSource="{Binding QuickSuggestions}" ItemTemplate="{StaticResource ChatChipTemplate}" Margin="0,-4,0,8">
@@ -43,12 +54,25 @@
             </ItemsControl.Style>
         </ItemsControl>
 
-        <Grid Grid.Row="3">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-            <TextBox x:Name="MessageTextBox" Text="{Binding InputText, UpdateSourceTrigger=PropertyChanged}" MinHeight="44" Padding="12,8" FontSize="15" VerticalContentAlignment="Center">
-                <TextBox.InputBindings><KeyBinding Key="Enter" Command="{Binding SendCommand}"/></TextBox.InputBindings>
-            </TextBox>
-            <Button Grid.Column="1" Content="{Binding SendText}" Command="{Binding SendCommand}" Style="{StaticResource ChatPrimaryButton}" MinWidth="84" Margin="8,0,0,0"/>
-        </Grid>
+        <!-- Input pill: the box, a hint while it is empty, and a round send button. -->
+        <Border Grid.Row="3" Background="{DynamicResource ChatInputBrush}" CornerRadius="24" Padding="16,4,4,4">
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding InputHintText}" Foreground="{DynamicResource ChatHintTextBrush}" FontSize="15" VerticalAlignment="Center" IsHitTestVisible="False">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding InputText}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+                <TextBox x:Name="MessageTextBox" Text="{Binding InputText, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ChatInputTextBox}" MinHeight="36" FontSize="15" VerticalContentAlignment="Center">
+                    <TextBox.InputBindings><KeyBinding Key="Enter" Command="{Binding SendCommand}"/></TextBox.InputBindings>
+                </TextBox>
+                <Button Grid.Column="1" Content="&#xE74A;" ToolTip="{Binding SendText}" AutomationProperties.Name="{Binding SendText}" Command="{Binding SendCommand}" Style="{StaticResource ChatSendButton}" Margin="8,0,0,0"/>
+            </Grid>
+        </Border>
     </Grid>
 </UserControl>

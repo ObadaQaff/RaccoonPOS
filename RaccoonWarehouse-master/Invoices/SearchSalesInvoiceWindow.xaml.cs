@@ -1,4 +1,4 @@
-using RaccoonWarehouse.Application.Service.Invoices;
+﻿using RaccoonWarehouse.Application.Service.Invoices;
 using RaccoonWarehouse.Application.Service.Products;
 using RaccoonWarehouse.Application.Service.Stocks;
 using RaccoonWarehouse.Application.Service.Users;
@@ -206,6 +206,15 @@ namespace RaccoonWarehouse.Invoices
         }
         private async void SearchBtn_Click(object sender, RoutedEventArgs e)
         {
+            await SearchInvoicesAsync();
+        }
+
+        private async void SearchField_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key != Key.Enter)
+                return;
+
+            e.Handled = true;
             await SearchInvoicesAsync();
         }
 

@@ -80,7 +80,7 @@
                             <TextBlock DockPanel.Dock="Top" Margin="4,6,4,8" Foreground="#5B6B7A" TextWrapping="Wrap"
                                        Text="ذمم العملاء والموردين تُدخل من تبويبيهم (بالاسم). المخزون: إذا أدخلت كميات أول المدة بتكلفتها من شاشة المخزون فلا تدخل قيمته هنا مرة ثانية."/>
                             <DataGrid x:Name="AccountsGrid" Style="{StaticResource AppModernDataGridStyle}"
-                                      AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" SelectionUnit="Cell">
+                                      AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" SelectionUnit="Cell" IsReadOnly="False">
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="الرمز" Width="140" IsReadOnly="True" Binding="{Binding Code}"/>
                                     <DataGridTextColumn Header="الحساب" Width="*" IsReadOnly="True" Binding="{Binding Name}"/>
@@ -97,7 +97,7 @@
                             <TextBlock DockPanel.Dock="Top" Margin="4,6,4,8" Foreground="#5B6B7A"
                                        Text="مدين = المبلغ اللي على العميل لنا. دائن = رصيد للعميل عندنا."/>
                             <DataGrid x:Name="CustomersGrid" Style="{StaticResource AppModernDataGridStyle}"
-                                      AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" SelectionUnit="Cell">
+                                      AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" SelectionUnit="Cell" IsReadOnly="False">
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="العميل" Width="*" IsReadOnly="True" Binding="{Binding Name}"/>
                                     <DataGridTextColumn Header="مدين" Width="160" EditingElementStyle="{StaticResource AmountEditStyle}"
@@ -113,7 +113,7 @@
                             <TextBlock DockPanel.Dock="Top" Margin="4,6,4,8" Foreground="#5B6B7A"
                                        Text="دائن = المبلغ اللي للمورد علينا. مدين = دفعة مقدمة للمورد."/>
                             <DataGrid x:Name="SuppliersGrid" Style="{StaticResource AppModernDataGridStyle}"
-                                      AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" SelectionUnit="Cell">
+                                      AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" SelectionUnit="Cell" IsReadOnly="False">
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="المورد" Width="*" IsReadOnly="True" Binding="{Binding Name}"/>
                                     <DataGridTextColumn Header="مدين" Width="160" EditingElementStyle="{StaticResource AmountEditStyle}"

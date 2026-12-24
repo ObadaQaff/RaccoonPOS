@@ -8,6 +8,7 @@ using RaccoonWarehouse.Domain.ProductUnits.DTOs;
 using RaccoonWarehouse.Helpers.Localization;
 using System.Globalization;
 using System.Windows;
+using MessageBox = RaccoonWarehouse.Common.Diagnostics.LoggedMessageBox;
 
 namespace RaccoonWarehouse.Invoices;
 
@@ -255,8 +256,8 @@ public partial class POS
             return new(false, input);
         }
 
-        var remainderQuantity = remainderPieces > 0m ? remainderPieces / 1000m : 0m;
-        var normalizedQuantity = fullPackages + remainderQuantity;
+        var remainderQuantity = ProductUnitService.ComposeNormalizedRetailQuantity(0m, remainderPieces);
+        var normalizedQuantity = ProductUnitService.ComposeNormalizedRetailQuantity(fullPackages, remainderPieces);
 
         // Keep the main unit on the invoice row. The decimal input is a shortcut
         // for a partial quantity, while the conversion metadata is used to
@@ -266,8 +267,20 @@ public partial class POS
         var product = line.SelectedProduct ?? new ProductReadDto { Id = line.ProductId, Name = line.ProductName };
         product.ProductUnits = units.ToList();
         line.SelectedProduct = product;
+        // The partial-sale unit list comes straight from the database and has no display
+        // barcode for migrated items; keep the one the line already shows.
+        var previousUnit = line.ProductUnit;
+        var resolvedUnit = MapProductUnit(source);
+        if (previousUnit != null && previousUnit.Id == resolvedUnit.Id)
+        {
+            if (string.IsNullOrWhiteSpace(resolvedUnit.AlternateBarcode))
+                resolvedUnit.AlternateBarcode = previousUnit.AlternateBarcode;
+            if (resolvedUnit.AlternateBarcodes.Count == 0 && previousUnit.AlternateBarcodes?.Count > 0)
+                resolvedUnit.AlternateBarcodes = previousUnit.AlternateBarcodes.ToList();
+        }
+
         line.ProductUnitId = source.Id;
-        line.ProductUnit = MapProductUnit(source);
+        line.ProductUnit = resolvedUnit;
         line.UnitNameSnapshot = source.Unit?.Name ?? line.UnitNameSnapshot;
         line.QuantityPerUnitSnapshot = source.QuantityPerUnit;
         line.Quantity = normalizedQuantity;
@@ -309,7 +322,7 @@ public partial class POS
         line.UnitCost = mixedCostTotal / normalizedQuantity;
         line.PartialSaleResolved = true;
         if (line.LineDiscountIsPercentage && !_invoiceDiscountRows.ContainsKey(line))
-            line.LineDiscountAmount = Math.Round(input * line.UnitPrice * oldPercentage / 100m,
+            line.LineDiscountAmount = Math.Round(mixedSaleTotal * oldPercentage / 100m,
                 3, MidpointRounding.AwayFromZero);
         _hydratedProducts[line.ProductId] = product;
         _hydratedProductUnits[line.ProductId] = units.ToList();

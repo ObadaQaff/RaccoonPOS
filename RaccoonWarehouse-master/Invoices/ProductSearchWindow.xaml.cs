@@ -24,6 +24,7 @@ using System.Linq.Expressions;
 using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
+using MessageBox = RaccoonWarehouse.Common.Diagnostics.LoggedMessageBox;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Documents;
@@ -555,6 +556,19 @@ namespace RaccoonWarehouse.Invoices
             }
         }
 
+        internal static PosProductSearchResultDto? GetCachedStockRow(int productId, int productUnitId)
+        {
+            lock (CatalogCacheSync)
+            {
+                if (_catalogLoadTask?.IsCompletedSuccessfully != true ||
+                    DateTimeOffset.UtcNow - _catalogLoadedAt >= CatalogCacheLifetime)
+                    return null;
+
+                return _stockRowsByProduct?[productId]
+                    .FirstOrDefault(row => row.ProductUnitId == productUnitId);
+            }
+        }
+
         public static bool TryGetCachedBarcodeRows(
             string barcode,
             out IReadOnlyList<PosProductSearchResultDto> rows)
@@ -593,7 +607,7 @@ namespace RaccoonWarehouse.Invoices
                     SubCategoryId = first.SubCategoryId, ProductName = first.ProductName,
                     ItemCode = first.ItemCode, TaxExempt = first.TaxExempt, TaxRate = first.TaxRate,
                     SupplierId = first.SupplierId, SupplierName = first.SupplierName,
-                    AlternateBarcode = unit.AlternateBarcode, UnitName = unit.Unit?.Name ?? old?.UnitName,
+                    AlternateBarcode = !string.IsNullOrWhiteSpace(unit.AlternateBarcode) ? unit.AlternateBarcode : old?.AlternateBarcode, UnitName = unit.Unit?.Name ?? old?.UnitName,
                     UnitSalePrice = unit.SalePrice, UnitPurchasePrice = unit.PurchasePrice,
                     QuantityPerUnit = unit.QuantityPerUnit,
                     AllowFractionalSale = unit.AllowFractionalSale,
@@ -1717,11 +1731,11 @@ private void ClearBtn_Click(object sender, RoutedEventArgs e)
                 set
                 {
                     _selectedUnit = value;
-                        _salePrice = value != null &&
-                                     SalePricesByUnitId.TryGetValue(value.Id, out var stockSalePrice) &&
-                                     stockSalePrice > 0m
-                            ? stockSalePrice
-                            : value?.SalePrice ?? 0m;
+                    _salePrice = value == null
+                        ? 0m
+                        : SalePricePolicy.Pick(
+                            SalePricesByUnitId.TryGetValue(value.Id, out var stockSalePrice) ? stockSalePrice : 0m,
+                            value.SalePrice);
                     PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(SelectedUnit)));
                     PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(SalePrice)));
                     PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(UnitName)));

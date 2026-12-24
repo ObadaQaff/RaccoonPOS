@@ -86,6 +86,7 @@
     <PackageReference Include="FontAwesome.WPF" Version="4.7.0.9" />
     <PackageReference Include="HarfBuzzSharp" Version="8.3.1.2" />
     <PackageReference Include="MahApps.Metro.IconPacks" Version="6.1.0" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
     <PackageReference Include="MaterialDesignColors" Version="5.2.1" />
     <PackageReference Include="MaterialDesignThemes" Version="5.2.1" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.3.2" />
@@ -129,6 +130,8 @@
   <ItemGroup>
     <None Remove="Assets\Fonts\Tajawal\*.ttf" />
     <Resource Include="Assets\Fonts\Tajawal\*.ttf" />
+    <None Remove="Assets\Sounds\*.wav" />
+    <Resource Include="Assets\Sounds\*.wav" />
     <Content Include="Assets\Fonts\Tajawal\OFL.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

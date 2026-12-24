@@ -26,7 +26,7 @@ public sealed class InsuranceCompanyStatementWindow : Window
         Background=new SolidColorBrush(Color.FromRgb(255,246,218)),BorderThickness=new Thickness(0),
         Padding=new Thickness(12),Margin=new Thickness(0,0,0,12),MaxHeight=160,
         VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Visibility=Visibility.Collapsed };
-    private readonly TextBlock _totals=new() { FontSize=17,Margin=new Thickness(8),TextWrapping=TextWrapping.Wrap };
+    private readonly TextBlock _totals=new() { FontSize=17,FontWeight=FontWeights.SemiBold,TextWrapping=TextWrapping.Wrap };
     private readonly DataGrid _grid=new() { AutoGenerateColumns=false,IsReadOnly=true,CanUserAddRows=false,EnableRowVirtualization=true };
     private readonly Button _refresh;
     private bool _busy;
@@ -38,23 +38,29 @@ public sealed class InsuranceCompanyStatementWindow : Window
         Width=1150; Height=780; MinWidth=850; MinHeight=580; WindowStartupLocation=WindowStartupLocation.CenterOwner;
         FlowDirection=UiText.CurrentFlowDirection; Background=InsuranceUi.Background;
         SetResourceReference(FlowDirectionProperty,"CurrentFlowDirection");
-        _grid.Style=TryFindResource("AppModernDataGridStyle") as Style;
-        var layout=new DockPanel { Margin=new Thickness(24) };
-        var hero=InsuranceUi.Hero(Title,company.Name); DockPanel.SetDock(hero,Dock.Top);layout.Children.Add(hero);
-        var filters=new WrapPanel { Margin=new Thickness(0,8,0,12) };
-        filters.Children.Add(new TextBlock { Text=UiText.T("من","From"),Margin=new Thickness(8) }); filters.Children.Add(_from);
-        filters.Children.Add(new TextBlock { Text=UiText.T("إلى","To"),Margin=new Thickness(8) }); filters.Children.Add(_to);
-        _refresh=InsuranceUi.Button(UiText.T("عرض","Show"),true); _refresh.Margin=new Thickness(12,0,0,0);
+        _grid.Style=(Style)FindResource("Doc.ReportGrid");
+        var layout=new DockPanel();
+        var filters=new WrapPanel();
+        void Filter(string label,DatePicker picker)
+        {
+            InsuranceUi.StyleInput(picker);
+            var field=new StackPanel { Margin=new Thickness(0,0,12,0) };
+            field.Children.Add(InsuranceUi.Label(label));field.Children.Add(picker);filters.Children.Add(field);
+        }
+        Filter(UiText.T("من","From"),_from);Filter(UiText.T("إلى","To"),_to);
+        _refresh=InsuranceUi.Button(UiText.T("عرض","Show"),true); _refresh.Height=38; _refresh.Padding=new Thickness(14,0,14,0); _refresh.VerticalAlignment=VerticalAlignment.Bottom;
         _refresh.Click+=async(_,_)=>await LoadAsync(); filters.Children.Add(_refresh);
-        DockPanel.SetDock(filters,Dock.Top);layout.Children.Add(filters);
+        var filterCard=InsuranceUi.Card(filters);DockPanel.SetDock(filterCard,Dock.Top);layout.Children.Add(filterCard);
         DockPanel.SetDock(_postingStatus,Dock.Top);layout.Children.Add(_postingStatus);
-        DockPanel.SetDock(_totals,Dock.Bottom);layout.Children.Add(_totals);
         void Column(string a,string e,string path,int width=130)=>_grid.Columns.Add(new DataGridTextColumn {
-            Header=UiText.T(a,e),Binding=new Binding(path) { StringFormat=path is "Debit" or "Credit" or "RunningBalance"?"N3":path=="EntryDate"?"yyyy-MM-dd":null },Width=width });
+            Header=UiText.T(a,e),Binding=new Binding(path) { StringFormat=path is "Debit" or "Credit" or "RunningBalance"?"N3":path=="EntryDate"?"dd/MM/yyyy":null },Width=width,
+            ElementStyle=(Style)FindResource(path is "Debit" or "Credit" or "RunningBalance"?"Doc.NumberCell":path=="Description"?"Doc.TextCell":"Doc.CodeCell") });
         Column("التاريخ","Date","EntryDate"); Column("القيد","Journal","EntryNumber",180);
         Column("البيان","Description","Description",350); Column("مدين","Debit","Debit");
         Column("دائن","Credit","Credit"); Column("الرصيد","Balance","RunningBalance");
-        layout.Children.Add(InsuranceUi.Card(_grid));Content=layout;
+        layout.Children.Add(InsuranceUi.Card(_grid));Content=InsuranceUi.Shell(Title,company.Name,layout,_totals,
+            UiText.T("كل الحركات المحاسبية على حساب شركة التأمين خلال الفترة.\nمدين: زاد ما على الشركة، مثل فاتورة تأمين جديدة.\nدائن: نقص ما عليها، مثل دفعة أو مرتجع أو مبلغ مرفوض.\nالرصيد المستحق: ما على الشركة في نهاية الفترة.\nإذا اختلف عن المتبقي في المطالبات فراجع المحاسب.",
+                "All ledger movements on this insurer's account in the period.\nDebit: the insurer owes more, such as a new insurance invoice.\nCredit: it owes less, such as a payment, return or rejected amount.\nAmount due: what it owes at the end of the period.\nIf it differs from the outstanding claims, check with the accountant."));
         Loaded+=async(_,_)=>await LoadAsync();Closing+=(_,e)=>{if(_busy)e.Cancel=true;};
     }
     private async Task LoadAsync()

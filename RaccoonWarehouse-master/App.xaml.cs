@@ -114,6 +114,8 @@ namespace RaccoonWarehouse
         protected override async void OnStartup(StartupEventArgs e)
         {
             base.OnStartup(e);
+            AppDomain.CurrentDomain.FirstChanceException += CurrentDomain_FirstChanceException;
+            CleanupOldExceptionLogs();
             DispatcherUnhandledException += App_DispatcherUnhandledException;
             AppDomain.CurrentDomain.UnhandledException += CurrentDomain_UnhandledException;
             TaskScheduler.UnobservedTaskException += TaskScheduler_UnobservedTaskException;
@@ -268,6 +270,7 @@ namespace RaccoonWarehouse
         {
             if (e.Exception is UnauthorizedAccessException || e.Exception.InnerException is UnauthorizedAccessException)
             {
+                LogUnhandledException("DispatcherUnhandledException (access denied)", e.Exception);
                 MessageBox.Show(UiText.T("تم رفض الوصول.", "Access was denied."), UiText.T("رفض الوصول", "Access Denied"));
                 e.Handled = true;
                 return;
@@ -317,6 +320,93 @@ namespace RaccoonWarehouse
         {
             LogUnhandledException("TaskSchedulerUnobservedTaskException", e.Exception);
             e.SetObserved();
+        }
+
+        // Logs every exception at the moment it is thrown, including ones that are later
+        // caught, shown in a MessageBox, converted to Result.Fail, or silently swallowed.
+        [ThreadStatic] private static bool _isLoggingFirstChance;
+        private static readonly object FirstChanceLogSync = new();
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Exception, object> LoggedFirstChanceExceptions = new();
+        private const long MaxDailyExceptionLogBytes = 20 * 1024 * 1024;
+
+        private static string ExceptionLogDirectory => Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "RaccoonWarehouse",
+            "Logs");
+
+        private static void CurrentDomain_FirstChanceException(
+            object? sender,
+            System.Runtime.ExceptionServices.FirstChanceExceptionEventArgs e)
+        {
+            // Re-entrancy guard: a failure while logging must not log itself forever.
+            if (_isLoggingFirstChance)
+                return;
+
+            var exception = e.Exception;
+            // Cancellations are normal control flow (search debounce, closed windows).
+            if (exception is OperationCanceledException)
+                return;
+
+            _isLoggingFirstChance = true;
+            try
+            {
+                // The same exception is re-raised at every await on its way up: log it once.
+                if (LoggedFirstChanceExceptions.TryGetValue(exception, out _))
+                    return;
+                LoggedFirstChanceExceptions.Add(exception, FirstChanceLogSync);
+
+                var entry = new StringBuilder()
+                    .AppendLine("========================================")
+                    .AppendLine($"Date: {DateTime.Now:yyyy-MM-dd hh:mm:ss tt}")
+                    .AppendLine($"Type: {exception.GetType().FullName}")
+                    .AppendLine($"Message: {exception.Message}")
+                    .AppendLine(exception.InnerException == null
+                        ? "Inner: -"
+                        : $"Inner: {exception.InnerException.GetType().FullName}: {exception.InnerException.Message}")
+                    .AppendLine("Thrown at:")
+                    .AppendLine(new StackTrace(1, true).ToString())
+                    .ToString();
+
+                lock (FirstChanceLogSync)
+                {
+                    Directory.CreateDirectory(ExceptionLogDirectory);
+                    var logPath = Path.Combine(ExceptionLogDirectory, $"exceptions-{DateTime.Now:yyyy-MM-dd}.log");
+                    var logFile = new FileInfo(logPath);
+                    if (!logFile.Exists || logFile.Length < MaxDailyExceptionLogBytes)
+                        File.AppendAllText(logPath, entry, Encoding.UTF8);
+                }
+            }
+            catch
+            {
+                // Diagnostics must never interrupt the original operation.
+            }
+            finally
+            {
+                _isLoggingFirstChance = false;
+            }
+        }
+
+        private static void CleanupOldExceptionLogs()
+        {
+            try
+            {
+                if (!Directory.Exists(ExceptionLogDirectory))
+                    return;
+
+                var cutoff = DateTime.Now.AddDays(-14);
+                foreach (var pattern in new[] { "exceptions-*.log", "messages-*.log", "rejections-*.log" })
+                {
+                    foreach (var file in Directory.GetFiles(ExceptionLogDirectory, pattern))
+                    {
+                        if (File.GetLastWriteTime(file) < cutoff)
+                            File.Delete(file);
+                    }
+                }
+            }
+            catch
+            {
+                // Old logs are cleaned up on a best-effort basis.
+            }
         }
 
         private static void LogUnhandledException(string source, Exception? exception)
@@ -935,6 +1025,9 @@ END;";
             services.AddScoped<RaccoonWarehouse.Application.Service.PurchaseControl.IPurchaseControlService, RaccoonWarehouse.Application.Service.PurchaseControl.PurchaseControlService>();
             services.AddScoped<RaccoonWarehouse.Application.Service.Insurance.IInsuranceManagementService, RaccoonWarehouse.Application.Service.Insurance.InsuranceManagementService>();
             services.AddScoped<RaccoonWarehouse.Application.Service.Insurance.PosInsuranceBillingService>();
+            services.AddScoped<RaccoonWarehouse.Application.Service.Insurance.InsuranceReportService>();
+            services.AddScoped<RaccoonWarehouse.Application.Service.Insurance.InsuranceReturnService>();
+            services.AddScoped<RaccoonWarehouse.Application.Service.Insurance.InsuranceReceiptService>();
             services.AddScoped<RaccoonWarehouse.Application.Service.Purchases.PurchaseBonusReturnService>();
             services.AddScoped<RaccoonWarehouse.Application.Service.Insurance.IInsuranceCoverageService, RaccoonWarehouse.Application.Service.Insurance.InsuranceCoverageService>();
             services.AddSingleton<RaccoonWarehouse.Application.Service.Insurance.IInsuranceProvider, RaccoonWarehouse.Application.Service.Insurance.ManualInsuranceProvider>();
@@ -970,6 +1063,9 @@ END;";
             services.AddScoped<IFalconStockImportService, FalconStockImportService>();
             services.AddScoped<IStockReportService, StockReportService>();
             services.AddScoped<ICheckService, CheckService>();
+            services.AddSingleton<ICheckReminderService, CheckReminderService>();
+            services.AddSingleton<RaccoonWarehouse.Application.Service.Announcements.IAnnouncementService, RaccoonWarehouse.Application.Service.Announcements.AnnouncementService>();
+            services.AddSingleton<RaccoonWarehouse.Application.Service.Announcements.IAnnouncementMediaServer, RaccoonWarehouse.Application.Service.Announcements.AnnouncementMediaServer>();
             services.AddScoped<IFinancialTransactionService, FinancialTransactionService>();
             services.AddScoped<IAccountingService, AccountingService>();
             services.AddScoped<IAccountingPostingMappingService, AccountingPostingMappingService>();
@@ -1027,6 +1123,8 @@ END;";
             services.AddScoped<ICashierSessionSettlementService, CashierSessionSettlementService>();
             services.AddScoped<IAuthService, AuthService>();
             services.AddSingleton<INotificationService, NotificationService>();
+            services.AddSingleton<IUserNotificationService, UserNotificationService>();
+            services.AddSingleton<IDocumentNotificationService, DocumentNotificationService>();
             services.AddAppModule(new ReportsAppModule());
             services.AddSingleton<RaccoonWarehouse.Application.Service.ChatAssistant.ChatAssistantLexicon>();
             services.AddScoped<RaccoonWarehouse.Application.Service.ChatAssistant.ChatAssistantPermissionGuard>();
@@ -1186,6 +1284,7 @@ END;";
             services.AddTransient<InsuranceClaimsWindow>();
             services.AddTransient<InsuranceSettlementWindow>();
             services.AddTransient<InsuranceSetupWindow>();
+            services.AddTransient<InsuranceReportWindow>();
             services.AddTransient<InsuranceInvoiceWindow>();
 
             services.AddTransient<CashFlowReport>();
@@ -1254,6 +1353,7 @@ END;";
             services.AddTransient<CloseCashierSessionWindow>();
             services.AddTransient<RaccoonWarehouse.Settings.AuditLogsWindow>();
             services.AddTransient<LanguageSettingsWindow>();
+            services.AddTransient<NotificationSettingsWindow>();
             services.AddTransient<InventoryCostingSettingsWindow>();
             services.AddTransient<RefundCodeSettingsWindow>();
             services.AddTransient<JordanEInvoiceSettingsWindow>();

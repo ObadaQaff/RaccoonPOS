@@ -223,6 +223,7 @@ namespace RaccoonWarehouse.Application.Service.Delegates
 
     public sealed class DelegateSalesReportRow
     {
+        public int InvoiceId { get; set; }
         public DateTime CreatedDate { get; set; }
         public string InvoiceNumber { get; set; } = string.Empty;
         public string DelegateName { get; set; } = string.Empty;
@@ -1026,6 +1027,7 @@ namespace RaccoonWarehouse.Application.Service.Delegates
             if (delegateId.HasValue) q = q.Where(i => i.DelegateId == delegateId);
             return await q.OrderByDescending(i => i.CreatedDate).Take(5000).Select(i => new DelegateSalesReportRow
             {
+                InvoiceId = i.Id,
                 CreatedDate = i.CreatedDate,
                 InvoiceNumber = i.InvoiceNumber,
                 DelegateName = i.Delegate!.FullName,

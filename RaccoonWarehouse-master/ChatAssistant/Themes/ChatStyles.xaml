@@ -2,18 +2,26 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:local="clr-namespace:RaccoonWarehouse.ChatAssistant">
 
-    <!-- Colors: phase 5C maps these to Dashboard Appearance settings. -->
-    <SolidColorBrush x:Key="ChatUserBubbleBrush" Color="#0E8C95"/>
-    <SolidColorBrush x:Key="ChatUserTextBrush" Color="White"/>
-    <SolidColorBrush x:Key="ChatAssistantBubbleBrush" Color="#EAF7F8"/>
-    <SolidColorBrush x:Key="ChatCardBrush" Color="White"/>
+    <!-- Font: Tajawal ships inside the program (Assets/Fonts/Tajawal); Latin text falls back to Segoe UI. -->
+    <FontFamily x:Key="ChatFontFamily">../../Assets/Fonts/Tajawal/#Tajawal, Segoe UI</FontFamily>
+
+    <!-- Colors (light look). The open-screen and send buttons follow the Dashboard Appearance settings
+         through AppPrimaryDarkBrush; the tints below stay fixed. -->
+    <SolidColorBrush x:Key="ChatUserBubbleBrush" Color="#E8F6FC"/>
+    <SolidColorBrush x:Key="ChatUserTextBrush" Color="#0B5C82"/>
+    <SolidColorBrush x:Key="ChatAssistantBubbleBrush" Color="#F4F8FA"/>
+    <SolidColorBrush x:Key="ChatCardBrush" Color="#F7FAFB"/>
+    <SolidColorBrush x:Key="ChatStepBrush" Color="#E8F6FC"/>
+    <SolidColorBrush x:Key="ChatHoverBrush" Color="#EEF4F6"/>
+    <SolidColorBrush x:Key="ChatDividerBrush" Color="#EDF2F4"/>
+    <SolidColorBrush x:Key="ChatInputBrush" Color="#F4F8FA"/>
+    <SolidColorBrush x:Key="ChatHintTextBrush" Color="#8AA0AA"/>
     <SolidColorBrush x:Key="ChatCardBorderBrush" Color="#D4E5E8"/>
     <SolidColorBrush x:Key="ChatTextBrush" Color="#0B2D45"/>
     <SolidColorBrush x:Key="ChatMutedTextBrush" Color="#5B7480"/>
-    <SolidColorBrush x:Key="ChatStepNumberBrush" Color="#18C9B3"/>
     <SolidColorBrush x:Key="ChatNoteBrush" Color="#FFF4E5"/>
-    <SolidColorBrush x:Key="ChatChipBrush" Color="#F2FCFA"/>
-    <SolidColorBrush x:Key="ChatChipBorderBrush" Color="#BFE9E3"/>
+    <SolidColorBrush x:Key="ChatChipBrush" Color="White"/>
+    <SolidColorBrush x:Key="ChatChipBorderBrush" Color="#DCE9ED"/>
     <SolidColorBrush x:Key="ChatDotBrush" Color="#5B7480"/>
     <BooleanToVisibilityConverter x:Key="ChatBoolToVisibility"/>
 
@@ -23,31 +31,105 @@
         <Setter Property="Foreground" Value="{DynamicResource ChatMutedTextBrush}"/>
     </Style>
 
+    <!-- Quiet text button (copy, motion): no frame, a soft tint on hover. -->
     <Style x:Key="ChatLinkButton" TargetType="Button">
         <Setter Property="Cursor" Value="Hand"/>
-        <Setter Property="Padding" Value="10,5"/>
-        <Setter Property="Margin" Value="0,8,8,0"/>
-        <Setter Property="Foreground" Value="{DynamicResource ChatTextBrush}"/>
+        <Setter Property="Padding" Value="8,4"/>
+        <Setter Property="Margin" Value="0,8,6,0"/>
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="Foreground" Value="{DynamicResource ChatMutedTextBrush}"/>
         <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-            <Border x:Name="Bd" Background="White" BorderBrush="{DynamicResource ChatCardBorderBrush}" BorderThickness="1" CornerRadius="14" Padding="{TemplateBinding Padding}">
+            <Border x:Name="Bd" Background="Transparent" CornerRadius="12" Padding="{TemplateBinding Padding}">
                 <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
-                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource ChatStepNumberBrush}"/></Trigger>
+                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource ChatHoverBrush}"/></Trigger>
                 <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Bd" Property="Opacity" Value="0.55"/></Trigger>
             </ControlTemplate.Triggers>
         </ControlTemplate></Setter.Value></Setter>
     </Style>
 
-    <Style x:Key="ChatPrimaryButton" TargetType="Button" BasedOn="{StaticResource ChatLinkButton}">
+    <!-- Header icon button (clear, open in a window, close): a Segoe MDL2 glyph with a tooltip. -->
+    <Style x:Key="ChatIconButton" TargetType="Button">
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Width" Value="30"/>
+        <Setter Property="Height" Value="30"/>
+        <Setter Property="Margin" Value="2,0,0,0"/>
+        <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
+        <Setter Property="FontSize" Value="14"/>
+        <Setter Property="Foreground" Value="{DynamicResource ChatMutedTextBrush}"/>
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+            <Border x:Name="Bd" Background="Transparent" CornerRadius="15">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource ChatHoverBrush}"/></Trigger>
+            </ControlTemplate.Triggers>
+        </ControlTemplate></Setter.Value></Setter>
+    </Style>
+
+    <!-- Round send button inside the input pill. -->
+    <Style x:Key="ChatSendButton" TargetType="Button">
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Width" Value="36"/>
+        <Setter Property="Height" Value="36"/>
+        <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
+        <Setter Property="FontSize" Value="15"/>
         <Setter Property="Foreground" Value="White"/>
         <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-            <Border x:Name="Bd" Background="{DynamicResource ChatUserBubbleBrush}" CornerRadius="14" Padding="{TemplateBinding Padding}">
+            <Border x:Name="Bd" Background="{DynamicResource AppPrimaryDarkBrush}" CornerRadius="18">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Opacity" Value="0.88"/></Trigger>
+                <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Bd" Property="Opacity" Value="0.4"/></Trigger>
+            </ControlTemplate.Triggers>
+        </ControlTemplate></Setter.Value></Setter>
+    </Style>
+
+    <!-- Input box without its own frame: the pill around it draws the shape. -->
+    <Style x:Key="ChatInputTextBox" TargetType="TextBox">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Foreground" Value="{DynamicResource ChatTextBrush}"/>
+        <Setter Property="CaretBrush" Value="{DynamicResource ChatTextBrush}"/>
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox">
+            <ScrollViewer x:Name="PART_ContentHost" Focusable="False" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden"
+                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+        </ControlTemplate></Setter.Value></Setter>
+    </Style>
+
+    <Style x:Key="ChatPrimaryButton" TargetType="Button" BasedOn="{StaticResource ChatLinkButton}">
+        <Setter Property="Foreground" Value="White"/>
+        <Setter Property="Padding" Value="14,5"/>
+        <Setter Property="FontWeight" Value="Medium"/>
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+            <Border x:Name="Bd" Background="{DynamicResource AppPrimaryDarkBrush}" CornerRadius="16" Padding="{TemplateBinding Padding}">
                 <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
                 <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Opacity" Value="0.88"/></Trigger>
                 <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Bd" Property="Opacity" Value="0.5"/></Trigger>
+            </ControlTemplate.Triggers>
+        </ControlTemplate></Setter.Value></Setter>
+    </Style>
+
+    <!-- Thumbs up / down under an answer. The chosen one is filled by the template triggers below. -->
+    <Style x:Key="ChatRateButton" TargetType="Button">
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Padding" Value="7,5"/>
+        <Setter Property="Margin" Value="0,8,2,0"/>
+        <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
+        <Setter Property="FontSize" Value="14"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Foreground" Value="{DynamicResource ChatMutedTextBrush}"/>
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+            <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="12" Padding="{TemplateBinding Padding}">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{DynamicResource AppPrimaryDarkBrush}"/></Trigger>
             </ControlTemplate.Triggers>
         </ControlTemplate></Setter.Value></Setter>
     </Style>
@@ -58,13 +140,13 @@
         <Setter Property="Padding" Value="12,5"/>
         <Setter Property="Margin" Value="0,6,6,0"/>
         <Setter Property="FontSize" Value="13"/>
-        <Setter Property="Foreground" Value="{DynamicResource ChatUserBubbleBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource AppPrimaryDarkBrush}"/>
         <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
             <Border x:Name="Bd" Background="{DynamicResource ChatChipBrush}" BorderBrush="{DynamicResource ChatChipBorderBrush}" BorderThickness="1" CornerRadius="15" Padding="{TemplateBinding Padding}">
                 <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
-                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource ChatUserBubbleBrush}"/></Trigger>
+                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AppPrimaryDarkBrush}"/></Trigger>
                 <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Bd" Property="Opacity" Value="0.5"/></Trigger>
             </ControlTemplate.Triggers>
         </ControlTemplate></Setter.Value></Setter>
@@ -78,44 +160,35 @@
 
     <!-- Bubbles: HorizontalAlignment Right = flow end, so user bubbles sit on the left in RTL and on the right in LTR. -->
     <DataTemplate x:Key="ChatUserTemplate">
-        <Border Background="{DynamicResource ChatUserBubbleBrush}" CornerRadius="16,16,4,16" Padding="12,9" Margin="48,6,0,6" HorizontalAlignment="Right">
-            <StackPanel>
+        <Border Background="{DynamicResource ChatUserBubbleBrush}" CornerRadius="18,18,6,18" Padding="14,9" Margin="48,6,0,6" HorizontalAlignment="Right"
+                local:ChatMotion.Entrance="True">
+            <StackPanel FlowDirection="{Binding Direction}">
                 <TextBlock Text="{Binding Text}" TextWrapping="Wrap" FontSize="15" Foreground="{DynamicResource ChatUserTextBrush}"/>
-                <TextBlock Text="{Binding CreatedAt, StringFormat={}{0:hh:mm tt}, ConverterCulture=en-US}" Style="{StaticResource ChatTimeText}" Foreground="#D6F2F0"/>
+                <TextBlock Text="{Binding CreatedAt, StringFormat={}{0:hh:mm tt}, ConverterCulture=en-US}" Style="{StaticResource ChatTimeText}"/>
             </StackPanel>
         </Border>
     </DataTemplate>
 
-    <!-- Typing indicator: three dots fading in turn. Text stays for screen readers. Phase 5C adds reduce-motion. -->
+    <!-- Typing indicator: three dots fading in turn (ChatMotion; still dots with reduce-motion). Text stays for screen readers. -->
     <DataTemplate x:Key="ChatThinkingTemplate">
         <Border Background="{DynamicResource ChatAssistantBubbleBrush}" CornerRadius="16,16,16,4" Padding="14,12" Margin="0,6,48,6" HorizontalAlignment="Left"
-                AutomationProperties.Name="{Binding Text}" ToolTip="{Binding Text}">
-            <StackPanel Orientation="Horizontal">
-                <Ellipse x:Name="Dot1" Width="8" Height="8" Margin="0,0,5,0" Fill="{DynamicResource ChatDotBrush}" Opacity="0.3"/>
-                <Ellipse x:Name="Dot2" Width="8" Height="8" Margin="0,0,5,0" Fill="{DynamicResource ChatDotBrush}" Opacity="0.3"/>
-                <Ellipse x:Name="Dot3" Width="8" Height="8" Fill="{DynamicResource ChatDotBrush}" Opacity="0.3"/>
+                AutomationProperties.Name="{Binding Text}" ToolTip="{Binding Text}" local:ChatMotion.Entrance="True">
+            <StackPanel Orientation="Horizontal" local:ChatMotion.TypingDots="True">
+                <Ellipse Width="8" Height="8" Margin="0,0,5,0" Fill="{DynamicResource ChatDotBrush}" Opacity="0.3"/>
+                <Ellipse Width="8" Height="8" Margin="0,0,5,0" Fill="{DynamicResource ChatDotBrush}" Opacity="0.3"/>
+                <Ellipse Width="8" Height="8" Fill="{DynamicResource ChatDotBrush}" Opacity="0.3"/>
             </StackPanel>
         </Border>
-        <DataTemplate.Triggers>
-            <EventTrigger RoutedEvent="FrameworkElement.Loaded">
-                <BeginStoryboard>
-                    <Storyboard RepeatBehavior="Forever">
-                        <DoubleAnimation Storyboard.TargetName="Dot1" Storyboard.TargetProperty="Opacity" From="0.3" To="1" Duration="0:0:0.3" AutoReverse="True" BeginTime="0:0:0"/>
-                        <DoubleAnimation Storyboard.TargetName="Dot2" Storyboard.TargetProperty="Opacity" From="0.3" To="1" Duration="0:0:0.3" AutoReverse="True" BeginTime="0:0:0.2"/>
-                        <DoubleAnimation Storyboard.TargetName="Dot3" Storyboard.TargetProperty="Opacity" From="0.3" To="1" Duration="0:0:0.3" AutoReverse="True" BeginTime="0:0:0.4"/>
-                    </Storyboard>
-                </BeginStoryboard>
-            </EventTrigger>
-        </DataTemplate.Triggers>
     </DataTemplate>
 
     <DataTemplate x:Key="ChatAssistantTextTemplate">
-        <Border Background="{DynamicResource ChatAssistantBubbleBrush}" CornerRadius="16,16,16,4" Padding="12,9" Margin="0,6,48,6" HorizontalAlignment="Left">
-            <StackPanel>
+        <Border Background="{DynamicResource ChatAssistantBubbleBrush}" CornerRadius="16,16,16,4" Padding="12,9" Margin="0,6,48,6" HorizontalAlignment="Left"
+                local:ChatMotion.Entrance="True">
+            <StackPanel FlowDirection="{Binding Direction}">
                 <TextBlock Text="{Binding Text}" TextWrapping="Wrap" FontSize="15" Foreground="{DynamicResource ChatTextBrush}"/>
                 <!-- Did-you-mean / unknown suggestions as chips. -->
                 <StackPanel Margin="0,6,0,0" Visibility="{Binding HasSuggestions, Converter={StaticResource ChatBoolToVisibility}}">
-                    <TextBlock Text="{Binding SuggestionsLabel}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource ChatMutedTextBrush}"/>
+                    <TextBlock Text="{Binding SuggestionsLabel}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource ChatMutedTextBrush}"/>
                     <ItemsControl ItemsSource="{Binding Suggestions}" ItemTemplate="{StaticResource ChatChipTemplate}">
                         <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                     </ItemsControl>
@@ -125,38 +198,58 @@
                             Command="{Binding DataContext.OpenActionCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding ActionKey}"/>
                     <Button x:Name="CopyBtn" Content="{Binding DataContext.CopyText, RelativeSource={RelativeSource AncestorType=UserControl}}" Style="{StaticResource ChatLinkButton}"
                             Command="{Binding DataContext.CopyCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
+                    <!-- Hidden on the welcome message and on error replies. -->
+                    <StackPanel Orientation="Horizontal" Visibility="{Binding CanRate, Converter={StaticResource ChatBoolToVisibility}}">
+                        <Button x:Name="LikeBtn" Content="&#xE8E1;" Style="{StaticResource ChatRateButton}"
+                                ToolTip="{Binding DataContext.LikeText, RelativeSource={RelativeSource AncestorType=UserControl}}" AutomationProperties.Name="{Binding DataContext.LikeText, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                Command="{Binding DataContext.LikeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
+                        <Button x:Name="DislikeBtn" Content="&#xE8E0;" Style="{StaticResource ChatRateButton}"
+                                ToolTip="{Binding DataContext.DislikeText, RelativeSource={RelativeSource AncestorType=UserControl}}" AutomationProperties.Name="{Binding DataContext.DislikeText, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                Command="{Binding DataContext.DislikeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
+                    </StackPanel>
                 </WrapPanel>
+                <TextBlock Text="{Binding DataContext.RatedText, RelativeSource={RelativeSource AncestorType=UserControl}}" FontSize="12" Margin="0,6,0,0"
+                           Foreground="{DynamicResource ChatMutedTextBrush}" Visibility="{Binding IsRated, Converter={StaticResource ChatBoolToVisibility}}"/>
                 <TextBlock Text="{Binding CreatedAt, StringFormat={}{0:hh:mm tt}, ConverterCulture=en-US}" Style="{StaticResource ChatTimeText}"/>
             </StackPanel>
         </Border>
         <DataTemplate.Triggers>
             <DataTrigger Binding="{Binding IsWelcome}" Value="True"><Setter TargetName="CopyBtn" Property="Visibility" Value="Collapsed"/></DataTrigger>
+            <DataTrigger Binding="{Binding IsLiked}" Value="True">
+                <Setter TargetName="LikeBtn" Property="Background" Value="{DynamicResource ChatStepBrush}"/>
+                <Setter TargetName="LikeBtn" Property="Foreground" Value="{DynamicResource AppPrimaryDarkBrush}"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsDisliked}" Value="True">
+                <Setter TargetName="DislikeBtn" Property="Background" Value="{DynamicResource ChatNoteBrush}"/>
+                <Setter TargetName="DislikeBtn" Property="Foreground" Value="{DynamicResource ChatTextBrush}"/>
+            </DataTrigger>
         </DataTemplate.Triggers>
     </DataTemplate>
 
     <DataTemplate x:Key="ChatAnswerCardTemplate">
-        <Border Background="{DynamicResource ChatCardBrush}" BorderBrush="{DynamicResource ChatCardBorderBrush}" BorderThickness="1" CornerRadius="16" Padding="14,12" Margin="0,6,24,6" HorizontalAlignment="Stretch">
-            <StackPanel>
-                <TextBlock Text="{Binding Title}" FontSize="17" FontWeight="Bold" TextWrapping="Wrap" Foreground="{DynamicResource ChatTextBrush}"/>
+        <Border Background="{DynamicResource ChatCardBrush}" CornerRadius="18" Padding="16,14" Margin="0,6,24,6" HorizontalAlignment="Stretch"
+                local:ChatMotion.Entrance="True">
+            <StackPanel FlowDirection="{Binding Direction}">
+                <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="Bold" TextWrapping="Wrap" Foreground="{DynamicResource ChatTextBrush}"/>
 
                 <StackPanel Margin="0,10,0,0" Visibility="{Binding HasWhat, Converter={StaticResource ChatBoolToVisibility}}">
-                    <TextBlock Text="{Binding WhatLabel}" FontWeight="SemiBold" Foreground="{DynamicResource ChatMutedTextBrush}"/>
+                    <TextBlock Text="{Binding WhatLabel}" FontWeight="Medium" Foreground="{DynamicResource ChatMutedTextBrush}"/>
                     <TextBlock Text="{Binding What}" TextWrapping="Wrap" FontSize="14" Margin="0,2,0,0" Foreground="{DynamicResource ChatTextBrush}"/>
                 </StackPanel>
 
                 <StackPanel Margin="0,10,0,0" Visibility="{Binding HasWhy, Converter={StaticResource ChatBoolToVisibility}}">
-                    <TextBlock Text="{Binding WhyLabel}" FontWeight="SemiBold" Foreground="{DynamicResource ChatMutedTextBrush}"/>
+                    <TextBlock Text="{Binding WhyLabel}" FontWeight="Medium" Foreground="{DynamicResource ChatMutedTextBrush}"/>
                     <TextBlock Text="{Binding Why}" TextWrapping="Wrap" FontSize="14" Margin="0,2,0,0" Foreground="{DynamicResource ChatTextBrush}"/>
                 </StackPanel>
 
                 <StackPanel Margin="0,10,0,0" Visibility="{Binding HasSteps, Converter={StaticResource ChatBoolToVisibility}}">
-                    <TextBlock Text="{Binding StepsLabel}" FontWeight="SemiBold" Foreground="{DynamicResource ChatMutedTextBrush}"/>
+                    <TextBlock Text="{Binding StepsLabel}" FontWeight="Medium" Foreground="{DynamicResource ChatMutedTextBrush}"/>
                     <ItemsControl ItemsSource="{Binding Steps}" Margin="0,4,0,0">
                         <ItemsControl.ItemTemplate><DataTemplate>
                             <Grid Margin="0,3">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                <Border Width="22" Height="22" CornerRadius="11" Background="{DynamicResource ChatStepNumberBrush}" VerticalAlignment="Top" Margin="0,0,8,0">
-                                    <TextBlock Text="{Binding Number}" Foreground="White" FontSize="12" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                <Border Width="22" Height="22" CornerRadius="11" Background="{DynamicResource ChatStepBrush}" VerticalAlignment="Top" Margin="0,0,8,0">
+                                    <TextBlock Text="{Binding Number}" Foreground="{DynamicResource AppPrimaryDarkBrush}" FontSize="12" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                 </Border>
                                 <TextBlock Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap" FontSize="14" Foreground="{DynamicResource ChatTextBrush}"/>
                             </Grid>
@@ -169,7 +262,7 @@
                 </Border>
 
                 <StackPanel Margin="0,10,0,0" Visibility="{Binding HasRelated, Converter={StaticResource ChatBoolToVisibility}}">
-                    <TextBlock Text="{Binding RelatedLabel}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource ChatMutedTextBrush}"/>
+                    <TextBlock Text="{Binding RelatedLabel}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource ChatMutedTextBrush}"/>
                     <ItemsControl ItemsSource="{Binding Related}" ItemTemplate="{StaticResource ChatChipTemplate}">
                         <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                     </ItemsControl>
@@ -180,11 +273,28 @@
                             Command="{Binding DataContext.OpenActionCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding ActionKey}"/>
                     <Button Content="{Binding DataContext.CopyText, RelativeSource={RelativeSource AncestorType=UserControl}}" Style="{StaticResource ChatLinkButton}"
                             Command="{Binding DataContext.CopyCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
-                    <!-- Phase 5D: thumbs up / down buttons go here. -->
+                    <Button x:Name="LikeBtn" Content="&#xE8E1;" Style="{StaticResource ChatRateButton}"
+                            ToolTip="{Binding DataContext.LikeText, RelativeSource={RelativeSource AncestorType=UserControl}}" AutomationProperties.Name="{Binding DataContext.LikeText, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                            Command="{Binding DataContext.LikeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
+                    <Button x:Name="DislikeBtn" Content="&#xE8E0;" Style="{StaticResource ChatRateButton}"
+                            ToolTip="{Binding DataContext.DislikeText, RelativeSource={RelativeSource AncestorType=UserControl}}" AutomationProperties.Name="{Binding DataContext.DislikeText, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                            Command="{Binding DataContext.DislikeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
                 </WrapPanel>
+                <TextBlock Text="{Binding DataContext.RatedText, RelativeSource={RelativeSource AncestorType=UserControl}}" FontSize="12" Margin="0,6,0,0"
+                           Foreground="{DynamicResource ChatMutedTextBrush}" Visibility="{Binding IsRated, Converter={StaticResource ChatBoolToVisibility}}"/>
                 <TextBlock Text="{Binding CreatedAt, StringFormat={}{0:hh:mm tt}, ConverterCulture=en-US}" Style="{StaticResource ChatTimeText}"/>
             </StackPanel>
         </Border>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding IsLiked}" Value="True">
+                <Setter TargetName="LikeBtn" Property="Background" Value="{DynamicResource ChatStepBrush}"/>
+                <Setter TargetName="LikeBtn" Property="Foreground" Value="{DynamicResource AppPrimaryDarkBrush}"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsDisliked}" Value="True">
+                <Setter TargetName="DislikeBtn" Property="Background" Value="{DynamicResource ChatNoteBrush}"/>
+                <Setter TargetName="DislikeBtn" Property="Foreground" Value="{DynamicResource ChatTextBrush}"/>
+            </DataTrigger>
+        </DataTemplate.Triggers>
     </DataTemplate>
 
     <local:ChatMessageTemplateSelector x:Key="ChatMessageTemplateSelector"

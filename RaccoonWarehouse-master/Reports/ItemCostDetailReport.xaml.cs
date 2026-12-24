@@ -17,6 +17,8 @@ namespace RaccoonWarehouse.Reports
     public partial class ItemCostDetailReport : Window
     {
         private readonly IStockReportService _stockReportService;
+        private RaccoonWarehouse.Helpers.ReportBarcodeFilter? _barcodeFilter;
+        private RaccoonWarehouse.Helpers.ReportBarcodeFilter BarcodeFilter => _barcodeFilter ??= new RaccoonWarehouse.Helpers.ReportBarcodeFilter(_stockReportService);
         private List<ItemCostDetailRowDto> _rows = new();
 
         public ItemCostDetailReport(IStockReportService stockReportService)
@@ -74,12 +76,11 @@ namespace RaccoonWarehouse.Reports
         {
             var nameParts = (SearchTextBox.Text ?? string.Empty).Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
             var barcode = (BarcodeTextBox.Text ?? string.Empty).Trim();
+            BarcodeFilter.EnsureCurrent(barcode, ApplyLocalFilters);
 
             var rows = _rows.Where(x =>
                     (nameParts.Length == 0 || nameParts.All(part => (x.ItemName ?? string.Empty).Contains(part, StringComparison.CurrentCultureIgnoreCase)))
-                    && (barcode.Length == 0
-                        || (x.ItemID ?? string.Empty).Contains(barcode, StringComparison.OrdinalIgnoreCase)
-                        || (x.Barcode ?? string.Empty).Contains(barcode, StringComparison.OrdinalIgnoreCase)))
+                    && BarcodeFilter.Matches(barcode, x.ProductId, x.ItemID, x.Barcode))
                 .ToList();
 
             ApplyRows(rows);

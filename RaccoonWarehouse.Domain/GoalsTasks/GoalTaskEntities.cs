@@ -147,7 +147,7 @@ public sealed record ActivityFeedItem(int EntryId, int TaskId, string TaskTitle,
     DateTime CreatedDate, string? FileName);
 public enum ActivityFilter { All, Status, Comments, Attachments, Checklist }
 public sealed record TaskEntryView(int Id, int AuthorUserId, string? AuthorName, WorkEntryKind Kind, string Text, string? FileName, DateTime CreatedDate);
-public sealed record TaskNotificationView(int Id, int TaskId, string Message, DateTime CreatedDate);
+public sealed record TaskNotificationView(int Id, int TaskId, string Message, DateTime CreatedDate, string TaskTitle);
 public sealed record GoalDraft(int Id, Guid Version, string Title, string? Description, string? SuccessCriteria,
     IReadOnlyList<int> OwnerEmployeeIds, DateTime? DueDate, WorkPriority Priority, GoalMeasurement Measurement,
     decimal? TargetValue, decimal? CurrentValue, bool IsArchived, DateTime? StartDate = null, GoalSalesScope SalesScope = GoalSalesScope.Branch);

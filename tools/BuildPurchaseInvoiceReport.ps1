@@ -1,6 +1,6 @@
 param(
-    [string]$CsvPath = '\\Mac\Home\Downloads\purchase_invoices_all_barcodes_sale_price.csv',
-    [string]$OutputPath = 'C:\Users\obadaqafisheh\Downloads\PurchaseInvoice_Import_Report.xls'
+    [string]$CsvPath = 'Z:\Downloads\purchase_invoices_all_barcodes_sale_price.csv',
+    [string]$OutputPath = 'Z:\Downloads\PurchaseInvoice_Import_Report.xls'
 )
 
 Add-Type -AssemblyName Microsoft.VisualBasic
@@ -33,7 +33,7 @@ function Cell([string]$Value) {
     return [System.Net.WebUtility]::HtmlEncode([string]$Value)
 }
 
-$app = Get-Content -LiteralPath 'C:\Users\obadaqafisheh\source\repos\ROCCOPOS\RaccoonWarehouse-master\appsettings.json' -Raw | ConvertFrom-Json
+$app = Get-Content -LiteralPath 'Z:\source\repos\ROCCOPOS\RaccoonWarehouse-master\appsettings.json' -Raw | ConvertFrom-Json
 $csb = New-Object System.Data.SqlClient.SqlConnectionStringBuilder $app.ConnectionStrings.DefaultConnection
 $productLines = & sqlcmd -S $csb.DataSource -d $csb.InitialCatalog -U $csb.UserID -P $csb.Password -C -Q "SET NOCOUNT ON; SELECT p.Id,COALESCE(CONVERT(varchar(50),p.ITEMCODE),''),REPLACE(REPLACE(REPLACE(COALESCE(p.Name,''),CHAR(9),' '),CHAR(10),' '),CHAR(13),' '),COALESCE(pu.AlternateBarcode,'') FROM dbo.Product p LEFT JOIN dbo.ProductUnit pu ON pu.ProductId=p.Id;" -h -1 -W -s "`t" -f 65001
 $products = foreach ($line in $productLines) {

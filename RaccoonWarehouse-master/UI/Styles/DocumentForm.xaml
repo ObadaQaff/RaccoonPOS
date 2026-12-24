@@ -519,6 +519,99 @@
                 <Setter Property="Background" Value="#FFF4DB"/>
                 <Setter Property="TextElement.Foreground" Value="#9A6B00"/>
             </DataTrigger>
+            <!-- Insurance company / claim statuses -->
+            <DataTrigger Binding="{Binding Child.Text, RelativeSource={RelativeSource Self}}" Value="نشط">
+                <Setter Property="Background" Value="#E3F6EC"/>
+                <Setter Property="TextElement.Foreground" Value="#1E8A4C"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Child.Text, RelativeSource={RelativeSource Self}}" Value="Active">
+                <Setter Property="Background" Value="#E3F6EC"/>
+                <Setter Property="TextElement.Foreground" Value="#1E8A4C"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Child.Text, RelativeSource={RelativeSource Self}}" Value="معتمدة">
+                <Setter Property="Background" Value="#E3F6EC"/>
+                <Setter Property="TextElement.Foreground" Value="#1E8A4C"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Child.Text, RelativeSource={RelativeSource Self}}" Value="مدفوعة">
+                <Setter Property="Background" Value="#E3F6EC"/>
+                <Setter Property="TextElement.Foreground" Value="#1E8A4C"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Child.Text, RelativeSource={RelativeSource Self}}" Value="مجهزة">
+                <Setter Property="Background" Value="#E6F0FC"/>
+                <Setter Property="TextElement.Foreground" Value="#2478D4"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Child.Text, RelativeSource={RelativeSource Self}}" Value="Prepared">
+                <Setter Property="Background" Value="#E6F0FC"/>
+                <Setter Property="TextElement.Foreground" Value="#2478D4"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Child.Text, RelativeSource={RelativeSource Self}}" Value="جاهزة للإرسال">
+                <Setter Property="Background" Value="#E6F0FC"/>
+                <Setter Property="TextElement.Foreground" Value="#2478D4"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Child.Text, RelativeSource={RelativeSource Self}}" Value="Ready for submission">
+                <Setter Property="Background" Value="#E6F0FC"/>
+                <Setter Property="TextElement.Foreground" Value="#2478D4"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Child.Text, RelativeSource={RelativeSource Self}}" Value="مرسلة">
+                <Setter Property="Background" Value="#E6F0FC"/>
+                <Setter Property="TextElement.Foreground" Value="#2478D4"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Child.Text, RelativeSource={RelativeSource Self}}" Value="قيد المراجعة">
+                <Setter Property="Background" Value="#FFF4DB"/>
+                <Setter Property="TextElement.Foreground" Value="#9A6B00"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Child.Text, RelativeSource={RelativeSource Self}}" Value="Under review">
+                <Setter Property="Background" Value="#FFF4DB"/>
+                <Setter Property="TextElement.Foreground" Value="#9A6B00"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Child.Text, RelativeSource={RelativeSource Self}}" Value="معتمدة جزئياً">
+                <Setter Property="Background" Value="#FFF4DB"/>
+                <Setter Property="TextElement.Foreground" Value="#9A6B00"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Child.Text, RelativeSource={RelativeSource Self}}" Value="Partially approved">
+                <Setter Property="Background" Value="#FFF4DB"/>
+                <Setter Property="TextElement.Foreground" Value="#9A6B00"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Child.Text, RelativeSource={RelativeSource Self}}" Value="مدفوعة جزئياً">
+                <Setter Property="Background" Value="#FFF4DB"/>
+                <Setter Property="TextElement.Foreground" Value="#9A6B00"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Child.Text, RelativeSource={RelativeSource Self}}" Value="Partially paid">
+                <Setter Property="Background" Value="#FFF4DB"/>
+                <Setter Property="TextElement.Foreground" Value="#9A6B00"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Child.Text, RelativeSource={RelativeSource Self}}" Value="مسددة جزئياً">
+                <Setter Property="Background" Value="#FFF4DB"/>
+                <Setter Property="TextElement.Foreground" Value="#9A6B00"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Child.Text, RelativeSource={RelativeSource Self}}" Value="Partially settled">
+                <Setter Property="Background" Value="#FFF4DB"/>
+                <Setter Property="TextElement.Foreground" Value="#9A6B00"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Child.Text, RelativeSource={RelativeSource Self}}" Value="منتهي">
+                <Setter Property="Background" Value="#FDE8E8"/>
+                <Setter Property="TextElement.Foreground" Value="#C62828"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Child.Text, RelativeSource={RelativeSource Self}}" Value="Expired">
+                <Setter Property="Background" Value="#FDE8E8"/>
+                <Setter Property="TextElement.Foreground" Value="#C62828"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Child.Text, RelativeSource={RelativeSource Self}}" Value="غير نشط">
+                <Setter Property="Background" Value="#ECEFF1"/>
+                <Setter Property="TextElement.Foreground" Value="#6B7680"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Child.Text, RelativeSource={RelativeSource Self}}" Value="Inactive">
+                <Setter Property="Background" Value="#ECEFF1"/>
+                <Setter Property="TextElement.Foreground" Value="#6B7680"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Child.Text, RelativeSource={RelativeSource Self}}" Value="مغلقة">
+                <Setter Property="Background" Value="#ECEFF1"/>
+                <Setter Property="TextElement.Foreground" Value="#6B7680"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Child.Text, RelativeSource={RelativeSource Self}}" Value="Closed">
+                <Setter Property="Background" Value="#ECEFF1"/>
+                <Setter Property="TextElement.Foreground" Value="#6B7680"/>
+            </DataTrigger>
         </Style.Triggers>
     </Style>
 

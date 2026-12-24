@@ -13,6 +13,8 @@ namespace RaccoonWarehouse.Reports
     public partial class MaterialMovementsReport : Window
     {
         private readonly IStockReportService _stockReportService;
+        private RaccoonWarehouse.Helpers.ReportBarcodeFilter? _barcodeFilter;
+        private RaccoonWarehouse.Helpers.ReportBarcodeFilter BarcodeFilter => _barcodeFilter ??= new RaccoonWarehouse.Helpers.ReportBarcodeFilter(_stockReportService);
         private List<StockAdjustmentRowDto> _allRows = new();
         private bool _isReady;
 
@@ -65,11 +67,12 @@ namespace RaccoonWarehouse.Reports
             var type = (AdjustmentTypeComboBox.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? string.Empty;
             var nameParts = ProductNameTextBox.Text.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
             var barcode = BarcodeTextBox.Text.Trim();
+            BarcodeFilter.EnsureCurrent(barcode, ApplyLocalFilters);
 
             var rows = _allRows.Where(row =>
                     (type.Length == 0 || string.Equals(row.AdjustmentType, type, StringComparison.OrdinalIgnoreCase))
                     && (nameParts.Length == 0 || nameParts.All(part => (row.ProductName ?? string.Empty).Contains(part, StringComparison.CurrentCultureIgnoreCase)))
-                    && (barcode.Length == 0 || (row.ITEMCODE ?? string.Empty).Contains(barcode, StringComparison.OrdinalIgnoreCase)))
+                    && BarcodeFilter.Matches(barcode, row.ProductId, row.ITEMCODE))
                 .ToList();
 
             MaterialMovementsGrid.ItemsSource = rows;

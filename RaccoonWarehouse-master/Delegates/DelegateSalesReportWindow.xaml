@@ -13,7 +13,7 @@
                 <TextBlock Text="مبيعات المندوبين التفصيلية" FontSize="26" FontWeight="Bold" Foreground="{StaticResource AppTextBrush}"/>
                 <Button help:HelpIcon.Text="يعرض كل فاتورة بيع أو مرتجع مسجّلة باسم مندوب خلال الفترة، سواء صدرت من طلبية تلفون أو من نقطة البيع مباشرة.&#x0a;المرتجعات تظهر بقيمة سالبة، والصافي في الأسفل = المبيعات ناقص المرتجعات.&#x0a;هذا الصافي هو نفسه الذي يُحسب عليه تحقيق الهدف وعمولة المبيعات في شاشة الأداء والعمولات.&#x0a;فواتير المندوبين من التلفون تكون آجلة دائماً؛ النقد يدخل كتحصيل ويظهر في شاشة التحصيلات والعهدة. التقرير للعرض فقط."/>
             </StackPanel>
-            <TextBlock Margin="0,4,0,0" Foreground="{StaticResource AppMutedTextBrush}" TextWrapping="Wrap" Text="فواتير البيع والمرتجع المسجّلة على المندوبين خلال الفترة. للعرض فقط."/>
+            <TextBlock Margin="0,4,0,0" Foreground="{StaticResource AppMutedTextBrush}" TextWrapping="Wrap" Text="فواتير البيع والمرتجع المسجّلة على المندوبين خلال الفترة. للعرض فقط. انقر مرتين على أي فاتورة لفتح تفاصيلها."/>
         </StackPanel>
 
         <WrapPanel Grid.Row="1" Margin="0,0,0,10">
@@ -25,7 +25,7 @@
         </WrapPanel>
 
         <Border Grid.Row="2" Style="{StaticResource AppCardBorderStyle}" Padding="10">
-            <DataGrid x:Name="ReportGrid" AutoGenerateColumns="False" IsReadOnly="True" Style="{StaticResource AppModernDataGridStyle}">
+            <DataGrid x:Name="ReportGrid" AutoGenerateColumns="False" IsReadOnly="True" Style="{StaticResource AppModernDataGridStyle}" MouseDoubleClick="ReportGrid_MouseDoubleClick">
                 <DataGrid.Columns>
                     <DataGridTextColumn Header="التاريخ" Binding="{Binding CreatedDate, StringFormat='yyyy-MM-dd hh:mm tt'}" Width="1.3*"/>
                     <DataGridTextColumn Header="رقم الفاتورة" Binding="{Binding InvoiceNumber}" Width="*"/>

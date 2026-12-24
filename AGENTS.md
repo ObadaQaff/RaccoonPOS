@@ -3,6 +3,11 @@
 ## Scope
 These instructions apply to the repository rooted at `C:\Users\obadaqafisheh\source\repos\ROCCOPOS`.
 
+## Project Location (مكان المشروع)
+- The user opens, builds and runs ROCCOPOS on Windows from `C:\Users\obadaqafisheh\source\repos\ROCCOPOS`. Never use or mention `Z:` for this project; building from `Z:` was abandoned.
+- An assistant running on the Mac edits `~/source/repos/ROCCOPOS` (git lives there) and, after every applied change, sends it to `C:` with `python3 ~/roccopos-sync-to-vm.py` (`--dry` first to review the list). A change is not done until the sync reports all files verified.
+- The sync is one-way (Mac to `C:`) and overwrites edits made directly in Visual Studio. If the user says they edited on `C:`, bring that edit to the Mac copy first.
+
 ## Workflow Rules
 - قبل استخدام أي أداة، اذكر اسمها وسبب استخدامها، وانتظر موافقتي. استخدم أقل عدد من الأدوات والاستدعاءات اللازمة للمهمة.
 - لا تشغّل Build للتحقق الروتيني بعد التعديلات. أنا أشغّله، وإذا ظهر خطأ أرسله لك. شغّل Build فقط بطلب صريح مني.

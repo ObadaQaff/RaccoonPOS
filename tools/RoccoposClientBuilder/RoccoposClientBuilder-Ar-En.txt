@@ -20,7 +20,7 @@ ROCCOPOS Client Builder
 RoccoposClientBuilder.exe --source "مسار المشروع" --connection-string "Connection String" --client-name "اسم العميل" --logo "مسار الشعار"
 
 مثال:
-RoccoposClientBuilder.exe --source "C:\Users\obadaqafisheh\source\repos\ROCCOPOS" --connection-string "ضع الاتصال هنا" --client-name "Test Pharmacy" --logo "C:\logos\logo.jpg"
+RoccoposClientBuilder.exe --source "Z:\source\repos\ROCCOPOS" --connection-string "ضع الاتصال هنا" --client-name "Test Pharmacy" --logo "C:\logos\logo.jpg"
 
 ملاحظات:
 - لا تستخدم قاعدة الإنتاج أثناء الاختبار.

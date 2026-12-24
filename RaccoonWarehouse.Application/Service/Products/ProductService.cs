@@ -11,6 +11,7 @@ using RaccoonWarehouse.Domain.Products;
 using RaccoonWarehouse.Domain.Products.DTOs;
 using RaccoonWarehouse.Domain.ProductUnits;
 using RaccoonWarehouse.Domain.ProductUnits.DTOs;
+using RaccoonWarehouse.Domain.StockLots;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -337,6 +338,22 @@ namespace RaccoonWarehouse.Application.Service.Products
                     unit.AlternateBarcode = unitBarcodes.FirstOrDefault();
                     unit.SalePrice = unitDto.SalePrice;
                     unit.PurchasePrice = unitDto.PurchasePrice;
+                    if (unit.QuantityPerUnit != unitDto.QuantityPerUnit && unitDto.QuantityPerUnit > 0m)
+                    {
+                        // The unit's lots keep the same number of units; only their base quantity
+                        // follows the new factor. A lot left on an older factor is not touched here.
+                        var previousFactor = unit.QuantityPerUnit;
+                        var unitLots = await _uow.GetRepository<StockLot>().GetAllAsQueryable()
+                            .Where(lot => lot.ProductUnitId == unit.Id && lot.QuantityPerUnitSnapshot == previousFactor)
+                            .ToListAsync();
+                        foreach (var lot in unitLots)
+                        {
+                            lot.QuantityPerUnitSnapshot = unitDto.QuantityPerUnit;
+                            lot.BaseQuantity = lot.Quantity * unitDto.QuantityPerUnit;
+                            lot.RemainingBaseQuantity = lot.RemainingQuantity * unitDto.QuantityPerUnit;
+                            lot.UpdatedDate = DateTime.Now;
+                        }
+                    }
                     unit.QuantityPerUnit = unitDto.QuantityPerUnit;
                     unit.AllowFractionalSale = unitDto.AllowFractionalSale;
                     unit.FractionalPartsPerUnit = unitDto.FractionalPartsPerUnit;

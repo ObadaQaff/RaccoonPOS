@@ -1,0 +1,50 @@
+<Window x:Class="RaccoonWarehouse.Insurance.InsuranceReportWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:help="clr-namespace:RaccoonWarehouse.Helpers"
+        Title="تقارير التأمين" Width="1300" Height="800" MinWidth="980" MinHeight="600"
+        Background="{StaticResource Doc.PageBackground}" WindowStartupLocation="CenterScreen"
+        Loaded="Window_Loaded">
+    <Grid>
+        <Grid.RowDefinitions><RowDefinition Height="64"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+
+        <!-- HEADER -->
+        <Border Grid.Row="0" Style="{StaticResource Doc.HeaderBar}">
+            <StackPanel VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal"><TextBlock x:Name="TitleText" Style="{StaticResource Doc.ReportHeaderTitle}"/><Button x:Name="ReportHelpButton"/></StackPanel>
+                <TextBlock x:Name="SubtitleText" Style="{StaticResource Doc.ReportHeaderSubtitle}"/>
+            </StackPanel>
+        </Border>
+
+        <!-- CONTENT -->
+        <Grid Grid.Row="1" Margin="24,16,24,0">
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <Border Grid.Row="0" Style="{StaticResource Doc.Card}">
+                <WrapPanel>
+                    <StackPanel Width="300" Margin="0,0,12,0"><TextBlock Text="شركة التأمين" Style="{StaticResource Doc.FieldLabel}"/><ComboBox x:Name="CompanyFilter" Style="{StaticResource Doc.ComboBox}" IsEditable="True" IsTextSearchEnabled="False" StaysOpenOnEdit="True" DisplayMemberPath="Name"/></StackPanel>
+                    <StackPanel x:Name="PeriodPanel" Orientation="Horizontal">
+                        <StackPanel Width="160" Margin="0,0,12,0"><TextBlock Text="الفترة" Style="{StaticResource Doc.FieldLabel}"/><ComboBox x:Name="PeriodComboBox" Style="{StaticResource Doc.ComboBox}"/></StackPanel>
+                        <StackPanel Width="160" Margin="0,0,12,0"><TextBlock Text="من تاريخ" Style="{StaticResource Doc.FieldLabel}"/><DatePicker x:Name="FromPicker" Style="{StaticResource Doc.FilterDatePicker}"/></StackPanel>
+                        <StackPanel Width="160" Margin="0,0,12,0"><TextBlock Text="إلى تاريخ" Style="{StaticResource Doc.FieldLabel}"/><DatePicker x:Name="ToPicker" Style="{StaticResource Doc.FilterDatePicker}"/></StackPanel>
+                    </StackPanel>
+                    <Button Content="عرض" Height="38" Padding="14,0" VerticalAlignment="Bottom" Style="{StaticResource Doc.PrimaryButton}" Click="Show_Click"/>
+                    <Button VerticalAlignment="Bottom" Margin="8,0,8,8" help:HelpIcon.Text="اختر شركة أو (كل الشركات) والفترة، ثم اضغط (عرض).&#x0a;اضغط على عنوان أي عمود لترتيب الجدول حسبه.&#x0a;(طباعة / تصدير): للطباعة أو PDF أو Excel."/>
+                </WrapPanel>
+            </Border>
+            <Border Grid.Row="1" Style="{StaticResource Doc.Card}">
+                <Grid>
+                    <DataGrid x:Name="ReportGrid" Style="{StaticResource Doc.ReportGrid}" AutoGenerateColumns="False" CanUserAddRows="False" CanUserSortColumns="True" EnableRowVirtualization="True"/>
+                    <TextBlock Style="{StaticResource Doc.EmptyState}" Tag="{Binding ElementName=ReportGrid}" Text="لا توجد بيانات للفترة المحددة"/>
+                </Grid>
+            </Border>
+            <Border Grid.Row="2" Style="{StaticResource Doc.TotalsCard}">
+                <TextBlock x:Name="SummaryText" Style="{StaticResource Doc.ValueText}" TextWrapping="Wrap"/>
+            </Border>
+        </Grid>
+
+        <!-- ACTION BAR -->
+        <Border Grid.Row="2" Style="{StaticResource Doc.ActionBar}">
+            <Button Content="طباعة / تصدير" Tag="print" HorizontalAlignment="Left" Style="{StaticResource Doc.PrimaryButton}" Click="Export_Click"/>
+        </Border>
+    </Grid>
+</Window>

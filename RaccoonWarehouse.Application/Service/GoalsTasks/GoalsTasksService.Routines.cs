@@ -227,7 +227,7 @@ public sealed partial class GoalsTasksService
     }
 
     // Runs once a day per program, from the task lists. A failure never blocks the list; the manager can run it again by hand.
-    private async Task EnsureDailyAsync(CancellationToken ct)
+    public async Task EnsureDailyAsync(CancellationToken ct)
     {
         var today = DateTime.Today;
         if (_dailyDoneFor == today || !session.IsLoggedIn || !modules.IsEnabled(Area)) return;
@@ -275,6 +275,7 @@ public sealed partial class GoalsTasksService
             catch (WorkValidationException) { }
         }
         await RemindAsync(today, ct);
+        await GoalAlertsAsync(today, ct);
         return created;
     }
 
@@ -313,28 +314,65 @@ public sealed partial class GoalsTasksService
         return count;
     }
 
-    // Due tomorrow / overdue reminders for the assignee, at most one of each per task per day.
+    // One at a time until the transaction ends: several programs and the dashboard server reach this in the same minute,
+    // and the second must see the first one's rows.
+    private static async Task LockRemindersAsync(ApplicationDbContext db, CancellationToken ct)
+    {
+        if (db.Database.IsSqlServer())
+            await db.Database.ExecuteSqlRawAsync(
+                "DECLARE @rc int; EXEC @rc = sys.sp_getapplock @Resource='GoalsTasks.Reminders', @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=15000; IF @rc < 0 THROW 51000, 'Reminder lock unavailable', 1;", ct);
+    }
+
+    // Due tomorrow / today / overdue reminders for every assignee, at most one of each per task per day.
+    // A late task reminds daily for its first 3 days, then once a week. A new reminder replaces the unread older ones of the same task.
+    // The creator hears once that a task became late. The dashboard server sends the same ones when no POS is open (PosReminderStore): change both.
     private async Task RemindAsync(DateTime today, CancellationToken ct)
     {
         using var scope = scopes.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        await using var transaction = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
+        await LockRemindersAsync(db, ct);
         var tomorrow = today.AddDays(1);
         var since = today.ToUniversalTime();
         var due = await db.Set<WorkTask>().AsNoTracking()
-            .Where(x => x.Status != WorkStatus.Done && x.Status != WorkStatus.Cancelled && x.DueDate != null && x.DueDate <= tomorrow
-                && x.AssignedEmployee!.UserId != null && x.AssignedEmployee.Status == EmployeeStatus.Active)
-            .Select(x => new { x.Id, x.DueDate, UserId = x.AssignedEmployee!.UserId!.Value }).ToListAsync(ct);
+            .Where(x => x.Status != WorkStatus.Done && x.Status != WorkStatus.Cancelled && x.DueDate != null && x.DueDate <= tomorrow)
+            .Select(x => new
+            {
+                x.Id, x.DueDate,
+                First = x.AssignedEmployee!.Status == EmployeeStatus.Active ? x.AssignedEmployee.UserId : null,
+                Others = x.Assignees.Where(a => a.Employee!.Status == EmployeeStatus.Active).Select(a => a.Employee!.UserId).ToList(),
+                Creator = db.Set<WorkTaskEntry>().Where(e => e.TaskId == x.Id && e.Kind == WorkEntryKind.Activity && e.Text == "TaskCreated")
+                    .OrderBy(e => e.Id).Select(e => (int?)e.AuthorUserId).FirstOrDefault()
+            }).ToListAsync(ct);
         if (due.Count == 0) return;
         var ids = due.Select(x => x.Id).ToList();
+        var weekAgo = today.AddDays(-6).ToUniversalTime();
         var sent = await db.Set<WorkTaskNotification>().AsNoTracking()
-            .Where(x => ids.Contains(x.TaskId) && x.CreatedDate >= since && (x.Message == "TaskDueSoon" || x.Message == "TaskOverdue"))
-            .Select(x => new { x.TaskId, x.RecipientUserId, x.Message }).ToListAsync(ct);
+            .Where(x => ids.Contains(x.TaskId) && (x.Message == "TaskLate"
+                || (x.CreatedDate >= weekAgo && (x.Message == "TaskDueSoon" || x.Message == "TaskDueToday" || x.Message == "TaskOverdue"))))
+            .Select(x => new { x.TaskId, x.RecipientUserId, x.Message, x.CreatedDate }).ToListAsync(ct);
+        var unread = await db.Set<WorkTaskNotification>()
+            .Where(x => ids.Contains(x.TaskId) && !x.IsRead && (x.Message == "TaskDueSoon" || x.Message == "TaskDueToday" || x.Message == "TaskOverdue"))
+            .ToListAsync(ct);
+        void Add(int taskId, int userId, string message, DateTime notBefore)
+        {
+            if (sent.Any(x => x.TaskId == taskId && x.RecipientUserId == userId && x.Message == message && x.CreatedDate >= notBefore)) return;
+            if (message != "TaskLate")
+                foreach (var old in unread.Where(x => x.TaskId == taskId && x.RecipientUserId == userId)) { old.IsRead = true; old.UpdatedDate = DateTime.UtcNow; }
+            db.Set<WorkTaskNotification>().Add(new() { TaskId = taskId, RecipientUserId = userId, Message = message, CreatedDate = DateTime.UtcNow, UpdatedDate = DateTime.UtcNow });
+        }
         foreach (var task in due)
         {
-            var message = task.DueDate!.Value.Date < today ? "TaskOverdue" : task.DueDate.Value.Date == tomorrow ? "TaskDueSoon" : null;
-            if (message == null || sent.Any(x => x.TaskId == task.Id && x.RecipientUserId == task.UserId && x.Message == message)) continue;
-            db.Set<WorkTaskNotification>().Add(new() { TaskId = task.Id, RecipientUserId = task.UserId, Message = message, CreatedDate = DateTime.UtcNow, UpdatedDate = DateTime.UtcNow });
+            var dueDay = task.DueDate!.Value.Date;
+            var message = dueDay < today ? "TaskOverdue" : dueDay == today ? "TaskDueToday" : "TaskDueSoon";
+            var assignees = task.Others.Append(task.First).OfType<int>().Distinct().ToList();
+            var notBefore = dueDay < today.AddDays(-3) ? weekAgo : since;
+            foreach (var userId in assignees) Add(task.Id, userId, message, notBefore);
+            // Only tasks that became late in the last week, so old ones do not all arrive on the first day. A new due date counts again.
+            if (dueDay < today && dueDay >= today.AddDays(-7) && task.Creator is int creator && !assignees.Contains(creator))
+                Add(task.Id, creator, "TaskLate", dueDay.AddDays(1).ToUniversalTime());
         }
         await Commit(db, ct);
+        if (transaction != null) await transaction.CommitAsync(ct);
     }
 
     // ---------------- Performance report ----------------

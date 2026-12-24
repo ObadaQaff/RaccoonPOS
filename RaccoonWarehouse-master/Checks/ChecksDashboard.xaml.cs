@@ -1,7 +1,9 @@
 using RaccoonWarehouse.Application.Service.Accounting;
 using RaccoonWarehouse.Application.Service.Checks;
+using RaccoonWarehouse.Application.Service.Notifications;
 using RaccoonWarehouse.Domain.Checks.DTOs;
 using RaccoonWarehouse.Domain.Enums;
+using RaccoonWarehouse.Domain.Notifications;
 using RaccoonWarehouse.Core.Interface;
 using RaccoonWarehouse.Data;
 using RaccoonWarehouse.Domain.Accounting.JournalEntries.DTOs;
@@ -41,6 +43,17 @@ namespace RaccoonWarehouse
             public string Display { get; init; } = string.Empty;
         }
 
+        private sealed class DueCard
+        {
+            public string Key { get; init; } = string.Empty;
+            public string Title { get; init; } = string.Empty;
+            public int Count { get; init; }
+            public string IssuedText { get; init; } = string.Empty;
+            public string ReceivedText { get; init; } = string.Empty;
+            public string Accent { get; init; } = "#087BA8";
+            public bool IsSelected { get; init; }
+        }
+
         private sealed class CheckDashboardRow
             : INotifyPropertyChanged
         {
@@ -61,6 +74,24 @@ namespace RaccoonWarehouse
                 else if (check.StockDocument?.SupplierId is int stockSupplierId)
                     SetParty(stockSupplierId, "supplier", userNames);
             }
+
+            public bool IsIssued => CheckWorkflow.IsIssued(
+                _check.Invoice?.InvoiceType, _check.Voucher?.VoucherType, _check.StockDocument?.Type);
+            public string DirectionKey => IsIssued ? "issued" : "received";
+            public string DirectionText => IsIssued ? UiText.T("صادر", "Issued") : UiText.T("وارد", "Received");
+
+            public CheckDueGroup DueGroup => CheckReminderRules.IsFollowedUp(_check.Invoice?.InvoiceType, _check.Invoice?.Status)
+                ? CheckReminderRules.GetDueGroup(Status, DueDate, DateTime.Today)
+                : CheckDueGroup.None;
+            public string DueKey => DueGroup.ToString();
+            public string RemainingText => DueGroup switch
+            {
+                CheckDueGroup.None => "-",
+                CheckDueGroup.UnderCollection => UiText.T("تحت التحصيل", "Under collection"),
+                CheckDueGroup.Today => UiText.T("اليوم", "Today"),
+                CheckDueGroup.Overdue => UiText.T("متأخر ", "Late ") + CheckHelpTexts.Days((DateTime.Today - DueDate.Date).Days),
+                _ => UiText.T("بعد ", "In ") + CheckHelpTexts.Days((DueDate.Date - DateTime.Today).Days)
+            };
 
             public int? PartyUserId { get; private set; }
             public string PartyName { get; private set; } = "-";
@@ -121,6 +152,8 @@ namespace RaccoonWarehouse
                     OnPropertyChanged(nameof(Status));
                     OnPropertyChanged(nameof(StatusKey));
                     OnPropertyChanged(nameof(StatusText));
+                    OnPropertyChanged(nameof(DueKey));
+                    OnPropertyChanged(nameof(RemainingText));
                 }
             }
 
@@ -181,6 +214,11 @@ namespace RaccoonWarehouse
         private bool _isLoaded;
         private bool _isRefreshingPartyFilter;
         private string _partyNameSearch = string.Empty;
+        private string _dueCardKey = "all";
+        private HashSet<int>? _onlyCheckIds;
+
+        /// <summary>Raised after a check is edited or changes status, so the reminders badge can refresh.</summary>
+        public static event EventHandler? ChecksChanged;
 
         public ChecksDashboard(
             ICheckService checkService,
@@ -234,6 +272,14 @@ namespace RaccoonWarehouse
             };
             StatusFilter.SelectedIndex = 0;
 
+            DirectionFilter.ItemsSource = new[]
+            {
+                new FilterOption { Key = "all", Display = UiText.T("الكل", "All") },
+                new FilterOption { Key = "issued", Display = UiText.T("صادر", "Issued") },
+                new FilterOption { Key = "received", Display = UiText.T("وارد", "Received") }
+            };
+            DirectionFilter.SelectedIndex = 0;
+
             SourceFilter.ItemsSource = new[]
             {
                 new FilterOption { Key = "all", Display = UiText.T("الكل", "All") },
@@ -273,9 +319,11 @@ namespace RaccoonWarehouse
 
             _checks.Clear();
             _checks.AddRange(result.Data
-                .OrderByDescending(x => x.DueDate)
-                .ThenByDescending(x => x.Id)
-                .Select(x => new CheckDashboardRow(x, userNames)));
+                .Select(x => new CheckDashboardRow(x, userNames))
+                // Open checks first, nearest due date on top; closed checks after them, newest first.
+                .OrderBy(x => x.DueGroup == CheckDueGroup.None)
+                .ThenBy(x => x.DueGroup == CheckDueGroup.None ? -x.DueDate.Ticks : x.DueDate.Ticks)
+                .ThenByDescending(x => x.Id));
 
             RefreshPartyFilterOptions();
 
@@ -291,12 +339,24 @@ namespace RaccoonWarehouse
         {
             UiText.ApplyTranslations(this);
             PartyTypeColumn.Header = UiText.T("نوع الجهة", "Party type");
-            PartyNameColumn.Header = UiText.T("المستخدم", "User");
+            PartyNameColumn.Header = UiText.T("الجهة", "Party");
+            DirectionColumn.Header = UiText.T("الاتجاه", "Direction");
+            RemainingColumn.Header = UiText.T("المتبقي", "Remaining");
         }
 
         private bool FilterChecks(object item)
         {
             if (item is not CheckDashboardRow row)
+                return false;
+
+            if (_onlyCheckIds != null && !_onlyCheckIds.Contains(row.Id))
+                return false;
+
+            if (_dueCardKey != "all" && row.DueKey != _dueCardKey)
+                return false;
+
+            if (DirectionFilter.SelectedItem is FilterOption directionFilter && directionFilter.Key != "all"
+                && row.DirectionKey != directionFilter.Key)
                 return false;
 
             var search = SearchBox.Text?.Trim() ?? string.Empty;
@@ -408,17 +468,97 @@ namespace RaccoonWarehouse
 
         private void UpdateCounters()
         {
-            TotalChecksText.Text = _checks.Count.ToString();
-            VisibleChecksText.Text = _checksView?.Cast<object>().Count().ToString() ?? "0";
-            DueChecksText.Text = _checksView?.Cast<CheckDashboardRow>()
-                .Count(x => x.Status is CheckStatus.Pending or CheckStatus.Deposited)
-                .ToString() ?? "0";
+            var visible = _checksView?.Cast<CheckDashboardRow>().ToList() ?? new List<CheckDashboardRow>();
+            var issued = visible.Where(x => x.IsIssued).Sum(x => x.Amount);
+            var received = visible.Where(x => !x.IsIssued).Sum(x => x.Amount);
+            ResultsText.Text = UiText.T(
+                $"المعروض: {visible.Count} من {_checks.Count} | صادر: {issued:N3} | وارد: {received:N3}",
+                $"Showing {visible.Count} of {_checks.Count} | Issued: {issued:N3} | Received: {received:N3}");
+            RefreshDueCards();
+            UpdateActionButtons();
         }
+
+        private void RefreshDueCards()
+        {
+            DueCard Card(string key, string title, string accent, Func<CheckDashboardRow, bool> matches)
+            {
+                var rows = _checks.Where(matches).ToList();
+                return new DueCard
+                {
+                    Key = key,
+                    Title = title,
+                    Accent = accent,
+                    Count = rows.Count,
+                    IssuedText = UiText.T("صادر: ", "Issued: ") + rows.Where(x => x.IsIssued).Sum(x => x.Amount).ToString("N3"),
+                    ReceivedText = UiText.T("وارد: ", "Received: ") + rows.Where(x => !x.IsIssued).Sum(x => x.Amount).ToString("N3"),
+                    IsSelected = _onlyCheckIds == null && _dueCardKey == key
+                };
+            }
+
+            DueCards.ItemsSource = new[]
+            {
+                Card(nameof(CheckDueGroup.Overdue), UiText.T("متأخرة", "Overdue"), "#B32424", x => x.DueGroup == CheckDueGroup.Overdue),
+                Card(nameof(CheckDueGroup.Today), UiText.T("تستحق اليوم", "Due today"), "#C18D00", x => x.DueGroup == CheckDueGroup.Today),
+                Card(nameof(CheckDueGroup.Next7Days), UiText.T("خلال 7 أيام", "Next 7 days"), "#087BA8", x => x.DueGroup == CheckDueGroup.Next7Days),
+                Card(nameof(CheckDueGroup.UnderCollection), UiText.T("تحت التحصيل", "Under collection"), "#5B2BE0", x => x.DueGroup == CheckDueGroup.UnderCollection),
+                Card("all", UiText.T("كل المفتوحة (عرض الكل)", "All open (show all)"), "#087E72", x => x.DueGroup != CheckDueGroup.None)
+            };
+        }
+
+        private void DueCard_Click(object sender, RoutedEventArgs e)
+        {
+            if ((sender as FrameworkElement)?.DataContext is not DueCard card)
+                return;
+
+            _onlyCheckIds = null;
+            _dueCardKey = card.Key;
+            FilterChanged(sender, e);
+        }
+
+        /// <summary>Shows only the checks a reminder is about. Any card returns to the normal list.</summary>
+        public void ShowOnly(IReadOnlyCollection<int> checkIds)
+        {
+            _onlyCheckIds = new HashSet<int>(checkIds);
+            _dueCardKey = "all";
+            _checksView?.Refresh();
+            UpdateCounters();
+        }
+
+        private void ChecksGrid_SelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateActionButtons();
+
+        private void UpdateActionButtons()
+        {
+            var row = ChecksGrid.SelectedItem as CheckDashboardRow;
+            bool Allowed(CheckStatus target) => row != null
+                && CheckWorkflow.Validate(row.IsIssued, row.Status, target) == CheckRuleError.None;
+
+            DepositBtn.IsEnabled = Allowed(CheckStatus.Deposited);
+            ClearBtn.IsEnabled = Allowed(CheckStatus.Cleared);
+            BounceBtn.IsEnabled = Allowed(CheckStatus.Bounced);
+            CancelCheckBtn.IsEnabled = Allowed(CheckStatus.Cancelled);
+            EditBtn.IsEnabled = row != null;
+            OpenSourceBtn.IsEnabled = row?.CanOpenSource == true;
+        }
+
+        private async void DepositBtn_Click(object sender, RoutedEventArgs e) => await ChangeCheckStatusAsync(CheckStatus.Deposited);
+        private async void ClearBtn_Click(object sender, RoutedEventArgs e) => await ChangeCheckStatusAsync(CheckStatus.Cleared);
+        private async void BounceBtn_Click(object sender, RoutedEventArgs e) => await ChangeCheckStatusAsync(CheckStatus.Bounced);
+        private async void CancelCheckBtn_Click(object sender, RoutedEventArgs e) => await ChangeCheckStatusAsync(CheckStatus.Cancelled);
+        private async void EditBtn_Click(object sender, RoutedEventArgs e) => await EditSelectedCheckAsync();
 
         private void ApplyHelpTexts()
         {
             SearchLabel.Text = UiText.T("بحث", "Search");
             StatusFilterLabel.Text = UiText.T("الحالة", "Status");
+            DirectionFilterLabel.Text = UiText.T("الاتجاه", "Direction");
+            DepositBtn.Content = UiText.T("إيداع", "Deposit");
+            ClearBtn.Content = UiText.T("تصفية", "Clear");
+            BounceBtn.Content = UiText.T("راجع", "Bounced");
+            CancelCheckBtn.Content = UiText.T("إلغاء الشيك", "Cancel check");
+            EditBtn.Content = UiText.T("تعديل", "Edit");
+            OpenSourceBtn.Content = UiText.T("فتح المصدر", "Open source");
+            RefreshBtn.Content = UiText.T("تحديث", "Refresh");
+            BackBtn.Content = UiText.T("عودة", "Back");
             SourceFilterLabel.Text = UiText.T("المصدر", "Source");
             PartyTypeFilterLabel.Text = UiText.T("نوع الجهة", "Party type");
             PartyFilterLabel.Text = UiText.T("الجهة", "Party");
@@ -516,8 +656,16 @@ namespace RaccoonWarehouse
                     return;
                 }
 
+                // Whoever marks the check as bounced already knows: stored as read, so it is not shown to them.
+                if (targetStatus == CheckStatus.Bounced)
+                    await ((App)System.Windows.Application.Current).ServiceProvider.GetRequiredService<IUserNotificationService>().AddOwnAsync(
+                        NotificationCategories.Checks, "CheckBounced",
+                        DocumentNotificationService.BouncedTitle(preview.CheckNumber, preview.BankName, preview.Amount),
+                        selectedRow.Id, DocumentNotificationService.BouncedKey(selectedRow.Id), isRead: true);
+
                 selectedRow.Status = targetStatus;
                 await LoadChecksAsync();
+                ChecksChanged?.Invoke(this, EventArgs.Empty);
             }
             catch (Exception ex)
             {
@@ -588,6 +736,7 @@ namespace RaccoonWarehouse
                 }
 
                 await LoadChecksAsync();
+                ChecksChanged?.Invoke(this, EventArgs.Empty);
             }
             catch (Exception ex)
             {

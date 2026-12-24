@@ -6,10 +6,14 @@ public sealed class InsuranceDashboardActionHandler : IDashboardActionHandler
 {
 public InsuranceDashboardActionHandler() { }
 
-    public bool CanHandle(string actionKey) => actionKey is "Insurance.Companies" or "Insurance.Claims" or "Insurance.Settlements" or "Insurance.Setup";
+    public bool CanHandle(string actionKey) => actionKey is "Insurance.Companies" or "Insurance.Claims" or "Insurance.Settlements" or "Insurance.Setup"
+        || InsuranceReportKeys.IsReport(actionKey);
 
     public async Task ExecuteAsync(string actionKey, DashboardActionContext context)
-    {if (actionKey == "Insurance.Companies")
+    {
+        if (InsuranceReportKeys.IsReport(actionKey))
+            WindowManager.Show<InsuranceReportWindow>(init: window => window.ShowReport(actionKey));
+        else if (actionKey == "Insurance.Companies")
             WindowManager.Show<InsuranceCompaniesWindow>();
         else if (actionKey == "Insurance.Claims")
             WindowManager.Show<InsuranceClaimsWindow>();

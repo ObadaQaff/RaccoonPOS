@@ -64,7 +64,7 @@ public partial class EmployeeWorkspacePanel : UserControl
         PosOpenText.Text = UiText.T("افتح شاشة البيع", "Open point of sale");
         PosKicker.Text = UiText.T("نقطة البيع", "POINT OF SALE");
         TasksTitle.Text = UiText.T("إدارة مهامي", "Manage my tasks");
-        PurchasingTitle.Text = UiText.T("إدارة المشتريات", "Purchasing");
+        PurchasingTitle.Text = UiText.T("العمليات والتقارير", "Operations & Reports");
         TasksSubtitle.Text = UiText.T("رتّب أولوياتك وتابع إنجازك", "Organize priorities and track your work");
         ProfileTitle.Text = UiText.T("ملفي الشخصي", "My profile");
         ProfileSubtitle.Text = UiText.T("بياناتك وكل ما يخص حسابك", "Your details and account information");

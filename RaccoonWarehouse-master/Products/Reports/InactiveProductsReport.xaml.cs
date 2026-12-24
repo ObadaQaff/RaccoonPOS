@@ -14,6 +14,8 @@ namespace RaccoonWarehouse.Products.Reports
     public partial class InactiveProductsReport : Window
     {
         private readonly IStockReportService _reportService;
+        private RaccoonWarehouse.Helpers.ReportBarcodeFilter? _barcodeFilter;
+        private RaccoonWarehouse.Helpers.ReportBarcodeFilter BarcodeFilter => _barcodeFilter ??= new RaccoonWarehouse.Helpers.ReportBarcodeFilter(_reportService);
         private List<InactiveProductRowDto> _allRows = new();
         private bool _isReady;
 
@@ -58,10 +60,11 @@ namespace RaccoonWarehouse.Products.Reports
         {
             var nameParts = ProductNameTextBox.Text.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
             var barcode = BarcodeTextBox.Text.Trim();
+            BarcodeFilter.EnsureCurrent(barcode, ApplyLocalFilters);
 
             var rows = _allRows.Where(row =>
                     (nameParts.Length == 0 || nameParts.All(part => (row.ProductName ?? string.Empty).Contains(part, StringComparison.CurrentCultureIgnoreCase)))
-                    && (barcode.Length == 0 || (row.ITEMCODE ?? string.Empty).Contains(barcode, StringComparison.OrdinalIgnoreCase)))
+                    && BarcodeFilter.Matches(barcode, row.ProductId, row.ITEMCODE))
                 .ToList();
 
             InactiveGrid.ItemsSource = rows;

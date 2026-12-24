@@ -19,6 +19,8 @@ namespace RaccoonWarehouse.Reports
     {
         private readonly IStockReportService _stockReportService;
         private readonly IUserService _userService;
+        private RaccoonWarehouse.Helpers.ReportBarcodeFilter? _barcodeFilter;
+        private RaccoonWarehouse.Helpers.ReportBarcodeFilter BarcodeFilter => _barcodeFilter ??= new RaccoonWarehouse.Helpers.ReportBarcodeFilter(_stockReportService);
         private List<StockVarianceRowDto> _allRows = new();
         private bool _isReady;
 
@@ -64,6 +66,7 @@ namespace RaccoonWarehouse.Reports
         private void ApplyFilters()
         {
             var search = SearchTextBox?.Text?.Trim();
+            BarcodeFilter.EnsureCurrent(search, ApplyFilters);
             var selectedSupplierId = SupplierFilter?.SelectedValue is int supplierId && supplierId > 0 ? supplierId : (int?)null;
             var hasQuantity = decimal.TryParse(QuantityFilterText?.Text?.Trim(), out var quantity);
             var comparison = (QuantityComparison?.SelectedItem as ComboBoxItem)?.Tag?.ToString();
@@ -71,7 +74,7 @@ namespace RaccoonWarehouse.Reports
             var rows = _allRows.Where(row =>
                 (string.IsNullOrWhiteSpace(search)
                     || (row.ProductName?.Contains(search, StringComparison.CurrentCultureIgnoreCase) ?? false)
-                    || row.ITEMCODE.Contains(search, StringComparison.CurrentCultureIgnoreCase))
+                    || BarcodeFilter.Matches(search, row.ProductId, row.ITEMCODE))
                 && (!selectedSupplierId.HasValue || row.SupplierId == selectedSupplierId.Value)
                 && (!hasQuantity || comparison == "all"
                     || comparison == "gt" && row.CurrentQuantity > quantity

@@ -38,6 +38,7 @@
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -45,21 +46,26 @@
                     </Grid.RowDefinitions>
 
                     <StackPanel Grid.Row="0" Grid.Column="0" Margin="6,0">
+                        <TextBlock Text="الفترة" Style="{StaticResource Doc.FieldLabel}"/>
+                        <ComboBox x:Name="PeriodComboBox" Style="{StaticResource Doc.ComboBox}"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Row="0" Grid.Column="1" Margin="6,0">
                         <TextBlock Text="من تاريخ" Style="{StaticResource Doc.FieldLabel}"/>
                         <DatePicker x:Name="FromDatePicker" Style="{StaticResource Doc.FilterDatePicker}"/>
                     </StackPanel>
 
-                    <StackPanel Grid.Row="0" Grid.Column="1" Margin="6,0">
+                    <StackPanel Grid.Row="0" Grid.Column="2" Margin="6,0">
                         <TextBlock Text="إلى تاريخ" Style="{StaticResource Doc.FieldLabel}"/>
                         <DatePicker x:Name="ToDatePicker" Style="{StaticResource Doc.FilterDatePicker}"/>
                     </StackPanel>
 
-                    <StackPanel Grid.Row="0" Grid.Column="2" Margin="6,0">
+                    <StackPanel Grid.Row="0" Grid.Column="3" Margin="6,0">
                         <TextBlock Text="نوع المستند" Style="{StaticResource Doc.FieldLabel}"/>
                         <ComboBox x:Name="MovementSourceComboBox" Style="{StaticResource Doc.ComboBox}"/>
                     </StackPanel>
 
-                    <StackPanel Grid.Row="0" Grid.Column="3" Margin="6,0">
+                    <StackPanel Grid.Row="0" Grid.Column="4" Margin="6,0">
                         <TextBlock Text="المورد" Style="{StaticResource Doc.FieldLabel}"/>
                         <ComboBox x:Name="SupplierComboBox" Style="{StaticResource Doc.ComboBox}"
                                   DisplayMemberPath="Name" SelectedValuePath="Id"
@@ -92,7 +98,7 @@
                                  ToolTip="ابحث بالباركود"/>
                     </StackPanel>
 
-                    <DockPanel Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="2" Margin="6,12,6,0" LastChildFill="False">
+                    <DockPanel Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="3" Margin="6,12,6,0" LastChildFill="False">
                         <CheckBox x:Name="IncludeInvoicesCheck"
                                   DockPanel.Dock="Right"
                                   Content="إدراج الفواتير"

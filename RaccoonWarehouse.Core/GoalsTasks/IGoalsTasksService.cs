@@ -18,8 +18,10 @@ public interface IGoalsTasksService
     Task<IReadOnlyList<TaskEntryView>> GetEntriesAsync(int taskId, CancellationToken ct = default);
     Task AddEntryAsync(int taskId, string text, string? fileName = null, byte[]? fileContent = null, CancellationToken ct = default);
     Task<byte[]> GetAttachmentAsync(int entryId, CancellationToken ct = default);
+    // The newest 100 unread ones.
     Task<IReadOnlyList<TaskNotificationView>> GetNotificationsAsync(CancellationToken ct = default);
-    Task MarkNotificationReadAsync(int id, CancellationToken ct = default);
+    // The current user's unread notifications of one task, or all of them when taskId is null.
+    Task MarkNotificationsReadAsync(int? taskId, CancellationToken ct = default);
     Task<IReadOnlyList<WorkTask>> GetSubtasksAsync(int parentTaskId, CancellationToken ct = default);
     // Checklist inside a task. Done / submit for review need every item ticked.
     Task<IReadOnlyList<ChecklistItemView>> GetChecklistAsync(int taskId, CancellationToken ct = default);

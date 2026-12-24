@@ -94,6 +94,18 @@ namespace RaccoonWarehouse.Application.Service.Invoices
 
                     var invoiceNumberExists = await invoiceRepo.GetAllAsQueryable()
                         .AnyAsync(invoice => invoice.InvoiceNumber == dto.InvoiceNumber);
+                    if (invoiceNumberExists && dto.IsPOS == true && dto.InvoiceType != InvoiceType.Purchase)
+                    {
+                        // POS numbers are auto-generated and not shown to the user: pick a free one instead of failing.
+                        for (var attempt = 0; attempt < 50 && invoiceNumberExists; attempt++)
+                        {
+                            var candidate = Random.Shared.Next(10000, 100000).ToString();
+                            invoiceNumberExists = await invoiceRepo.GetAllAsQueryable()
+                                .AnyAsync(invoice => invoice.InvoiceNumber == candidate);
+                            if (!invoiceNumberExists)
+                                dto.InvoiceNumber = candidate;
+                        }
+                    }
                     if (invoiceNumberExists)
                         return Result<InvoiceWriteDto>.Fail("Invoice number already exists / رقم الفاتورة موجود مسبقاً.");
                 }
@@ -953,6 +965,10 @@ namespace RaccoonWarehouse.Application.Service.Invoices
                 var completeUnits = 0m;
                 var remainderPieces = 0m;
                 var usesNormalizedRetailQuantity = isPos && invoiceType == InvoiceType.Sale && line.Quantity > 0m;
+                // A POS return line carries the stored W.PPP form of the sale it comes from, and the
+                // price the POS derived from the original invoice. Neither may be reinterpreted here.
+                var isPosReturnLine = isPos && line.Quantity < 0m &&
+                    invoiceType is InvoiceType.Return or InvoiceType.Exchange;
                 var isFractionalSaleLine = invoiceType is InvoiceType.Sale or InvoiceType.Return or InvoiceType.Exchange &&
                     unitFound &&
                     unit.AllowFractionalSale &&
@@ -960,14 +976,14 @@ namespace RaccoonWarehouse.Application.Service.Invoices
                     unit.FractionalPartsPerUnit == decimal.Truncate(unit.FractionalPartsPerUnit) &&
                     unit.FractionalSalePrice is > 0m &&
                     line.Quantity != decimal.Truncate(line.Quantity) &&
-                    (usesNormalizedRetailQuantity
+                    (usesNormalizedRetailQuantity || isPosReturnLine
                         ? ProductUnitService.TrySplitNormalizedRetailQuantity(
-                            line.Quantity, unit.FractionalPartsPerUnit, out completeUnits, out remainderPieces)
+                            Math.Abs(line.Quantity), unit.FractionalPartsPerUnit, out completeUnits, out remainderPieces)
                         : ProductUnitService.TrySplitPartialQuantity(
                             Math.Abs(line.Quantity), unit.FractionalPartsPerUnit, out completeUnits, out remainderPieces)) &&
                     remainderPieces > 0m;
 
-                if (isFractionalSaleLine)
+                if (isFractionalSaleLine && !isPosReturnLine)
                 {
                     var mixedSaleTotal = completeUnits * unit!.SalePrice +
                                          remainderPieces * unit.FractionalSalePrice!.Value;
@@ -979,14 +995,26 @@ namespace RaccoonWarehouse.Application.Service.Invoices
                                              remainderPieces * unit.FractionalSaleCost!.Value;
                         line.UnitCost = mixedCostTotal / Math.Abs(line.Quantity);
                     }
+
+                    // The snapshot also states that Quantity is stored as W.PPP, so only a POS sale sets it.
+                    line.RetailPartsPerUnitSnapshot = usesNormalizedRetailQuantity ? unit.FractionalPartsPerUnit : null;
+                    line.RetailPiecePriceSnapshot = usesNormalizedRetailQuantity ? unit.FractionalSalePrice : null;
+                    line.RetailPieceCostSnapshot = usesNormalizedRetailQuantity ? unit.FractionalSaleCost : null;
+                }
+                else if (!isPosReturnLine)
+                {
+                    // Only a line that really holds pieces carries the snapshot.
+                    line.RetailPartsPerUnitSnapshot = null;
+                    line.RetailPiecePriceSnapshot = null;
+                    line.RetailPieceCostSnapshot = null;
                 }
 
                 line.QuantityPerUnitSnapshot = factor;
-                if (isFractionalSaleLine && usesNormalizedRetailQuantity &&
+                if (isFractionalSaleLine && (usesNormalizedRetailQuantity || isPosReturnLine) &&
                     ProductUnitService.TryConvertNormalizedRetailQuantityToBaseQuantity(
-                        line.Quantity, unit!.FractionalPartsPerUnit, factor, out var normalizedBaseQuantity))
+                        Math.Abs(line.Quantity), unit!.FractionalPartsPerUnit, factor, out var normalizedBaseQuantity))
                 {
-                    line.BaseQuantity = normalizedBaseQuantity;
+                    line.BaseQuantity = line.Quantity < 0m ? -normalizedBaseQuantity : normalizedBaseQuantity;
                 }
                 else
                 {
@@ -1359,12 +1387,12 @@ namespace RaccoonWarehouse.Application.Service.Invoices
 
                 if (!string.IsNullOrWhiteSpace(productBarcode))
                 {
-                    var barcode = BarcodeLookup.Normalize(productBarcode);
-                    var hasNumericItemCode = long.TryParse(barcode, out var numericItemCode);
-                    query = query.Where(i => i.InvoiceLines.Any(line =>
-                        line.Product != null &&
-                        ((hasNumericItemCode && line.Product.ITEMCODE == numericItemCode) ||
-                         line.Product.ProductUnits!.Any(unit => unit.AlternateBarcode == barcode))));
+                    // Same barcode rules as the item reports / return search: main ITEMCODE (exact/partial),
+                    // AlternateBarcode and extra ProductUnitBarcodes of any unit of the product.
+                    var barcodeProductIds = RaccoonWarehouse.Application.Service.Products.ProductBarcodeQuery
+                        .MatchingProductIds(_context.Set<Product>(), productBarcode);
+                    if (barcodeProductIds != null)
+                        query = query.Where(i => i.InvoiceLines.Any(line => barcodeProductIds.Contains(line.ProductId)));
                 }
 
                 if (dateFrom.HasValue)
@@ -1501,15 +1529,15 @@ namespace RaccoonWarehouse.Application.Service.Invoices
 
                 if (!string.IsNullOrWhiteSpace(barcode))
                 {
-                    var barcodeText = BarcodeLookup.Normalize(barcode);
-                    var hasItemCode = long.TryParse(barcodeText, out var itemCode);
-                    query = query.Where(invoice => _context.Set<InvoiceLine>().Any(line =>
+                    // Same barcode rules as the item reports: main ITEMCODE (exact/partial),
+                    // AlternateBarcode and extra ProductUnitBarcodes of any unit of the product.
+                    var barcodeProductIds = RaccoonWarehouse.Application.Service.Products.ProductBarcodeQuery
+                        .MatchingProductIds(_context.Set<Product>(), barcode);
+                    if (barcodeProductIds != null)
+                        query = query.Where(invoice => _context.Set<InvoiceLine>().Any(line =>
                         line.InvoiceId == invoice.Id &&
                         line.ProductId > 0 &&
-                        ((hasItemCode && line.Product != null && line.Product.ITEMCODE == itemCode) ||
-                         (line.ProductUnit != null &&
-                          line.ProductUnit.AlternateBarcode != null &&
-                          line.ProductUnit.AlternateBarcode.Contains(barcodeText)))));
+                        barcodeProductIds.Contains(line.ProductId)));
                 }
 
                 if (!string.IsNullOrWhiteSpace(customerName))

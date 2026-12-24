@@ -100,6 +100,16 @@ namespace RaccoonWarehouse.Invoices
                 return;
             }
 
+            if (!CheckDueDatePicker.SelectedDate.HasValue)
+            {
+                MessageBox.Show(
+                    UiText.T("يرجى اختيار تاريخ استحقاق الشيك.", "Please choose the check due date."),
+                    UiText.T("تنبيه", "Notice"),
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return;
+            }
+
             var checkNumber = CheckNumberBox.Text.Trim();
             if (Checks.Any(c => string.Equals(c.CheckNumber, checkNumber, StringComparison.OrdinalIgnoreCase)))
             {
@@ -115,7 +125,7 @@ namespace RaccoonWarehouse.Invoices
             {
                 CheckNumber = checkNumber,
                 BankName = string.IsNullOrWhiteSpace(BankNameBox.Text) ? "-" : BankNameBox.Text.Trim(),
-                DueDate = CheckDueDatePicker.SelectedDate ?? DateTime.Now,
+                DueDate = CheckDueDatePicker.SelectedDate.Value,
                 Amount = amount,
                 Status = CheckStatus.Pending,
                 Notes = string.IsNullOrWhiteSpace(CheckNotesBox.Text) ? null : CheckNotesBox.Text.Trim(),

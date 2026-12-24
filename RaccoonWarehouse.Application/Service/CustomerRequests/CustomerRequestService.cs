@@ -107,14 +107,20 @@ public sealed class CustomerRequestService : ICustomerRequestService
 
     public async Task<Result<PurchaseRequestWriteDto>> CreatePurchaseRequestAsync(int id)
     {
+        if (!PermissionGuard.Allows(_permissions, "Purchasing.PurchaseRequests", PermissionOperation.Create)) return Result<PurchaseRequestWriteDto>.Fail(PermissionGuard.DeniedMessage);
         var row = await _db.CustomerRequests.Include(x => x.Lines).FirstOrDefaultAsync(x => x.Id == id);
         if (row == null) return Result<PurchaseRequestWriteDto>.Fail("طلب العميل غير موجود.");
         if (row.PurchaseRequestId.HasValue) return Result<PurchaseRequestWriteDto>.Fail("تم إنشاء طلب شراء لهذا الطلب مسبقاً.");
         var pendingLines = row.Lines.Where(x => x.Quantity > x.ReceivedQuantity).ToList();
         if (pendingLines.Any(x => !x.ProductId.HasValue || !x.ProductUnitId.HasValue))
             return Result<PurchaseRequestWriteDto>.Fail("لا يمكن إنشاء طلب شراء لمادة يدوية. أضف المادة إلى المنتجات أولاً.");
-        var dto = new PurchaseRequestWriteDto { Category = PurchaseRequestCategory.Other, RequestDate = DateTime.Now, RequesterName = row.CustomerName, Notes = $"طلب شراء مرتبط بطلب العميل {row.RequestNumber}" };
-        dto.Lines = pendingLines.Select(x => new PurchaseRequestLineWriteDto { ProductId = x.ProductId, ProductUnitId = x.ProductUnitId, ItemName = x.ItemName, UnitName = x.UnitName, RequestedQuantity = Math.Max(0m, x.Quantity - x.ReceivedQuantity), UnitPrice = x.UnitPrice }).Where(x => x.RequestedQuantity > 0).ToList();
+        // Catalog products go in a "Drugs" request (an "Other" request accepts free-text lines only).
+        var dto = new PurchaseRequestWriteDto { Category = PurchaseRequestCategory.Drugs, RequestDate = DateTime.Now, RequesterName = row.CustomerName, Notes = $"طلب شراء مرتبط بطلب العميل {row.RequestNumber}" };
+        // One line per product and unit (a purchase request rejects duplicates). The price is left at 0 so the
+        // purchase price of the product is used: the price on the customer request is the sale price.
+        dto.Lines = pendingLines.GroupBy(x => new { x.ProductId, x.ProductUnitId })
+            .Select(g => new PurchaseRequestLineWriteDto { ProductId = g.Key.ProductId, ProductUnitId = g.Key.ProductUnitId, ItemName = g.First().ItemName, UnitName = g.First().UnitName, RequestedQuantity = g.Sum(x => Math.Max(0m, x.Quantity - x.ReceivedQuantity)), UnitPrice = 0m })
+            .Where(x => x.RequestedQuantity > 0).ToList();
         if (dto.Lines.Count == 0) return Result<PurchaseRequestWriteDto>.Fail("لا توجد كميات متبقية للشراء.");
         var result = await _purchaseRequests.CreateAsync(dto);
         if (!result.Success || result.Data == null) return result;

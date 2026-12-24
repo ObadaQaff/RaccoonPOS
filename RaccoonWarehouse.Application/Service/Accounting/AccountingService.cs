@@ -561,7 +561,8 @@ namespace RaccoonWarehouse.Application.Service.Accounting
             var accountIds = await ResolveInvoiceAccountIdsAsync(invoice);
             var paymentAllocations = GetPaymentAllocations(invoice);
             int? insurerAccountId = null;
-            if (invoice.IsInsuranceSale && invoice.InsuranceCompanyId.HasValue
+            // A return of an insurance sale carries the company too, so its share is taken off the same receivable.
+            if ((invoice.IsInsuranceSale || invoice.InvoiceType == InvoiceType.Return) && invoice.InsuranceCompanyId.HasValue
                 && paymentAllocations.Any(x => x.PaymentType == PaymentType.InsuranceReceivable))
                 insurerAccountId = await new PosInsuranceBillingService(_context)
                     .EnsureReceivableAccountAsync(invoice.InsuranceCompanyId.Value);
@@ -2388,6 +2389,9 @@ WHERE [Key] = {key};").ToListAsync();
 
         private async Task<int> ResolveVoucherSettlementAccountIdAsync(VoucherWriteDto voucher)
         {
+            if (voucher.SettlementAccountId is int settlementAccountId)
+                return settlementAccountId;
+
             var method = MapPaymentTypeToMethod(voucher.PaymentType);
             if (voucher.VoucherType == VoucherType.Payment && method == PaymentMethod.Check)
                 return await ResolveSystemAccountIdAsync(IssuedChecksPayableAccountCodeKey, "2140000000");
@@ -2396,6 +2400,9 @@ WHERE [Key] = {key};").ToListAsync();
 
         private async Task<int> ResolveVoucherCounterpartAccountIdAsync(VoucherWriteDto voucher)
         {
+            if (voucher.CounterpartAccountId is int counterpartAccountId)
+                return counterpartAccountId;
+
             var reason = voucher.ReasonCode;
             if ((string.Equals(reason, FinancialReasonCode.CustomerDebtReceipt, StringComparison.OrdinalIgnoreCase)
                     || (string.IsNullOrWhiteSpace(reason) && voucher.VoucherType == VoucherType.Receipt))

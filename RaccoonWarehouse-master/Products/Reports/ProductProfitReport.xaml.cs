@@ -1,6 +1,7 @@
 using RaccoonWarehouse.Application.Service.Products;
 using RaccoonWarehouse.Application.Service.Stocks;
 using RaccoonWarehouse.Application.Service.Users;
+using RaccoonWarehouse.Common.Loading;
 using RaccoonWarehouse.Domain.Enums;
 using RaccoonWarehouse.Domain.Products.DTOs;
 using RaccoonWarehouse.Domain.Reports.Products.Dtos;
@@ -11,7 +12,10 @@ using RaccoonWarehouse.Navigation;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
 using RaccoonWarehouse.Helpers.Reports;
 
 namespace RaccoonWarehouse.Products.Reports
@@ -21,8 +25,14 @@ namespace RaccoonWarehouse.Products.Reports
         private readonly IStockReportService _reportsService;
         private readonly IProductService _productService;
         private readonly IUserService _userService;
+        private readonly ILoadingService _loadingService;
+        private ReportPeriodFilter? _period;
 
-        public ProductProfitReport(IStockReportService reportsService, IProductService productService, IUserService userService)
+        private static readonly Brush ProfitBrush = FrozenBrush("#1E8A4C");
+        private static readonly Brush LossBrush = FrozenBrush("#D64545");
+        private static readonly Brush LossRowBrush = FrozenBrush("#FDECEC");
+
+        public ProductProfitReport(IStockReportService reportsService, IProductService productService, IUserService userService, ILoadingService loadingService)
         {
 
             InitializeComponent();
@@ -30,6 +40,7 @@ namespace RaccoonWarehouse.Products.Reports
             _reportsService = reportsService;
             _productService = productService;
             _userService = userService;
+            _loadingService = loadingService;
             UiText.ApplyWindow(this);
             Loaded += ProductProfitReport_Loaded;
         }
@@ -40,13 +51,37 @@ namespace RaccoonWarehouse.Products.Reports
                 WindowManager.ShowDialog<UpdateProduct>(WindowSizeType.MediumRectangle, window => window.Initialize(row.ProductId));
         }
 
+        // Items sold at a loss stand out with a light red row.
+        private void ProductProfitGrid_LoadingRow(object? sender, DataGridRowEventArgs e)
+        {
+            if (e.Row.Item is ProductProfitRowDto { GrossProfit: < 0 })
+                e.Row.Background = LossRowBrush;
+            else
+                e.Row.ClearValue(BackgroundProperty);
+        }
+
+        private static Brush FrozenBrush(string hex)
+        {
+            var brush = (SolidColorBrush)new BrushConverter().ConvertFromString(hex)!;
+            brush.Freeze();
+            return brush;
+        }
+
         private async void ProductProfitReport_Loaded(object sender, RoutedEventArgs e)
         {
-            FromDatePicker.SelectedDate = DateTime.Today;
-            ToDatePicker.SelectedDate = DateTime.Today;
+            // Opens on today; the period list and calendars follow the user's "longest period" permission.
+            _period = ReportPeriodFilter.Attach(
+                PeriodComboBox,
+                FromDatePicker,
+                ToDatePicker,
+                "Inventory.StockReports.ProductProfit",
+                LoadReportAsync);
 
+            var loadingShown = false;
             try
             {
+                _loadingService.Show();
+                loadingShown = true;
                 var pRes = await _productService.GetAllAsync();
                 var products = pRes.Data ?? new List<ProductReadDto>();
                 products.Insert(0, new ProductReadDto { Id = 0, Name = UiText.T("الكل", "All") });
@@ -61,20 +96,41 @@ namespace RaccoonWarehouse.Products.Reports
                 SupplierComboBox.SelectedIndex = 0;
                 UiText.ApplyTranslations(this);
             }
-            catch
+            catch (Exception ex)
             {
+                if (loadingShown)
+                {
+                    _loadingService.Hide();
+                    loadingShown = false;
+                }
+                MessageBox.Show(
+                    $"{UiText.T("تعذر تحميل قوائم الأصناف والموردين", "Failed to load the product and supplier lists")}: {ex.Message}",
+                    UiText.T("خطأ", "Error"));
+            }
+            finally
+            {
+                if (loadingShown)
+                    _loadingService.Hide();
             }
         }
 
-        private async void GenerateReportBtn_Click(object sender, RoutedEventArgs e)
+        private async void GenerateReportBtn_Click(object sender, RoutedEventArgs e) => await LoadReportAsync();
+
+        private async Task LoadReportAsync()
         {
+            var loadingShown = false;
             try
             {
+                _period?.EnsureAllowed();
+
                 if (FromDatePicker.SelectedDate == null || ToDatePicker.SelectedDate == null)
                 {
                     MessageBox.Show(UiText.T("يرجى اختيار تاريخ البداية والنهاية.", "Please choose the start and end dates."));
                     return;
                 }
+
+                _loadingService.Show();
+                loadingShown = true;
 
                 var filter = new ProductProfitFilterDto
                 {
@@ -99,7 +155,17 @@ namespace RaccoonWarehouse.Products.Reports
             }
             catch (Exception ex)
             {
+                if (loadingShown)
+                {
+                    _loadingService.Hide();
+                    loadingShown = false;
+                }
                 MessageBox.Show($"{UiText.T("خطأ", "Error")}: {ex.Message}");
+            }
+            finally
+            {
+                if (loadingShown)
+                    _loadingService.Hide();
             }
         }
 
@@ -118,6 +184,8 @@ namespace RaccoonWarehouse.Products.Reports
             TotalCogsText.Text = cogs.ToString("0.00");
             GrossProfitText.Text = gp.ToString("0.00");
             MarginText.Text = margin.ToString("0.00");
+            RowCountText.Text = rows.Count.ToString();
+            GrossProfitText.Foreground = gp < 0 ? LossBrush : ProfitBrush;
         }
 
         private void ExportBtn_Click(object sender, RoutedEventArgs e) => AccountingReportExporter.Run(sender, BuildReport, this);

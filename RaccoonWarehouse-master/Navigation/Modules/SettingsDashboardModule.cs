@@ -34,11 +34,12 @@ namespace RaccoonWarehouse.Navigation.Modules
                                 new ModuleActionDefinition("Settings.GoalsTasks", UiText.T("إعدادات الأهداف والمهام", "Goals & Tasks Settings")),
                                 new ModuleActionDefinition("Settings.Hr", "إعدادات الموارد البشرية"),
                                 new ModuleActionDefinition("Settings.Permissions", "إدارة مجموعات الصلاحيات"),
-                                new ModuleActionDefinition("Settings.InventoryCosting", UiText.T("طريقة تقييم المخزون", "Inventory Costing")),
+                                new ModuleActionDefinition("Settings.InventoryCosting", UiText.T("إعدادات المخزون", "Inventory settings")),
                                 new ModuleActionDefinition("Settings.RefundCode", UiText.T("إعدادات رمز المرتجع", "Refund Code Settings")),
                                 new ModuleActionDefinition("Settings.DocumentBranding", UiText.T("إعدادات الطباعة وهوية الصيدلية", "Printing and business identity")),
                                 new ModuleActionDefinition("Settings.JoFotara", UiText.T("إعدادات جوافوترة", "JoFotara Settings")),
                                 new ModuleActionDefinition("Settings.PosRowColors", UiText.T("ألوان صفوف نقطة البيع", "POS Row Colors")),
+                                new ModuleActionDefinition("Settings.Notifications", UiText.T("إعدادات الإشعارات", "Notification Settings")),
                                 new ModuleActionDefinition("Settings.Language", UiText.T("إعدادات اللغة", "Language Settings"))
                             }),
                         new ModuleGroupDefinition(

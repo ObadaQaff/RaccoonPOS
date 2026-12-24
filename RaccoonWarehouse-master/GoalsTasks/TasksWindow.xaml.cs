@@ -146,7 +146,7 @@ public partial class TasksWindow : Window
 
     private sealed record NoticeRow(TaskNotificationView Item)
     {
-        public string Label => $"#{Item.TaskId} — {WorkUi.Message(Item.Message)} ({Item.CreatedDate.ToLocalTime().ToString("dd/MM/yyyy hh:mm tt", System.Globalization.CultureInfo.InvariantCulture)})";
+        public string Label => $"{WorkUi.Message(Item.Message)}: {Item.TaskTitle} ({Item.CreatedDate.ToLocalTime().ToString("dd/MM/yyyy hh:mm tt", System.Globalization.CultureInfo.InvariantCulture)})";
     }
 
     private sealed record TeamMemberRow(string Name, string Summary, double Percent, string ProgressText);
@@ -569,9 +569,7 @@ public partial class TasksWindow : Window
         NotificationsPopup.IsOpen = false;
         await WorkUi.RunUi(this, async () =>
         {
-            var task = await Load(() => _service.GetTaskAsync(notice.Item.TaskId));
-            new TaskDetailsWindow(_service, _permissions, _session, task, EditTaskAsync) { Owner = this }.ShowDialog();
-            await Save(() => _service.MarkNotificationReadAsync(notice.Item.Id));
+            await TaskOpener.OpenNotifiedAsync(this, _service, _permissions, _session, notice.Item.TaskId);
             await RefreshAsync();
         });
     }
@@ -583,11 +581,5 @@ public partial class TasksWindow : Window
         await RefreshAsync();
     }
 
-    private async Task EditTaskAsync(WorkTask? task, WorkTask? parent)
-    {
-        var employees = await _service.GetEmployeesAsync();
-        var goals = _permissions.HasPermission("GoalsTasks.Goals", PermissionLevel.View) ? await _service.GetGoalsAsync() : Array.Empty<GoalProgress>();
-        var tasks = await _service.GetTasksAsync(false);
-        new TaskEditorWindow(_service, employees, goals, tasks, task, parent) { Owner = this }.ShowDialog();
-    }
+    private Task EditTaskAsync(WorkTask? task, WorkTask? parent) => TaskOpener.EditAsync(this, _service, _permissions, task, parent);
 }

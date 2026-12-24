@@ -10,6 +10,8 @@ namespace RaccoonWarehouse.Domain.ChatAssistant.DTOs
         public string? ActionLabel { get; init; }
         public DateTime CreatedAt { get; init; } = DateTime.Now;
         public string? TopicId { get; init; }
+        // True when the assistant did not understand the question (unanswered-questions log).
+        public bool IsUnknown { get; init; }
         public IReadOnlyList<ChatSuggestionDto> Suggestions { get; init; } = Array.Empty<ChatSuggestionDto>();
     }
 

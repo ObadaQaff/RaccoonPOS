@@ -75,6 +75,7 @@ namespace RaccoonWarehouse.Navigation.Modules
                 "Settings.Hr" or
                 "Settings.Permissions" or
                 "Settings.Language" or
+                "Settings.Notifications" or
                 "Settings.InventoryCosting" or
                 "Settings.RefundCode" or
                 "Settings.DocumentBranding" or
@@ -99,12 +100,12 @@ namespace RaccoonWarehouse.Navigation.Modules
                 case "Settings.Delegates":WindowManager.ShowDialog<DelegateFeatureSettingsWindow>(WindowSizeType.MediumRectangle);
                     await context.RefreshDelegatesNavigationAsync();
                     return;
-                case "Settings.Accounting":WindowManager.ShowDialog<AccountingFeatureSettingsWindow>(WindowSizeType.SmallSquare);
+                case "Settings.Accounting":WindowManager.ShowDialog<AccountingFeatureSettingsWindow>(WindowSizeType.MediumRectangle);
                     await context.RefreshAccountingNavigationAsync();
                     return;
                 case "Accounting.Settings":
                     // From the accounting menu: settings only, the on/off switch stays in the general settings page.
-                    WindowManager.ShowDialog<AccountingFeatureSettingsWindow>(WindowSizeType.SmallSquare, w => w.HideEnableOption());
+                    WindowManager.ShowDialog<AccountingFeatureSettingsWindow>(WindowSizeType.MediumRectangle, w => w.HideEnableOption());
                     return;
                 case "Settings.Employees":
                     WindowManager.ShowDialog<EmployeeFeatureSettingsWindow>(WindowSizeType.SmallSquare);
@@ -131,6 +132,9 @@ namespace RaccoonWarehouse.Navigation.Modules
                     WindowManager.ShowDialog<JordanEInvoiceSettingsWindow>(WindowSizeType.MediumRectangle);
                     return;
                 case "Settings.PosRowColors":WindowManager.ShowDialog<PosRowColorSettingsWindow>(WindowSizeType.LargeRectangle);
+                    return;
+                case "Settings.Notifications":
+                    WindowManager.ShowDialog<RaccoonWarehouse.Notifications.NotificationSettingsWindow>(WindowSizeType.SmallSquare);
                     return;
                 case "Settings.Language":WindowManager.ShowDialog<LanguageSettingsWindow>(WindowSizeType.SmallSquare);
                     return;

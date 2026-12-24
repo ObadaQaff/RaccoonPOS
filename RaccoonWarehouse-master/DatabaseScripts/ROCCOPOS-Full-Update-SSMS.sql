@@ -17022,6 +17022,7 @@ GO
     Apply manually to the POS database after taking a backup.
     SQL Server compatible and safe to run more than once.
     Run this BEFORE starting the application build that opens a new record per login.
+    Drops both UNIQUE indexes and UNIQUE constraints on exactly (EmployeeId, WorkDate).
 */
 SET XACT_ABORT ON;
 BEGIN TRANSACTION;
@@ -17029,17 +17030,17 @@ BEGIN TRANSACTION;
 IF OBJECT_ID(N'dbo.AttendanceRecords', N'U') IS NULL
     THROW 51000, 'dbo.AttendanceRecords does not exist. Stop and verify the database.', 1;
 
--- 1) Drop every UNIQUE index whose key is exactly (EmployeeId, WorkDate), whatever its name.
+-- 1) Find every UNIQUE index or UNIQUE constraint whose key is exactly (EmployeeId, WorkDate), whatever its name.
 DECLARE @IndexName sysname;
+DECLARE @IsConstraint bit;
 DECLARE @Sql nvarchar(max);
 
-DECLARE unique_indexes CURSOR LOCAL FAST_FORWARD FOR
-    SELECT i.name
+DECLARE unique_keys CURSOR LOCAL FAST_FORWARD FOR
+    SELECT i.name, i.is_unique_constraint
     FROM sys.indexes i
     WHERE i.object_id = OBJECT_ID(N'dbo.AttendanceRecords')
       AND i.is_unique = 1
       AND i.is_primary_key = 0
-      AND i.is_unique_constraint = 0
       AND (SELECT COUNT(*) FROM sys.index_columns ic
            WHERE ic.object_id = i.object_id AND ic.index_id = i.index_id AND ic.is_included_column = 0) = 2
       AND EXISTS (SELECT 1 FROM sys.index_columns ic JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
@@ -17047,19 +17048,28 @@ DECLARE unique_indexes CURSOR LOCAL FAST_FORWARD FOR
       AND EXISTS (SELECT 1 FROM sys.index_columns ic JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
                   WHERE ic.object_id = i.object_id AND ic.index_id = i.index_id AND ic.is_included_column = 0 AND c.name = N'WorkDate');
 
-OPEN unique_indexes;
-FETCH NEXT FROM unique_indexes INTO @IndexName;
+OPEN unique_keys;
+FETCH NEXT FROM unique_keys INTO @IndexName, @IsConstraint;
 WHILE @@FETCH_STATUS = 0
 BEGIN
-    SET @Sql = N'DROP INDEX ' + QUOTENAME(@IndexName) + N' ON dbo.AttendanceRecords;';
-    EXEC sys.sp_executesql @Sql;
-    PRINT N'Dropped unique index: ' + @IndexName;
-    FETCH NEXT FROM unique_indexes INTO @IndexName;
+    IF @IsConstraint = 1
+    BEGIN
+        SET @Sql = N'ALTER TABLE dbo.AttendanceRecords DROP CONSTRAINT ' + QUOTENAME(@IndexName) + N';';
+        EXEC sys.sp_executesql @Sql;
+        PRINT N'Dropped unique constraint: ' + @IndexName;
+    END
+    ELSE
+    BEGIN
+        SET @Sql = N'DROP INDEX ' + QUOTENAME(@IndexName) + N' ON dbo.AttendanceRecords;';
+        EXEC sys.sp_executesql @Sql;
+        PRINT N'Dropped unique index: ' + @IndexName;
+    END
+    FETCH NEXT FROM unique_keys INTO @IndexName, @IsConstraint;
 END
-CLOSE unique_indexes;
-DEALLOCATE unique_indexes;
+CLOSE unique_keys;
+DEALLOCATE unique_keys;
 
--- 2) Recreate it as a normal (non-unique) index for fast lookups.
+-- 2) Keep a normal (non-unique) index for fast lookups.
 IF NOT EXISTS (SELECT 1 FROM sys.indexes
                WHERE name = N'IX_AttendanceRecords_EmployeeId_WorkDate'
                  AND object_id = OBJECT_ID(N'dbo.AttendanceRecords'))
@@ -17069,11 +17079,14 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes
 COMMIT TRANSACTION;
 GO
 
--- Check: the index must now show is_unique = 0.
-SELECT i.name AS IndexName, i.is_unique
+-- Check: only PK_AttendanceRecords may show is_unique = 1.
+SELECT i.name AS IndexName, i.is_unique, i.is_unique_constraint,
+       STRING_AGG(c.name, ', ') WITHIN GROUP (ORDER BY ic.key_ordinal) AS Columns
 FROM sys.indexes i
-WHERE i.object_id = OBJECT_ID(N'dbo.AttendanceRecords')
-  AND i.name IS NOT NULL
+JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id AND ic.is_included_column = 0
+JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+WHERE i.object_id = OBJECT_ID(N'dbo.AttendanceRecords') AND i.name IS NOT NULL
+GROUP BY i.name, i.is_unique, i.is_unique_constraint
 ORDER BY i.name;
 GO
 
@@ -18216,6 +18229,582 @@ ORDER BY c.column_id;
 SELECT COL_LENGTH(N'dbo.EmployeePayrolls', N'LateDeduction') AS LateDeductionColumnBytes;
 
 SELECT [Key], [Value] FROM dbo.AppSettings WHERE [Key] LIKE N'HR.Payroll.%' ORDER BY [Key];
+GO
+
+/* ==================== REPORT_PERIOD_LIMIT ==================== */
+PRINT N'=== REPORT_PERIOD_LIMIT ===';
+GO
+/*
+    Permissions: numeric limits per permission group (first use: report period limit).
+    - New table PermissionGroupLimits: one row per (group, area, limit key).
+      LimitKey 'ReportMaxDays': how many days back a report may show.
+      Value: 0 = today only, 1 = today and yesterday, 7 = week, 14 = two weeks, 31 = month, 366 = year.
+      No row = no limit.
+    - The table starts empty, so no user gains or loses access.
+    - No existing table or row is changed.
+    Apply manually to the POS database after taking a backup.
+    SQL Server compatible and safe to run more than once.
+    Run this BEFORE starting the application build that reads the new table.
+*/
+SET XACT_ABORT ON;
+BEGIN TRANSACTION;
+
+IF OBJECT_ID(N'dbo.PermissionGroupLimits', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.PermissionGroupLimits
+    (
+        Id int IDENTITY(1,1) NOT NULL CONSTRAINT PK_PermissionGroupLimits PRIMARY KEY,
+        PermissionGroupId int NOT NULL,
+        AreaKey nvarchar(128) NOT NULL,
+        LimitKey nvarchar(64) NOT NULL,
+        [Value] int NOT NULL,
+        CreatedDate datetime2 NOT NULL,
+        UpdatedDate datetime2 NOT NULL,
+        CONSTRAINT FK_PermissionGroupLimits_PermissionGroups_PermissionGroupId
+            FOREIGN KEY (PermissionGroupId) REFERENCES dbo.PermissionGroups (Id) ON DELETE CASCADE
+    );
+
+    CREATE UNIQUE INDEX IX_PermissionGroupLimits_PermissionGroupId_AreaKey_LimitKey
+        ON dbo.PermissionGroupLimits (PermissionGroupId, AreaKey, LimitKey);
+END;
+
+COMMIT TRANSACTION;
+GO
+
+-- Review
+SELECT c.name AS ColumnName, t.name AS TypeName, c.max_length, c.is_nullable
+FROM sys.columns c
+JOIN sys.types t ON t.user_type_id = c.user_type_id
+WHERE c.object_id = OBJECT_ID(N'dbo.PermissionGroupLimits')
+ORDER BY c.column_id;
+
+SELECT COUNT(*) AS LimitRows FROM dbo.PermissionGroupLimits;
+GO
+
+/* ==================== LOST_CUSTOMERS_FOLLOWUP ==================== */
+PRINT N'=== LOST_CUSTOMERS_FOLLOWUP ===';
+GO
+/*
+    Lost customers: follow-up and lost-sales value.
+    - Adds to dbo.LostCustomers:
+        CustomerName, CustomerPhone   optional contact so the customer can be called back
+        UnitPrice                     sale price when the record was written (lost value = Quantity * UnitPrice)
+        Status                        0 = new, 1 = ordered, 2 = customer notified, 3 = closed
+        PurchaseRequestId             purchase request created from the record
+        StatusUpdatedDate, StatusUpdatedByName
+    - Existing rows keep their data and get Status = 0 (new). Nothing is deleted or changed.
+    - New reasons (3 price too high, 4 alternative refused, 5 no prescription, 6 long wait)
+      are values of the existing Reason column; no schema change is needed for them.
+    Apply manually to the POS database after taking a backup.
+    SQL Server compatible and safe to run more than once.
+    Run this BEFORE starting the application build that reads the new columns.
+*/
+SET XACT_ABORT ON;
+BEGIN TRANSACTION;
+
+IF OBJECT_ID(N'dbo.LostCustomers', N'U') IS NULL
+BEGIN
+    RAISERROR(N'Table dbo.LostCustomers was not found. Run the main database update first.', 16, 1);
+    ROLLBACK TRANSACTION;
+    RETURN;
+END;
+
+IF COL_LENGTH(N'dbo.LostCustomers', N'CustomerName') IS NULL
+    ALTER TABLE dbo.LostCustomers ADD CustomerName nvarchar(200) NULL;
+
+IF COL_LENGTH(N'dbo.LostCustomers', N'CustomerPhone') IS NULL
+    ALTER TABLE dbo.LostCustomers ADD CustomerPhone nvarchar(50) NULL;
+
+IF COL_LENGTH(N'dbo.LostCustomers', N'UnitPrice') IS NULL
+    ALTER TABLE dbo.LostCustomers ADD UnitPrice decimal(18,6) NULL;
+
+IF COL_LENGTH(N'dbo.LostCustomers', N'Status') IS NULL
+    ALTER TABLE dbo.LostCustomers ADD [Status] int NOT NULL
+        CONSTRAINT DF_LostCustomers_Status DEFAULT (0);
+
+IF COL_LENGTH(N'dbo.LostCustomers', N'PurchaseRequestId') IS NULL
+    ALTER TABLE dbo.LostCustomers ADD PurchaseRequestId int NULL;
+
+IF COL_LENGTH(N'dbo.LostCustomers', N'StatusUpdatedDate') IS NULL
+    ALTER TABLE dbo.LostCustomers ADD StatusUpdatedDate datetime2 NULL;
+
+IF COL_LENGTH(N'dbo.LostCustomers', N'StatusUpdatedByName') IS NULL
+    ALTER TABLE dbo.LostCustomers ADD StatusUpdatedByName nvarchar(200) NULL;
+
+COMMIT TRANSACTION;
+GO
+
+IF COL_LENGTH(N'dbo.LostCustomers', N'Status') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes
+                   WHERE name = N'IX_LostCustomers_Status' AND object_id = OBJECT_ID(N'dbo.LostCustomers'))
+    CREATE INDEX IX_LostCustomers_Status ON dbo.LostCustomers ([Status]);
+GO
+
+-- Review: the columns, and the records per status.
+SELECT c.name AS ColumnName, t.name AS TypeName, c.max_length, c.is_nullable
+FROM sys.columns c
+JOIN sys.types t ON t.user_type_id = c.user_type_id
+WHERE c.object_id = OBJECT_ID(N'dbo.LostCustomers')
+ORDER BY c.column_id;
+
+SELECT [Status], COUNT(*) AS Records
+FROM dbo.LostCustomers
+GROUP BY [Status]
+ORDER BY [Status];
+GO
+
+/* ==================== ANNOUNCEMENTS ==================== */
+PRINT N'=== ANNOUNCEMENTS ===';
+GO
+/*
+    Announcements board (phase 1).
+    - dbo.Announcements        the announcement: text, template, audience, period, pinned / important
+    - dbo.AnnouncementImages   one optional compressed image per announcement, kept apart so lists stay light
+    - dbo.AnnouncementReads    who read which announcement and when (one row per user per announcement)
+    Audience: 0 = everyone, 1 = one branch (AudienceId = Branches.Id), 2 = one permission group (AudienceId = PermissionGroups.Id).
+    Template: 0 general, 1 employee of the month, 2 welcome, 3 circular, 4 schedule change, 5 offer, 6 product alert, 7 greeting.
+    Only new tables are created. No existing table or row is changed.
+    Apply manually to the POS database after taking a backup.
+    SQL Server compatible and safe to run more than once.
+    Run this BEFORE starting the application build that reads the new tables.
+*/
+SET XACT_ABORT ON;
+BEGIN TRANSACTION;
+
+IF OBJECT_ID(N'dbo.Announcements', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.Announcements (
+        Id                 int IDENTITY(1,1) NOT NULL CONSTRAINT PK_Announcements PRIMARY KEY,
+        Title              nvarchar(200)  NOT NULL,
+        Body               nvarchar(max)  NULL,
+        Template           int            NOT NULL CONSTRAINT DF_Announcements_Template DEFAULT (0),
+        IsImportant        bit            NOT NULL CONSTRAINT DF_Announcements_IsImportant DEFAULT (0),
+        IsPinned           bit            NOT NULL CONSTRAINT DF_Announcements_IsPinned DEFAULT (0),
+        StartDate          datetime2      NOT NULL,
+        EndDate            datetime2      NULL,
+        Audience           int            NOT NULL CONSTRAINT DF_Announcements_Audience DEFAULT (0),
+        AudienceId         int            NULL,
+        FeaturedEmployeeId int            NULL,
+        FeaturedName       nvarchar(200)  NULL,
+        HasImage           bit            NOT NULL CONSTRAINT DF_Announcements_HasImage DEFAULT (0),
+        ImageVersion       int            NOT NULL CONSTRAINT DF_Announcements_ImageVersion DEFAULT (0),
+        CreatedBy          int            NULL,
+        CreatedByName      nvarchar(200)  NOT NULL CONSTRAINT DF_Announcements_CreatedByName DEFAULT (N''),
+        IsDeleted          bit            NOT NULL CONSTRAINT DF_Announcements_IsDeleted DEFAULT (0),
+        CreatedDate        datetime2      NOT NULL,
+        UpdatedDate        datetime2      NOT NULL
+    );
+END;
+
+IF OBJECT_ID(N'dbo.AnnouncementImages', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.AnnouncementImages (
+        AnnouncementId int            NOT NULL CONSTRAINT PK_AnnouncementImages PRIMARY KEY,
+        Content        varbinary(max) NOT NULL,
+        CONSTRAINT FK_AnnouncementImages_Announcements FOREIGN KEY (AnnouncementId)
+            REFERENCES dbo.Announcements (Id) ON DELETE CASCADE
+    );
+END;
+
+IF OBJECT_ID(N'dbo.AnnouncementReads', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.AnnouncementReads (
+        Id             int IDENTITY(1,1) NOT NULL CONSTRAINT PK_AnnouncementReads PRIMARY KEY,
+        AnnouncementId int           NOT NULL,
+        UserId         int           NOT NULL,
+        UserName       nvarchar(200) NOT NULL CONSTRAINT DF_AnnouncementReads_UserName DEFAULT (N''),
+        ReadDate       datetime2     NOT NULL,
+        CONSTRAINT FK_AnnouncementReads_Announcements FOREIGN KEY (AnnouncementId)
+            REFERENCES dbo.Announcements (Id) ON DELETE CASCADE
+    );
+END;
+
+COMMIT TRANSACTION;
+GO
+
+IF OBJECT_ID(N'dbo.Announcements', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes
+                   WHERE name = N'IX_Announcements_Active' AND object_id = OBJECT_ID(N'dbo.Announcements'))
+    CREATE INDEX IX_Announcements_Active ON dbo.Announcements (IsDeleted, StartDate, EndDate);
+GO
+
+IF OBJECT_ID(N'dbo.AnnouncementReads', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes
+                   WHERE name = N'UX_AnnouncementReads_Announcement_User' AND object_id = OBJECT_ID(N'dbo.AnnouncementReads'))
+    CREATE UNIQUE INDEX UX_AnnouncementReads_Announcement_User ON dbo.AnnouncementReads (AnnouncementId, UserId);
+GO
+
+-- Review: the three tables and their row counts.
+SELECT t.name AS TableName, SUM(p.rows) AS Records
+FROM sys.tables t
+JOIN sys.partitions p ON p.object_id = t.object_id AND p.index_id IN (0, 1)
+WHERE t.name IN (N'Announcements', N'AnnouncementImages', N'AnnouncementReads')
+GROUP BY t.name
+ORDER BY t.name;
+GO
+
+/* ==================== POS_RETAIL_LINE_SNAPSHOT ==================== */
+PRINT N'=== POS_RETAIL_LINE_SNAPSHOT ===';
+GO
+/*
+    POS retail (piece/strip) sale: snapshot of the piece settings on the invoice line.
+    - Three nullable columns on InvoiceLine, filled only for a line that contains pieces.
+    - NULL = old line or a line without pieces; the application then uses the unit's current settings.
+    - No existing row is changed.
+    Apply manually to the POS database after taking a backup.
+    SQL Server compatible and safe to run more than once.
+    Run this BEFORE starting the application build that reads the new columns.
+*/
+SET XACT_ABORT ON;
+BEGIN TRANSACTION;
+
+IF COL_LENGTH(N'dbo.InvoiceLine', N'RetailPartsPerUnitSnapshot') IS NULL
+    ALTER TABLE dbo.InvoiceLine ADD RetailPartsPerUnitSnapshot decimal(18,6) NULL;
+
+IF COL_LENGTH(N'dbo.InvoiceLine', N'RetailPiecePriceSnapshot') IS NULL
+    ALTER TABLE dbo.InvoiceLine ADD RetailPiecePriceSnapshot decimal(18,6) NULL;
+
+IF COL_LENGTH(N'dbo.InvoiceLine', N'RetailPieceCostSnapshot') IS NULL
+    ALTER TABLE dbo.InvoiceLine ADD RetailPieceCostSnapshot decimal(18,6) NULL;
+
+COMMIT TRANSACTION;
+GO
+
+-- Review
+SELECT c.name AS ColumnName, t.name AS TypeName, c.precision, c.scale, c.is_nullable
+FROM sys.columns c
+JOIN sys.types t ON t.user_type_id = c.user_type_id
+WHERE c.object_id = OBJECT_ID(N'dbo.InvoiceLine')
+  AND c.name LIKE N'Retail%Snapshot'
+ORDER BY c.column_id;
+GO
+
+/* ==================== USER_NOTIFICATIONS ==================== */
+PRINT N'=== USER_NOTIFICATIONS ===';
+GO
+/*
+    Shared notifications table (notifications phase 2).
+    - dbo.UserNotifications   one row per user per event, for every system except tasks (tasks keep dbo.WorkTaskNotifications)
+    Category: the system that sent it ('Goals' now; other systems later). Message: a key the application translates.
+    EntityId: the record to open. EventKey: the same event is never stored twice for the same user.
+    CreatedDate and UpdatedDate are UTC.
+    Only a new table is created. No existing table or row is changed.
+    Apply manually to the POS database after taking a backup.
+    SQL Server compatible and safe to run more than once.
+    Run this BEFORE starting the application build that reads the new table.
+*/
+SET XACT_ABORT ON;
+BEGIN TRANSACTION;
+
+IF OBJECT_ID(N'dbo.WorkGoals', N'U') IS NULL
+    THROW 51000, 'dbo.WorkGoals is missing. Run the Goals and Tasks scripts first.', 1;
+
+IF OBJECT_ID(N'dbo.UserNotifications', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.UserNotifications (
+        Id              int IDENTITY(1,1) NOT NULL CONSTRAINT PK_UserNotifications PRIMARY KEY,
+        RecipientUserId int           NOT NULL,
+        Category        nvarchar(40)  NOT NULL,
+        Message         nvarchar(60)  NOT NULL,
+        Title           nvarchar(200) NOT NULL,
+        EntityId        int           NOT NULL,
+        EventKey        nvarchar(150) NOT NULL,
+        IsRead          bit           NOT NULL CONSTRAINT DF_UserNotifications_IsRead DEFAULT (0),
+        CreatedDate     datetime2     NOT NULL,
+        UpdatedDate     datetime2     NOT NULL
+    );
+END;
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.UserNotifications') AND name = N'UX_UserNotifications_Recipient_EventKey')
+    CREATE UNIQUE INDEX UX_UserNotifications_Recipient_EventKey ON dbo.UserNotifications (RecipientUserId, EventKey);
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.UserNotifications') AND name = N'IX_UserNotifications_Recipient_IsRead')
+    CREATE INDEX IX_UserNotifications_Recipient_IsRead ON dbo.UserNotifications (RecipientUserId, IsRead);
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.UserNotifications') AND name = N'IX_UserNotifications_CreatedDate')
+    CREATE INDEX IX_UserNotifications_CreatedDate ON dbo.UserNotifications (CreatedDate);
+
+COMMIT TRANSACTION;
+GO
+
+-- Review
+SELECT c.name AS ColumnName, t.name AS TypeName, c.max_length, c.is_nullable
+FROM sys.columns c
+JOIN sys.types t ON t.user_type_id = c.user_type_id
+WHERE c.object_id = OBJECT_ID(N'dbo.UserNotifications')
+ORDER BY c.column_id;
+GO
+
+/* ==================== ANNOUNCEMENTS_MEDIA ==================== */
+PRINT N'=== ANNOUNCEMENTS_MEDIA ===';
+GO
+/*
+    Announcements board (phase 2): audio and video.
+    - dbo.Announcements gets: MediaKind (0 none, 1 audio, 2 video), MediaVersion, MediaExtension,
+      MediaSeconds, MediaBytes, MediaUrl (an outside link, opened in the browser).
+    - dbo.AnnouncementMedia   one optional audio / video file per announcement, kept apart so lists stay light.
+    Existing announcements keep working: the new columns default to "no media".
+    Run ANNOUNCEMENTS_DATABASE_UPDATE.sql first.
+    Apply manually to the POS database after taking a backup.
+    SQL Server compatible and safe to run more than once.
+    Run this BEFORE starting the application build that reads the new columns.
+*/
+SET XACT_ABORT ON;
+
+IF OBJECT_ID(N'dbo.Announcements', N'U') IS NULL
+BEGIN
+    RAISERROR(N'Run ANNOUNCEMENTS_DATABASE_UPDATE.sql first: dbo.Announcements is missing.', 16, 1);
+    RETURN;
+END;
+
+BEGIN TRANSACTION;
+
+IF COL_LENGTH(N'dbo.Announcements', N'MediaKind') IS NULL
+    ALTER TABLE dbo.Announcements ADD MediaKind int NOT NULL CONSTRAINT DF_Announcements_MediaKind DEFAULT (0);
+
+IF COL_LENGTH(N'dbo.Announcements', N'MediaVersion') IS NULL
+    ALTER TABLE dbo.Announcements ADD MediaVersion int NOT NULL CONSTRAINT DF_Announcements_MediaVersion DEFAULT (0);
+
+IF COL_LENGTH(N'dbo.Announcements', N'MediaExtension') IS NULL
+    ALTER TABLE dbo.Announcements ADD MediaExtension nvarchar(10) NULL;
+
+IF COL_LENGTH(N'dbo.Announcements', N'MediaSeconds') IS NULL
+    ALTER TABLE dbo.Announcements ADD MediaSeconds int NULL;
+
+IF COL_LENGTH(N'dbo.Announcements', N'MediaBytes') IS NULL
+    ALTER TABLE dbo.Announcements ADD MediaBytes int NOT NULL CONSTRAINT DF_Announcements_MediaBytes DEFAULT (0);
+
+IF COL_LENGTH(N'dbo.Announcements', N'MediaUrl') IS NULL
+    ALTER TABLE dbo.Announcements ADD MediaUrl nvarchar(500) NULL;
+
+IF OBJECT_ID(N'dbo.AnnouncementMedia', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.AnnouncementMedia (
+        AnnouncementId int            NOT NULL CONSTRAINT PK_AnnouncementMedia PRIMARY KEY,
+        Content        varbinary(max) NOT NULL,
+        CONSTRAINT FK_AnnouncementMedia_Announcements FOREIGN KEY (AnnouncementId)
+            REFERENCES dbo.Announcements (Id) ON DELETE CASCADE
+    );
+END;
+
+COMMIT TRANSACTION;
+GO
+
+-- Review: the new columns and the stored files.
+SELECT c.name AS ColumnName, t.name AS TypeName, c.max_length, c.is_nullable
+FROM sys.columns c
+JOIN sys.types t ON t.user_type_id = c.user_type_id
+WHERE c.object_id = OBJECT_ID(N'dbo.Announcements') AND c.name LIKE N'Media%'
+ORDER BY c.column_id;
+
+SELECT COUNT(*) AS MediaFiles, ISNULL(SUM(CAST(DATALENGTH(Content) AS bigint)), 0) / 1024 AS TotalKB
+FROM dbo.AnnouncementMedia;
+GO
+
+/* ==================== STOCK_LOT_UNIT_FACTOR_FIX ==================== */
+PRINT N'=== STOCK_LOT_UNIT_FACTOR_FIX ===';
+GO
+/*
+    Stock lots left on an old unit factor.
+
+    Cause: a unit's "quantity per unit" was changed after stock was received. The lots kept the
+    old factor, so their base quantity is on the old scale while later sales were deducted on the
+    new one. The item card (quantity) and the POS (base quantity) then show different balances.
+
+    What this script does, for every lot whose factor differs from its unit's current factor:
+    - Rebuilds the remaining units from the lot's own movements, each movement read with the
+      factor it was saved with:  units = SUM(BaseQuantity / QuantityPerUnitSnapshot).
+    - Writes RemainingQuantity = units, RemainingBaseQuantity = units * current factor,
+      BaseQuantity = Quantity * current factor, QuantityPerUnitSnapshot = current factor.
+    - Closes an active lot that turns out to be empty.
+    - Recalculates the stock summary (Stock.Quantity) and the POS catalog stock of the affected items.
+
+    Lots it does NOT change (listed in the second result as "Skipped"):
+    - a lot with a movement saved in another unit of the item,
+    - a lot whose incoming movements do not add up to its original quantity,
+    - a closed or replaced lot that still holds a balance.
+    Old movements (StockTransaction) are never changed.
+
+    HOW TO RUN
+    1. Take a backup.
+    2. Run as is (@Apply = 0): nothing is saved; review the "Before / After" result.
+    3. Set @Apply = 1 and run again to save.
+    Safe to run more than once: a corrected lot no longer matches the filter.
+*/
+SET NOCOUNT ON;
+SET XACT_ABORT ON;
+
+DECLARE @Apply bit = 0;
+DECLARE @Now datetime2 = SYSDATETIME();
+
+IF OBJECT_ID(N'tempdb..#LotFix') IS NOT NULL DROP TABLE #LotFix;
+
+SELECT
+    l.Id AS LotId,
+    l.ProductId,
+    l.ProductUnitId,
+    l.Status,
+    l.Quantity AS OriginalQuantity,
+    l.RemainingQuantity AS OldRemainingQuantity,
+    l.RemainingBaseQuantity AS OldRemainingBaseQuantity,
+    l.QuantityPerUnitSnapshot AS OldFactor,
+    u.QuantityPerUnit AS NewFactor,
+    ISNULL(m.MovementUnits, 0) AS MovementUnits,
+    ISNULL(m.IncomingUnits, 0) AS IncomingUnits,
+    ISNULL(m.OtherUnitMovements, 0) AS OtherUnitMovements,
+    CAST(NULL AS decimal(18,6)) AS NewRemainingQuantity,
+    CAST(NULL AS nvarchar(200)) AS SkipReason
+INTO #LotFix
+FROM dbo.StockLot l
+JOIN dbo.ProductUnit u ON u.Id = l.ProductUnitId
+OUTER APPLY (
+    SELECT
+        SUM(t.BaseQuantity / NULLIF(t.QuantityPerUnitSnapshot, 0)) AS MovementUnits,
+        SUM(CASE WHEN t.BaseQuantity > 0 AND t.TransactionType <> 1
+                 THEN t.BaseQuantity / NULLIF(t.QuantityPerUnitSnapshot, 0) ELSE 0 END) AS IncomingUnits,
+        SUM(CASE WHEN t.ProductUnitId <> t.LotUnitId THEN 1 ELSE 0 END) AS OtherUnitMovements
+    FROM (
+        SELECT s.BaseQuantity, s.QuantityPerUnitSnapshot, s.TransactionType, s.ProductUnitId,
+               l.ProductUnitId AS LotUnitId
+        FROM dbo.StockTransaction s
+        WHERE s.StockLotId = l.Id
+    ) t
+) m
+WHERE u.QuantityPerUnit > 0
+  AND l.QuantityPerUnitSnapshot > 0
+  AND l.QuantityPerUnitSnapshot <> u.QuantityPerUnit;
+
+UPDATE #LotFix
+SET NewRemainingQuantity = CASE WHEN MovementUnits > 0 THEN ROUND(MovementUnits, 6) ELSE 0 END;
+
+UPDATE #LotFix
+SET SkipReason = CASE
+        WHEN OtherUnitMovements > 0 THEN N'Has movements in another unit of the item'
+        WHEN ABS(IncomingUnits - OriginalQuantity) > 0.001 THEN N'Incoming movements do not match the original quantity'
+        WHEN Status <> 1 AND NewRemainingQuantity > 0 THEN N'Closed or replaced lot with a balance'
+        ELSE NULL
+    END;
+
+-- Result 1: what changes (or would change)
+SELECT
+    f.LotId, p.Name AS ProductName, f.ProductId,
+    f.OldFactor, f.NewFactor,
+    f.OriginalQuantity,
+    f.OldRemainingQuantity,
+    f.OldRemainingBaseQuantity,
+    f.NewRemainingQuantity,
+    f.NewRemainingQuantity * f.NewFactor AS NewRemainingBaseQuantity,
+    CASE WHEN f.MovementUnits < 0 THEN N'Sold more than received: set to 0' ELSE N'' END AS Note
+FROM #LotFix f
+JOIN dbo.Product p ON p.Id = f.ProductId
+WHERE f.SkipReason IS NULL
+ORDER BY p.Name, f.LotId;
+
+-- Result 2: lots left for manual review
+SELECT f.LotId, p.Name AS ProductName, f.ProductId, f.Status, f.OldFactor, f.NewFactor,
+       f.OriginalQuantity, f.IncomingUnits, f.OldRemainingQuantity, f.OldRemainingBaseQuantity, f.SkipReason AS Skipped
+FROM #LotFix f
+JOIN dbo.Product p ON p.Id = f.ProductId
+WHERE f.SkipReason IS NOT NULL
+ORDER BY p.Name, f.LotId;
+
+-- Result 3: totals
+SELECT
+    COUNT(DISTINCT CASE WHEN SkipReason IS NULL THEN ProductId END) AS ProductsToFix,
+    SUM(CASE WHEN SkipReason IS NULL THEN 1 ELSE 0 END) AS LotsToFix,
+    SUM(CASE WHEN SkipReason IS NOT NULL THEN 1 ELSE 0 END) AS LotsSkipped,
+    @Apply AS Applied
+FROM #LotFix;
+
+IF @Apply = 1
+BEGIN
+    BEGIN TRANSACTION;
+
+    UPDATE l
+    SET l.RemainingQuantity = f.NewRemainingQuantity,
+        l.RemainingBaseQuantity = f.NewRemainingQuantity * f.NewFactor,
+        l.BaseQuantity = l.Quantity * f.NewFactor,
+        l.QuantityPerUnitSnapshot = f.NewFactor,
+        l.Status = CASE WHEN l.Status = 1 AND f.NewRemainingQuantity <= 0 THEN 2 ELSE l.Status END,
+        l.ClosedDate = CASE WHEN l.Status = 1 AND f.NewRemainingQuantity <= 0 THEN @Now ELSE l.ClosedDate END,
+        l.ClosedReason = CASE WHEN l.Status = 1 AND f.NewRemainingQuantity <= 0
+                              THEN N'Batch fully consumed (unit factor correction).' ELSE l.ClosedReason END,
+        l.UpdatedDate = @Now
+    FROM dbo.StockLot l
+    JOIN #LotFix f ON f.LotId = l.Id
+    WHERE f.SkipReason IS NULL;
+
+    -- Stock summary: the latest row of each affected item/unit follows its active lots.
+    ;WITH Affected AS (
+        SELECT DISTINCT ProductId, ProductUnitId FROM #LotFix WHERE SkipReason IS NULL
+    ),
+    LatestStock AS (
+        SELECT s.Id, s.ProductId, s.ProductUnitId,
+               ROW_NUMBER() OVER (PARTITION BY s.ProductId, s.ProductUnitId
+                                  ORDER BY s.UpdatedDate DESC, s.Id DESC) AS RowNumber
+        FROM dbo.Stock s
+        JOIN Affected a ON a.ProductId = s.ProductId AND a.ProductUnitId = s.ProductUnitId
+    )
+    UPDATE s
+    SET s.Quantity = ISNULL((
+            SELECT SUM(l.RemainingQuantity)
+            FROM dbo.StockLot l
+            WHERE l.ProductId = s.ProductId AND l.ProductUnitId = s.ProductUnitId
+              AND l.Status = 1 AND l.RemainingQuantity > 0), 0),
+        s.UpdatedDate = @Now
+    FROM dbo.Stock s
+    JOIN LatestStock ls ON ls.Id = s.Id AND ls.RowNumber = 1;
+
+    -- POS catalog: the item's stock in each unit = base quantity of its active lots / unit factor.
+    IF OBJECT_ID(N'dbo.PosProductCatalogEntry') IS NOT NULL
+    BEGIN
+        UPDATE c
+        SET c.StockQuantity = ISNULL(b.TotalBase, 0) / CASE WHEN c.QuantityPerUnit > 0 THEN c.QuantityPerUnit ELSE 1 END,
+            c.AvailableToSale = CASE WHEN ISNULL(b.TotalBase, 0) > 0 THEN 1 ELSE 0 END,
+            c.StockStatus = CASE WHEN ISNULL(b.TotalBase, 0) > 0 THEN c.StockStatus ELSE N'OutOfStock' END
+        FROM dbo.PosProductCatalogEntry c
+        OUTER APPLY (
+            SELECT SUM(l.RemainingBaseQuantity) AS TotalBase
+            FROM dbo.StockLot l
+            WHERE l.ProductId = c.ProductId AND l.Status = 1 AND l.RemainingBaseQuantity > 0
+        ) b
+        WHERE c.ProductId IN (SELECT ProductId FROM #LotFix WHERE SkipReason IS NULL);
+    END;
+
+    COMMIT TRANSACTION;
+END;
+
+DROP TABLE #LotFix;
+GO
+
+/* ==================== ANNOUNCEMENTS_MEDIA_ROTATION ==================== */
+PRINT N'=== ANNOUNCEMENTS_MEDIA_ROTATION ===';
+GO
+/*
+    Announcements board: video direction.
+    - dbo.Announcements gets MediaRotation: the degrees (0, 90, 180, 270) the video is turned clockwise when shown.
+      Phones store a video sideways and note its real direction; the player in the application ignores the note.
+    Existing announcements keep working: the column defaults to 0 (shown as stored).
+    Run ANNOUNCEMENTS_DATABASE_UPDATE.sql and ANNOUNCEMENTS_MEDIA_DATABASE_UPDATE.sql first.
+    Apply manually to the POS database after taking a backup.
+    SQL Server compatible and safe to run more than once.
+    Run this BEFORE starting the application build that reads the new column.
+*/
+SET XACT_ABORT ON;
+
+IF OBJECT_ID(N'dbo.Announcements', N'U') IS NULL
+BEGIN
+    RAISERROR(N'Run ANNOUNCEMENTS_DATABASE_UPDATE.sql first: dbo.Announcements is missing.', 16, 1);
+    RETURN;
+END;
+
+IF COL_LENGTH(N'dbo.Announcements', N'MediaRotation') IS NULL
+    ALTER TABLE dbo.Announcements ADD MediaRotation int NOT NULL CONSTRAINT DF_Announcements_MediaRotation DEFAULT (0);
+GO
+
+-- Review: how many announcements carry a turned video.
+SELECT COUNT(*) AS Announcements, ISNULL(SUM(CASE WHEN MediaRotation <> 0 THEN 1 ELSE 0 END), 0) AS TurnedVideos
+FROM dbo.Announcements;
 GO
 
 PRINT N'=== DONE: all steps applied ===';

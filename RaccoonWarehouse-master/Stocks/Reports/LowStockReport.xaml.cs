@@ -31,6 +31,8 @@ public partial class LowStockReport : Window
     private readonly ObservableCollection<LowStockDto> _items = new();
     private readonly DispatcherTimer _productSuggestionTimer = new() { Interval = TimeSpan.FromMilliseconds(180) };
     private List<LowStockDto> _allItems = new();
+    private ReportBarcodeFilter? _barcodeFilter;
+    private ReportBarcodeFilter BarcodeFilter => _barcodeFilter ??= new ReportBarcodeFilter(_stockReportService);
     private List<UserReadDto> _suppliers = new();
     private List<string> _productNames = new();
     private bool _isApplyingProductSuggestion;
@@ -242,12 +244,14 @@ public partial class LowStockReport : Window
         var supplierId = SelectedSupplierId();
         var name = ProductNameTextBox.Text.Trim();
         var barcode = BarcodeLookup.Normalize(BarcodeTextBox.Text);
+        BarcodeFilter.EnsureCurrent(BarcodeTextBox.Text, ApplyFilters);
         var filtered = _allItems.Where(item =>
             (!supplierId.HasValue || item.SupplierId == supplierId)
             && (name.Length == 0 || MatchesProductName(item.ProductName ?? string.Empty, name))
             && (barcode.Length == 0 ||
                 BarcodeLookup.AreEquivalent(item.ITEMCODE, barcode) ||
-                (item.ITEMCODE?.Contains(barcode, StringComparison.OrdinalIgnoreCase) ?? false)));
+                BarcodeFilter.Matches(barcode, item.ProductId, item.ITEMCODE) ||
+                BarcodeFilter.Matches(BarcodeTextBox.Text, item.ProductId, item.ITEMCODE)));
         _items.Clear();
         foreach (var item in filtered) _items.Add(item);
         CountText.Text = _items.Count.ToString();
