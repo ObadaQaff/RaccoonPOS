@@ -63,7 +63,9 @@ namespace RaccoonWarehouse
             {
                 _check = check;
 
-                if (check.Invoice?.CustomerId is int invoiceCustomerId)
+                if (check.OpeningDirection.HasValue && check.OpeningPartyUserId is int openingPartyId)
+                    SetParty(openingPartyId, check.OpeningDirection == CheckOpeningDirection.Issued ? "supplier" : "customer", userNames);
+                else if (check.Invoice?.CustomerId is int invoiceCustomerId)
                     SetParty(invoiceCustomerId, "customer", userNames);
                 else if (check.Invoice?.SupplierId is int invoiceSupplierId)
                     SetParty(invoiceSupplierId, "supplier", userNames);
@@ -76,7 +78,7 @@ namespace RaccoonWarehouse
             }
 
             public bool IsIssued => CheckWorkflow.IsIssued(
-                _check.Invoice?.InvoiceType, _check.Voucher?.VoucherType, _check.StockDocument?.Type);
+                _check.OpeningDirection, _check.Invoice?.InvoiceType, _check.Voucher?.VoucherType, _check.StockDocument?.Type);
             public string DirectionKey => IsIssued ? "issued" : "received";
             public string DirectionText => IsIssued ? UiText.T("صادر", "Issued") : UiText.T("وارد", "Received");
 
@@ -111,12 +113,14 @@ namespace RaccoonWarehouse
             public string Notes => _check.Notes ?? string.Empty;
             public DateTime CreatedDate => _check.CreatedDate;
 
-            public string SourceTypeKey => _check.InvoiceId.HasValue ? "invoice"
+            public string SourceTypeKey => _check.OpeningDirection.HasValue ? "opening"
+                : _check.InvoiceId.HasValue ? "invoice"
                 : _check.VoucherId.HasValue ? "voucher"
                 : _check.StockDocumentId.HasValue ? "stock"
                 : "none";
             public string SourceTypeText => SourceTypeKey switch
             {
+                "opening" => UiText.T("أول المدة", "Opening"),
                 "invoice" => UiText.T("فاتورة", "Invoice"),
                 "voucher" => UiText.T("سند", "Voucher"),
                 "stock" => _check.StockDocument?.Type == StockVoucherType.Out
@@ -286,6 +290,7 @@ namespace RaccoonWarehouse
                 new FilterOption { Key = "invoice", Display = UiText.T("فواتير", "Invoices") },
                 new FilterOption { Key = "voucher", Display = UiText.T("سندات", "Vouchers") },
                 new FilterOption { Key = "stock", Display = UiText.T("سندات إدخال", "Stock-in") },
+                new FilterOption { Key = "opening", Display = UiText.T("أول المدة", "Opening") },
                 new FilterOption { Key = "none", Display = UiText.T("بدون مصدر", "No source") }
             };
             SourceFilter.SelectedIndex = 0;
@@ -545,12 +550,72 @@ namespace RaccoonWarehouse
         private async void BounceBtn_Click(object sender, RoutedEventArgs e) => await ChangeCheckStatusAsync(CheckStatus.Bounced);
         private async void CancelCheckBtn_Click(object sender, RoutedEventArgs e) => await ChangeCheckStatusAsync(CheckStatus.Cancelled);
         private async void EditBtn_Click(object sender, RoutedEventArgs e) => await EditSelectedCheckAsync();
+        private async void AddOpeningCheckBtn_Click(object sender, RoutedEventArgs e) => await AddOpeningCheckAsync();
+
+        /// <summary>Enters a check that existed before the system was started (no invoice or voucher).</summary>
+        private async Task AddOpeningCheckAsync()
+        {
+            if (IsDenied(PermissionOperation.Create)) return;
+            var loadingShown = false;
+            try
+            {
+                var parties = await _db.Set<User>()
+                    .AsNoTracking()
+                    .Where(x => x.Role == UserRole.Customer || x.Role == UserRole.Supplier)
+                    .OrderBy(x => x.Name)
+                    .Select(x => new OpeningCheckParty(x.Id, x.Name, x.Role == UserRole.Supplier))
+                    .ToListAsync();
+
+                var window = new OpeningCheckWindow(parties)
+                {
+                    Owner = this
+                };
+
+                if (window.ShowDialog() != true || window.Request == null)
+                    return;
+
+                _loadingService.Show();
+                loadingShown = true;
+
+                using var scope = _scopeFactory.CreateScope();
+                var checkService = scope.ServiceProvider.GetRequiredService<ICheckService>();
+                var result = await checkService.CreateOpeningAsync(window.Request);
+                if (!result.Success)
+                {
+                    MessageBox.Show(
+                        CheckHelpTexts.FromServiceMessage(
+                            result.Message,
+                            UiText.T("تعذر حفظ شيك أول المدة.", "Could not save the opening check.")),
+                        UiText.T("خطأ", "Error"),
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Error);
+                    return;
+                }
+
+                await LoadChecksAsync();
+                ChecksChanged?.Invoke(this, EventArgs.Empty);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    ex.Message,
+                    UiText.T("خطأ", "Error"),
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+            }
+            finally
+            {
+                if (loadingShown)
+                    _loadingService.Hide();
+            }
+        }
 
         private void ApplyHelpTexts()
         {
             SearchLabel.Text = UiText.T("بحث", "Search");
             StatusFilterLabel.Text = UiText.T("الحالة", "Status");
             DirectionFilterLabel.Text = UiText.T("الاتجاه", "Direction");
+            AddOpeningCheckBtn.Content = UiText.T("شيك أول المدة", "Opening check");
             DepositBtn.Content = UiText.T("إيداع", "Deposit");
             ClearBtn.Content = UiText.T("تصفية", "Clear");
             BounceBtn.Content = UiText.T("راجع", "Bounced");
@@ -713,7 +778,7 @@ namespace RaccoonWarehouse
 
                 var dto = writeDtoResult.Data;
                 var amountLocked = CheckService.IsAmountLocked(
-                    dto.Status, dto.InvoiceId, dto.VoucherId, dto.StockDocumentId);
+                    dto.Status, dto.InvoiceId, dto.VoucherId, dto.StockDocumentId, dto.OpeningDirection.HasValue);
                 var editWindow = new CheckEditWindow(dto, amountLocked)
                 {
                     Owner = this

@@ -177,6 +177,7 @@ namespace RaccoonWarehouse.Application.Service.Checks
                     x.DueDate,
                     x.Amount,
                     x.UpdatedDate,
+                    x.OpeningDirection,
                     InvoiceType = x.Invoice == null ? (InvoiceType?)null : x.Invoice.InvoiceType,
                     InvoiceStatus = x.Invoice == null ? null : x.Invoice.Status,
                     VoucherType = x.Voucher == null ? (VoucherType?)null : x.Voucher.VoucherType,
@@ -195,7 +196,7 @@ namespace RaccoonWarehouse.Application.Service.Checks
                 {
                     x.Id,
                     x.Amount,
-                    IsIssued = CheckWorkflow.IsIssued(x.InvoiceType, x.VoucherType, x.StockType),
+                    IsIssued = CheckWorkflow.IsIssued(x.OpeningDirection, x.InvoiceType, x.VoucherType, x.StockType),
                     Group = CheckReminderRules.GetDueGroup(x.Status, x.DueDate, today),
                     Days = (x.DueDate.Date - today).Days,
                     DepositAge = (today - (x.DepositDate ?? x.UpdatedDate).Date).Days

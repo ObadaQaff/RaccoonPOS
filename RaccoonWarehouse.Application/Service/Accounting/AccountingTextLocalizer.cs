@@ -38,6 +38,7 @@ namespace RaccoonWarehouse.Application.Service.Accounting
                 "StockDocument" => "سند مخزون",
                 "FinancialTransaction" => "حركة مالية",
                 "StockAdjustment" => "تسوية مخزون",
+                "Check.Opening" => "شيك أول المدة",
                 _ => ToArabic(referenceType)
             };
 

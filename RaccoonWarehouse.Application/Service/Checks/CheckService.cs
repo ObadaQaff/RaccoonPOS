@@ -10,6 +10,7 @@ using RaccoonWarehouse.Domain.Checks;
 using RaccoonWarehouse.Domain.Checks.DTOs;
 using RaccoonWarehouse.Core.Common;
 using RaccoonWarehouse.Domain.Enums;
+using RaccoonWarehouse.Domain.Users;
 using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.Generic;
@@ -40,6 +41,21 @@ namespace RaccoonWarehouse.Application.Service.Checks
         public string? CreditAccountCode { get; set; }
         public string? CreditAccountNameAr { get; set; }
         public string? CreditAccountNameEn { get; set; }
+    }
+
+    /// <summary>A check that existed before the system was started, as entered by the user.</summary>
+    public class OpeningCheckRequest
+    {
+        public CheckOpeningDirection Direction { get; set; }
+        public int PartyUserId { get; set; }
+        public string CheckNumber { get; set; } = string.Empty;
+        public string? BankName { get; set; }
+        public DateTime DueDate { get; set; }
+        public decimal Amount { get; set; }
+
+        /// <summary>Date of the opening entry.</summary>
+        public DateTime OpeningDate { get; set; }
+        public string? Notes { get; set; }
     }
 
     public class CheckService : GenericService<Check, CheckWriteDto, CheckReadDto>, ICheckService
@@ -184,6 +200,122 @@ namespace RaccoonWarehouse.Application.Service.Checks
             return Result<CheckWriteDto>.Ok(_mapper.Map<CheckWriteDto>(check), "Check status updated successfully.");
         }
 
+        /// <summary>
+        /// Enters a check that existed before the system was started. It has no source document:
+        /// the check row and its opening entry (against owner equity) are saved together.
+        /// </summary>
+        public async Task<Result<CheckWriteDto>> CreateOpeningAsync(OpeningCheckRequest request)
+        {
+            if (request == null)
+                return Result<CheckWriteDto>.Fail("Check is required.");
+
+            if (_accountingService == null)
+                return Result<CheckWriteDto>.Fail("Accounting service is not available.");
+
+            if (!Enum.IsDefined(typeof(CheckOpeningDirection), request.Direction))
+                return Result<CheckWriteDto>.Fail("نوع الشيك غير صحيح. / The check side is not valid.");
+
+            var number = (request.CheckNumber ?? string.Empty).Trim();
+            if (number.Length == 0)
+                return Result<CheckWriteDto>.Fail("رقم الشيك مطلوب. / The check number is required.");
+
+            if (request.Amount <= 0m)
+                return Result<CheckWriteDto>.Fail("مبلغ الشيك يجب أن يكون أكبر من صفر. / The check amount must be greater than zero.");
+
+            var now = GetJordanNow();
+            if (request.OpeningDate.Date > now.Date)
+                return Result<CheckWriteDto>.Fail(CheckWorkflow.ToRuleMessage(CheckRuleError.FutureMovementDate));
+
+            var isIssued = request.Direction == CheckOpeningDirection.Issued;
+            var partyRole = isIssued ? UserRole.Supplier : UserRole.Customer;
+            var partyExists = await _context.Set<User>()
+                .AsNoTracking()
+                .AnyAsync(x => x.Id == request.PartyUserId && x.Role == partyRole);
+            if (!partyExists)
+                return Result<CheckWriteDto>.Fail(isIssued
+                    ? "اختر المورد. / Choose the supplier."
+                    : "اختر العميل. / Choose the customer.");
+
+            var alreadyEntered = await _context.Set<Check>()
+                .AsNoTracking()
+                .AnyAsync(x => x.OpeningDirection == request.Direction
+                    && x.OpeningPartyUserId == request.PartyUserId
+                    && x.CheckNumber == number
+                    && x.Status != CheckStatus.Cancelled);
+            if (alreadyEntered)
+                return Result<CheckWriteDto>.Fail("هذا الشيك مسجّل من قبل كشيك أول المدة لنفس الجهة. / This check is already entered as an opening check for the same party.");
+
+            var ownsTransaction = _context.Database.IsRelational() && _context.Database.CurrentTransaction == null;
+            await using var transaction = ownsTransaction
+                ? await _context.Database.BeginTransactionAsync()
+                : null;
+
+            var check = new Check
+            {
+                CheckNumber = number,
+                BankName = string.IsNullOrWhiteSpace(request.BankName) ? "-" : request.BankName.Trim(),
+                DueDate = request.DueDate.Date,
+                Amount = request.Amount,
+                Status = CheckStatus.Pending,
+                Notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim(),
+                OpeningDirection = request.Direction,
+                OpeningPartyUserId = request.PartyUserId,
+                CreatedDate = now,
+                UpdatedDate = now
+            };
+            _context.Set<Check>().Add(check);
+            await _context.SaveChangesAsync();
+
+            var checkAccount = isIssued
+                ? await ResolveSystemAccountAsync(AccountingService.IssuedChecksPayableAccountCodeKey, "2140000000")
+                : await ResolveSystemAccountAsync(AccountingService.ChecksInHandAccountCodeKey, "1180000000");
+            var equityAccount = await ResolveSystemAccountAsync(AccountingService.OwnerEquityAccountCodeKey, "3110000000");
+
+            var bank = check.BankName == "-" ? string.Empty : $" - {check.BankName}";
+            var description = $"شيك أول المدة رقم {check.CheckNumber}{bank} | Opening check #{check.CheckNumber}";
+            var entryDate = request.OpeningDate.Date == now.Date ? now : request.OpeningDate.Date;
+
+            var postResult = await _accountingService.PostJournalEntryAsync(new JournalEntryWriteDto
+            {
+                EntryDate = entryDate,
+                Description = description,
+                ReferenceType = CheckWorkflow.OpeningReferenceType,
+                ReferenceId = check.Id,
+                Lines = new List<JournalEntryLineWriteDto>
+                {
+                    new()
+                    {
+                        AccountId = isIssued ? equityAccount.Id : checkAccount.Id,
+                        Debit = check.Amount,
+                        Description = description
+                    },
+                    new()
+                    {
+                        AccountId = isIssued ? checkAccount.Id : equityAccount.Id,
+                        Credit = check.Amount,
+                        Description = description
+                    }
+                }
+            });
+
+            if (!postResult.Success)
+            {
+                // With our own transaction the row goes away on dispose; otherwise remove it here.
+                if (transaction == null)
+                {
+                    _context.Set<Check>().Remove(check);
+                    await _context.SaveChangesAsync();
+                }
+
+                return Result<CheckWriteDto>.Fail(postResult.Message ?? "Could not post the opening check entry.");
+            }
+
+            if (transaction != null)
+                await transaction.CommitAsync();
+
+            return Result<CheckWriteDto>.Ok(_mapper.Map<CheckWriteDto>(check), "Opening check saved.");
+        }
+
         public async Task<Result<CheckWriteDto>> UpdateDetailsAsync(CheckWriteDto dto)
         {
             if (dto == null)
@@ -196,7 +328,7 @@ namespace RaccoonWarehouse.Application.Service.Checks
 
             if (dto.Amount != check.Amount)
             {
-                if (IsAmountLocked(check.Status, check.InvoiceId, check.VoucherId, check.StockDocumentId))
+                if (IsAmountLocked(check.Status, check.InvoiceId, check.VoucherId, check.StockDocumentId, check.OpeningDirection.HasValue))
                     return Result<CheckWriteDto>.Fail(CheckWorkflow.ToRuleMessage(CheckRuleError.AmountLocked));
 
                 if (dto.Amount <= 0m)
@@ -216,11 +348,11 @@ namespace RaccoonWarehouse.Application.Service.Checks
         }
 
         /// <summary>
-        /// The amount is part of the source document's posted entry, so it can only be
-        /// changed on a pending check that has no source document.
+        /// The amount is part of a posted entry (the source document's, or the opening entry of an
+        /// opening-balance check), so it can only be changed on a pending check that has neither.
         /// </summary>
-        public static bool IsAmountLocked(CheckStatus status, int? invoiceId, int? voucherId, int? stockDocumentId)
-            => status != CheckStatus.Pending || invoiceId.HasValue || voucherId.HasValue || stockDocumentId.HasValue;
+        public static bool IsAmountLocked(CheckStatus status, int? invoiceId, int? voucherId, int? stockDocumentId, bool isOpening = false)
+            => status != CheckStatus.Pending || invoiceId.HasValue || voucherId.HasValue || stockDocumentId.HasValue || isOpening;
 
         private sealed class StatusChangeContext
         {
@@ -231,6 +363,9 @@ namespace RaccoonWarehouse.Application.Service.Checks
             public CheckPostingPlan? Plan { get; init; }
             public bool CounterpartyIsPayable { get; init; }
             public bool CounterpartyIsReceivable { get; init; }
+
+            /// <summary>Cancelling an opening-balance check undoes its opening entry (owner equity).</summary>
+            public bool CounterpartyIsOpeningOffset { get; init; }
             public int? CustomerId { get; init; }
             public int? SupplierId { get; init; }
         }
@@ -274,6 +409,18 @@ namespace RaccoonWarehouse.Application.Service.Checks
             else if (customerId.HasValue)
                 supplierId = null;
 
+            // Opening-balance check (no source document): its side and party come from the check itself.
+            // A bounce charges the party; a cancellation undoes the opening entry.
+            var counterpartyIsOpeningOffset = false;
+            if (check.OpeningDirection.HasValue)
+            {
+                counterpartyIsPayable = check.OpeningDirection == CheckOpeningDirection.Issued;
+                counterpartyIsReceivable = !counterpartyIsPayable;
+                counterpartyIsOpeningOffset = targetStatus == CheckStatus.Cancelled;
+                customerId = counterpartyIsPayable || counterpartyIsOpeningOffset ? null : check.OpeningPartyUserId;
+                supplierId = counterpartyIsPayable && !counterpartyIsOpeningOffset ? check.OpeningPartyUserId : null;
+            }
+
             return new StatusChangeContext
             {
                 Check = check,
@@ -283,13 +430,14 @@ namespace RaccoonWarehouse.Application.Service.Checks
                 Plan = plan,
                 CounterpartyIsPayable = counterpartyIsPayable,
                 CounterpartyIsReceivable = counterpartyIsReceivable,
+                CounterpartyIsOpeningOffset = counterpartyIsOpeningOffset,
                 CustomerId = customerId,
                 SupplierId = supplierId
             };
         }
 
         private static bool IsIssued(Check check)
-            => CheckWorkflow.IsIssued(check.Invoice?.InvoiceType, check.Voucher?.VoucherType, check.StockDocument?.Type);
+            => CheckWorkflow.IsIssued(check.OpeningDirection, check.Invoice?.InvoiceType, check.Voucher?.VoucherType, check.StockDocument?.Type);
 
         /// <summary>
         /// Checks deposited before the under-collection account was used posted their
@@ -322,11 +470,13 @@ namespace RaccoonWarehouse.Application.Service.Checks
             CheckAccountRole.ChecksUnderCollection => ResolveSystemAccountAsync(AccountingService.ChecksUnderCollectionAccountCodeKey, "1181000000"),
             CheckAccountRole.Bank => ResolveSystemAccountAsync(AccountingService.BankAccountCodeKey, "1130000000"),
             CheckAccountRole.IssuedChecksPayable => ResolveSystemAccountAsync(AccountingService.IssuedChecksPayableAccountCodeKey, "2140000000"),
-            _ => context.CounterpartyIsPayable
-                ? ResolveSystemAccountAsync(AccountingService.AccountsPayableAccountCodeKey, "2110000000")
-                : context.CounterpartyIsReceivable
-                    ? ResolveSystemAccountAsync(AccountingService.AccountsReceivableAccountCodeKey, "1140000000")
-                    : ResolveSystemAccountAsync(AccountingService.OtherReceivablesAccountCodeKey, "1170000000")
+            _ => context.CounterpartyIsOpeningOffset
+                ? ResolveSystemAccountAsync(AccountingService.OwnerEquityAccountCodeKey, "3110000000")
+                : context.CounterpartyIsPayable
+                    ? ResolveSystemAccountAsync(AccountingService.AccountsPayableAccountCodeKey, "2110000000")
+                    : context.CounterpartyIsReceivable
+                        ? ResolveSystemAccountAsync(AccountingService.AccountsReceivableAccountCodeKey, "1140000000")
+                        : ResolveSystemAccountAsync(AccountingService.OtherReceivablesAccountCodeKey, "1170000000")
         };
 
         private async Task<Account> ResolveSystemAccountAsync(string settingKey, string fallbackCode)
@@ -378,5 +528,6 @@ namespace RaccoonWarehouse.Application.Service.Checks
         Task<Result<CheckStatusChangePreview>> GetStatusChangePreviewAsync(int checkId, CheckStatus targetStatus);
         Task<Result<CheckWriteDto>> ChangeStatusAsync(int checkId, CheckStatus targetStatus, DateTime movementDate);
         Task<Result<CheckWriteDto>> UpdateDetailsAsync(CheckWriteDto dto);
+        Task<Result<CheckWriteDto>> CreateOpeningAsync(OpeningCheckRequest request);
     }
 }

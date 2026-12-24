@@ -25,6 +25,12 @@ namespace RaccoonWarehouse.Domain.Checks
         public Invoice? Invoice { get; set; }
         public int? StockDocumentId { get; set; }
         public StockDocument? StockDocument { get; set; }
+
+        /// <summary>Set only for an opening-balance check (no source document). Null = a normal check.</summary>
+        public CheckOpeningDirection? OpeningDirection { get; set; }
+
+        /// <summary>Customer (received) or supplier (issued) of an opening-balance check.</summary>
+        public int? OpeningPartyUserId { get; set; }
     }
 
 }

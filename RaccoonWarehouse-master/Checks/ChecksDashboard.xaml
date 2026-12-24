@@ -284,6 +284,7 @@
                 <DockPanel>
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
                         <WrapPanel DockPanel.Dock="Left">
+                            <Button x:Name="AddOpeningCheckBtn" Height="38" MinWidth="120" Margin="0,0,8,0" Style="{StaticResource AppSecondaryButtonStyle}" AutomationProperties.AutomationId="Checks.AddOpening" Click="AddOpeningCheckBtn_Click"/>
                             <Button x:Name="DepositBtn" Height="38" MinWidth="96" Margin="0,0,8,0" Style="{StaticResource AppHeroButtonStyle}" Click="DepositBtn_Click"/>
                             <Button x:Name="ClearBtn" Height="38" MinWidth="96" Margin="0,0,8,0" Style="{StaticResource AppHeroButtonStyle}" Click="ClearBtn_Click"/>
                             <Button x:Name="BounceBtn" Height="38" MinWidth="96" Margin="0,0,8,0" Style="{StaticResource AppSecondaryButtonStyle}" Click="BounceBtn_Click"/>

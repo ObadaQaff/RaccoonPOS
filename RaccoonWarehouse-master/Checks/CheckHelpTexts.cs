@@ -129,8 +129,8 @@ namespace RaccoonWarehouse
         public static (string Title, string Text) Source => (
             UiText.T("مصدر الشيك", "Check source"),
             UiText.T(
-                "المستند الذي سُجّل الشيك عليه: فاتورة (بيع أو شراء) أو سند (قبض أو صرف). قيد استلام أو إصدار الشيك موجود في هذا المستند.",
-                "The document the check was recorded on: an invoice (sale or purchase) or a voucher (receipt or payment). The entry that received or issued the check lives in that document."));
+                "المستند الذي سُجّل الشيك عليه: فاتورة (بيع أو شراء) أو سند (قبض أو صرف). قيد استلام أو إصدار الشيك موجود في هذا المستند. أول المدة: شيك كان موجودًا قبل بدء العمل على النظام، وقيده قيد أول المدة.",
+                "The document the check was recorded on: an invoice (sale or purchase) or a voucher (receipt or payment). The entry that received or issued the check lives in that document. Opening: a check that existed before the system was started; its entry is the opening entry."));
 
         public static (string Title, string Text) PartyType => (
             UiText.T("نوع الجهة", "Party type"),
@@ -159,8 +159,8 @@ namespace RaccoonWarehouse
         public static (string Title, string Text) AmountLocked => (
             UiText.T("لماذا المبلغ مقفل؟", "Why is the amount locked?"),
             UiText.T(
-                "مبلغ الشيك مرحّل في قيد الفاتورة أو السند. لتغييره عدّل المستند المصدر حتى يبقى سجل الشيكات مطابقًا للحسابات.",
-                "The check amount is posted in the invoice or voucher entry. Change it on the source document so the check register stays in line with the books."));
+                "مبلغ الشيك مرحّل في قيد الفاتورة أو السند. لتغييره عدّل المستند المصدر حتى يبقى سجل الشيكات مطابقًا للحسابات. شيك أول المدة: ألغِه ثم أدخله من جديد بالمبلغ الصحيح.",
+                "The check amount is posted in the invoice or voucher entry. Change it on the source document so the check register stays in line with the books. Opening check: cancel it, then enter it again with the right amount."));
 
         public static string RuleMessage(CheckRuleError error) => error switch
         {

@@ -70,6 +70,22 @@ namespace RaccoonWarehouse.Application.Service.Checks
             return stockDocumentType == StockVoucherType.In;
         }
 
+        /// <summary>Reference type of the journal entry posted when an opening-balance check is entered.</summary>
+        public const string OpeningReferenceType = "Check.Opening";
+
+        /// <summary>
+        /// Same question for a check row: an opening-balance check carries its own side,
+        /// every other check takes it from its source document.
+        /// </summary>
+        public static bool IsIssued(
+            CheckOpeningDirection? openingDirection,
+            InvoiceType? invoiceType,
+            VoucherType? voucherType,
+            StockVoucherType? stockDocumentType)
+            => openingDirection.HasValue
+                ? openingDirection.Value == CheckOpeningDirection.Issued
+                : IsIssued(invoiceType, voucherType, stockDocumentType);
+
         public const string ProcessedChecksLockedMessage =
             "The checks of this document cannot be changed because one of them is deposited, cleared, bounced or cancelled. "
             + "/ لا يمكن تغيير شيكات هذا المستند لأن أحدها مودع أو مصفّى أو راجع أو ملغى.";

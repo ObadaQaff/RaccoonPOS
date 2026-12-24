@@ -865,6 +865,16 @@ END;
 IF OBJECT_ID(N'dbo.[Checks]', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.[Checks]', N'Status') IS NULL
 BEGIN
     ALTER TABLE [dbo].[Checks] ADD [Status] INT NOT NULL CONSTRAINT [DF_Checks_Status] DEFAULT (1);
+END;
+
+IF OBJECT_ID(N'dbo.[Check]', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.[Check]', N'OpeningDirection') IS NULL
+BEGIN
+    ALTER TABLE [dbo].[Check] ADD [OpeningDirection] INT NULL;
+END;
+
+IF OBJECT_ID(N'dbo.[Check]', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.[Check]', N'OpeningPartyUserId') IS NULL
+BEGIN
+    ALTER TABLE [dbo].[Check] ADD [OpeningPartyUserId] INT NULL;
 END;";
 
             await db.Database.ExecuteSqlRawAsync(sql);

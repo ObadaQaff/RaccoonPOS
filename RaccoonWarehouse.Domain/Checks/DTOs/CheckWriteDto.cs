@@ -30,6 +30,8 @@ namespace RaccoonWarehouse.Domain.Checks.DTOs
         public InvoiceWriteDto? Invoice { get; set; }
         public int? StockDocumentId { get; set; }
         public StockDocumentWriteDto? StockDocument { get; set; }
+        public CheckOpeningDirection? OpeningDirection { get; set; }
+        public int? OpeningPartyUserId { get; set; }
         public DateTime CreatedDate { get; set; }
         public DateTime UpdatedDate { get; set; }
 
