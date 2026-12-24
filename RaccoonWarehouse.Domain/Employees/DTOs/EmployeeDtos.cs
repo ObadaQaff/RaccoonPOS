@@ -15,7 +15,7 @@ public sealed record EmployeeListItemDto(
     public string RoleLabel => Role switch
     {
         UserRole.Admin => "Admin / مدير",
-        UserRole.Casher => "صيدلي / Pharmacist",
+        UserRole.Casher => RaccoonWarehouse.Domain.Settings.BusinessProfile.ApplyTerms("صيدلي / Pharmacist"),
         UserRole.Customer => "Customer / عميل",
         UserRole.Supplier => "Supplier / مورد",
         UserRole.Manager => "Manager / مدير",
@@ -72,7 +72,7 @@ public sealed record EmployeeUserLookupDto(int Id, int UserNumber, string Name, 
     public string RoleLabel => Role switch
     {
         UserRole.Admin => "Admin / مدير",
-        UserRole.Casher => "صيدلي / Pharmacist",
+        UserRole.Casher => RaccoonWarehouse.Domain.Settings.BusinessProfile.ApplyTerms("صيدلي / Pharmacist"),
         UserRole.Customer => "Customer / عميل",
         UserRole.Supplier => "Supplier / مورد",
         UserRole.Manager => "Manager / مدير مستودع",

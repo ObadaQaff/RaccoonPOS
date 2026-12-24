@@ -28,6 +28,7 @@ namespace RaccoonWarehouse.Navigation.Modules
                             UiText.T("إعدادات الوحدات الوظيفية", "Module Settings"),
                             new[]
                             {
+                                new ModuleActionDefinition("Settings.BusinessProfile", UiText.T("إعداد النشاط", "Business profile")),
                                 new ModuleActionDefinition("Settings.Delegates", "إعدادات نظام المندوبين"),
                                 new ModuleActionDefinition("Settings.Accounting", "إعدادات نظام المحاسبة"),
                                 new ModuleActionDefinition("Settings.Employees", "إعدادات نظام الموظفين"),
@@ -36,7 +37,7 @@ namespace RaccoonWarehouse.Navigation.Modules
                                 new ModuleActionDefinition("Settings.Permissions", "إدارة مجموعات الصلاحيات"),
                                 new ModuleActionDefinition("Settings.InventoryCosting", UiText.T("إعدادات المخزون", "Inventory settings")),
                                 new ModuleActionDefinition("Settings.RefundCode", UiText.T("إعدادات رمز المرتجع", "Refund Code Settings")),
-                                new ModuleActionDefinition("Settings.DocumentBranding", UiText.T("إعدادات الطباعة وهوية الصيدلية", "Printing and business identity")),
+                                new ModuleActionDefinition("Settings.DocumentBranding", UiText.T("إعدادات الطباعة وهوية المنشأة", "Printing and business identity")),
                                 new ModuleActionDefinition("Settings.JoFotara", UiText.T("إعدادات جوافوترة", "JoFotara Settings")),
                                 new ModuleActionDefinition("Settings.PosRowColors", UiText.T("ألوان صفوف نقطة البيع", "POS Row Colors")),
                                 new ModuleActionDefinition("Settings.Notifications", UiText.T("إعدادات الإشعارات", "Notification Settings")),

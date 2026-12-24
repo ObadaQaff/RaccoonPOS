@@ -1,7 +1,8 @@
 ﻿<Window x:Class="RaccoonWarehouse.Auth.StartCashierSessionWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="بدء جلسة الصيدلي"
+        xmlns:loc="clr-namespace:RaccoonWarehouse.Helpers.Localization"
+        Title="{loc:Term 'بدء جلسة الصيدلي'}"
         Height="520" Width="700"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
@@ -18,7 +19,7 @@
         <!-- Header -->
         <Border Grid.Row="0" Background="#263238" CornerRadius="12" Padding="18">
             <DockPanel>
-                <TextBlock Text="بدء جلسة الصيدلي"
+                <TextBlock Text="{loc:Term 'بدء جلسة الصيدلي'}"
                            Foreground="White"
                            FontSize="22"
                            FontWeight="Bold"
@@ -31,7 +32,7 @@
                 BorderBrush="#E0E0E0" BorderThickness="1">
             <StackPanel>
 
-                <TextBlock Text="معلومات الصيدلي" FontSize="16" FontWeight="Bold" Foreground="#263238"/>
+                <TextBlock Text="{loc:Term 'معلومات الصيدلي'}" FontSize="16" FontWeight="Bold" Foreground="#263238"/>
                 <Grid Margin="0,10,0,0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="140"/>

@@ -24,8 +24,8 @@ namespace RaccoonWarehouse.Application.Service.Cashers
         /// <summary>A session left Open/Closing longer than this is treated as forgotten.</summary>
         public const int ForgottenAfterHours = 16;
 
-        private const string OpenSessionExistsMessage =
-            "توجد جلسة مفتوحة لهذا الصيدلي أو الموظف. / There is already an open or closing session for this pharmacist or employee.";
+        private static string OpenSessionExistsMessage => RaccoonWarehouse.Domain.Settings.BusinessProfile.ApplyTerms(
+            "توجد جلسة مفتوحة لهذا الصيدلي أو الموظف. / There is already an open or closing session for this pharmacist or employee.");
 
         private static readonly UserRole[] AdminCloseRoles = { UserRole.Admin, UserRole.Manager, UserRole.HR };
 

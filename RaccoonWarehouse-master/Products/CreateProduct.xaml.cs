@@ -55,7 +55,7 @@ namespace RaccoonWarehouse.Products
         private bool _isUpdatingFractionalSuggestions;
         private bool _isQuickPurchaseCreate;
         private string? _quickInitialSearch;
-        private const string DefaultCategoryName = "مواد الصيدلية";
+        private static string DefaultCategoryName => RaccoonWarehouse.Domain.Settings.BusinessProfile.DefaultProductCategoryName;
         private const string DefaultSubCategoryName = "مواد عامة";
         private const decimal DefaultNameSimilarityThreshold = 0.80m;
         public string? InitialItemCode { get; set; }

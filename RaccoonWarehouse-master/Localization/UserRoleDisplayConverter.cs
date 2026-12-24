@@ -6,7 +6,7 @@ namespace RaccoonWarehouse.Localization;
 
 public sealed class UserRoleDisplayConverter : IValueConverter
 {
-    public const string PharmacistLabel = "صيدلي / Pharmacist";
+    public static string PharmacistLabel => RaccoonWarehouse.Domain.Settings.BusinessProfile.ApplyTerms("صيدلي / Pharmacist");
 
     public static UserRoleDisplayConverter Instance { get; } = new();
 

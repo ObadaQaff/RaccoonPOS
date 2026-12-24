@@ -28,13 +28,13 @@ public sealed class DocumentBrandingWindow : Window
     public DocumentBrandingWindow(DocumentBrandingService service,ApplicationDbContext db)
     {
         
-        (_service,_db)=(service,db);Title=UiText.T("إعدادات الطباعة وهوية الصيدلية","Printing and business identity");
+        (_service,_db)=(service,db);Title=UiText.T("إعدادات الطباعة وهوية المنشأة","Printing and business identity");
         Width=760;Height=800;WindowStartupLocation=WindowStartupLocation.CenterScreen;FlowDirection=UiText.CurrentFlowDirection;Background=new SolidColorBrush(Color.FromRgb(238,244,248));
         var panel=new StackPanel{Margin=new Thickness(24)};
         panel.Children.Add(new TextBlock{Text=Title,FontSize=24,FontWeight=FontWeights.Bold,Margin=new Thickness(0,0,0,16)});
         Field(panel,UiText.T("النطاق / الفرع","Scope / Branch"),_branch);
         panel.Children.Add(new TextBlock{Text=UiText.T("إعداد الفرع مستقل بالكامل. احفظ قبل تغيير النطاق. تستخدم المستندات القديمة بلا فرع الإعداد العام.","Branch settings are independent. Save before switching scope. Documents without a branch use the general settings."),TextWrapping=TextWrapping.Wrap});
-        Add(panel,"Name","اسم الصيدلية / المنشأة","Business display name");Add(panel,"Address","العنوان","Address");Add(panel,"Phone","الهاتف","Phone");Add(panel,"Tax","الرقم الضريبي","Tax number");Add(panel,"Info","معلومات إضافية","Additional information");Add(panel,"Footer","نص التذييل","Footer text");
+        Add(panel,"Name","اسم المنشأة","Business display name");Add(panel,"Address","العنوان","Address");Add(panel,"Phone","الهاتف","Phone");Add(panel,"Tax","الرقم الضريبي","Tax number");Add(panel,"Info","معلومات إضافية","Additional information");Add(panel,"Footer","نص التذييل","Footer text");
         panel.Children.Add(_logo);var upload=new Button{Content=UiText.T("اختيار شعار PNG / JPEG","Choose PNG / JPEG logo"),Margin=new Thickness(0,6,0,6)};upload.Click+=ChooseLogo;panel.Children.Add(upload);
         var remove=new Button{Content=UiText.T("إزالة الشعار","Remove logo")};remove.Click+=(_,_)=>{_value.LogoBase64=null;_logo.Source=null;};panel.Children.Add(remove);
         Field(panel,UiText.T("عرض ورق الإيصال (مم)","Receipt paper width (mm)"),_width);

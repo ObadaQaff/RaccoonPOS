@@ -1,6 +1,7 @@
 <Window x:Class="RaccoonWarehouse.Invoices.POS"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="clr-namespace:RaccoonWarehouse.Helpers.Localization"
         xmlns:iconPacks="http://metro.mahapps.com/winfx/xaml/iconpacks"
         xmlns:converters="clr-namespace:RaccoonWarehouse.Helpers.Converters"
         Title="نقطة البيع"
@@ -656,7 +657,7 @@
 
                     <!-- Cashier -->
                     <StackPanel Grid.Column="0" MinWidth="78" Margin="0,0,16,0" VerticalAlignment="Center">
-                        <TextBlock Text="الصيدلي" FontSize="11" Foreground="{StaticResource AppMutedTextBrush}" Margin="0,0,0,2"/>
+                        <TextBlock Text="{loc:Term 'الصيدلي'}" FontSize="11" Foreground="{StaticResource AppMutedTextBrush}" Margin="0,0,0,2"/>
                         <TextBlock x:Name="CashierName" Text="{Binding CurrentCasherName}"
                                    FontSize="14" FontWeight="SemiBold"
                                    Foreground="{StaticResource AppTextBrush}"

@@ -1,6 +1,7 @@
 <Window x:Class="RaccoonWarehouse.Products.UpdateProduct"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="clr-namespace:RaccoonWarehouse.Helpers.Localization"
         xmlns:fa="http://schemas.fontawesome.io/icons/"
         Title="تعديل صنف"
         Height="900"
@@ -322,7 +323,7 @@
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
-                                <DataGridTextColumn Header="الصيدلي" Binding="{Binding CashierName}" Width="110"/>
+                                <DataGridTextColumn Header="{loc:Term 'الصيدلي'}" Binding="{Binding CashierName}" Width="110"/>
                                 <DataGridTextColumn Header="العميل" Binding="{Binding CustomerName}" Width="120"/>
                                 <DataGridTextColumn Header="ملاحظات" Binding="{Binding Notes}" Width="220"/>
                             </DataGrid.Columns>

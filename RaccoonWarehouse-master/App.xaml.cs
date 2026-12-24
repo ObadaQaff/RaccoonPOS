@@ -883,6 +883,15 @@ END;";
                 await languageService.EnsureDefaultsAsync();
                 var language = await languageService.GetCurrentLanguageAsync();
                 ApplyLanguage(language);
+                try
+                {
+                    await scope.ServiceProvider.GetRequiredService<IBusinessProfileService>().LoadAsync();
+                    UiText.ResetCache();
+                }
+                catch
+                {
+                    // The business profile keeps its default (Pharmacy) when it cannot be read.
+                }
             }
             catch
             {
@@ -1096,6 +1105,7 @@ END;";
             services.AddScoped<ICostCenterProfitService, CostCenterProfitService>();
             services.AddSingleton<IAccountService, AccountService>();
             services.AddScoped<ILanguageSettingsService, LanguageSettingsService>();
+            services.AddScoped<IBusinessProfileService, BusinessProfileService>();
             services.AddScoped<IInventoryCostingSettingsService, InventoryCostingSettingsService>();
             services.AddScoped<IRefundAuthorizationCodeService, RefundAuthorizationCodeService>();
             services.AddScoped<IPosRowColorRuleService, PosRowColorRuleService>();
@@ -1353,6 +1363,7 @@ END;";
             services.AddTransient<CloseCashierSessionWindow>();
             services.AddTransient<RaccoonWarehouse.Settings.AuditLogsWindow>();
             services.AddTransient<LanguageSettingsWindow>();
+            services.AddTransient<BusinessProfileWindow>();
             services.AddTransient<NotificationSettingsWindow>();
             services.AddTransient<InventoryCostingSettingsWindow>();
             services.AddTransient<RefundCodeSettingsWindow>();

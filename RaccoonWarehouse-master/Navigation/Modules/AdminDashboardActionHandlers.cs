@@ -82,6 +82,7 @@ namespace RaccoonWarehouse.Navigation.Modules
                 "Settings.DashboardAppearance" or
                 "Settings.JoFotara" or
                 "Settings.PosRowColors" or
+                "Settings.BusinessProfile" or
                 "Settings.SwitchDatabase";
         }
 
@@ -135,6 +136,9 @@ namespace RaccoonWarehouse.Navigation.Modules
                     return;
                 case "Settings.Notifications":
                     WindowManager.ShowDialog<RaccoonWarehouse.Notifications.NotificationSettingsWindow>(WindowSizeType.SmallSquare);
+                    return;
+                case "Settings.BusinessProfile":
+                    WindowManager.ShowDialog<RaccoonWarehouse.Settings.BusinessProfileWindow>(WindowSizeType.MediumRectangle);
                     return;
                 case "Settings.Language":WindowManager.ShowDialog<LanguageSettingsWindow>(WindowSizeType.SmallSquare);
                     return;

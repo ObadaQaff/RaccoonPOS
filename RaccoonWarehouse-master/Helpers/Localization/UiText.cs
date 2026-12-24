@@ -7,6 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Markup;
+using RaccoonWarehouse.Domain.Settings;
 
 namespace RaccoonWarehouse.Helpers.Localization
 {
@@ -34,7 +35,7 @@ namespace RaccoonWarehouse.Helpers.Localization
 
         public static bool IsEnglish => System.Windows.Application.Current is App app && app.IsEnglish;
 
-        public static string T(string arabic, string english) => IsEnglish ? english : arabic;
+        public static string T(string arabic, string english) => BusinessProfile.ApplyTerms(IsEnglish ? english : arabic);
 
         public static FlowDirection CurrentFlowDirection => IsEnglish ? FlowDirection.LeftToRight : FlowDirection.RightToLeft;
 
@@ -56,6 +57,7 @@ namespace RaccoonWarehouse.Helpers.Localization
                 ?? TryTranslateTrimmed(text)
                 ?? text;
 
+            translated = BusinessProfile.ApplyTerms(translated);
             TranslationCache[text] = translated;
             return translated;
         }

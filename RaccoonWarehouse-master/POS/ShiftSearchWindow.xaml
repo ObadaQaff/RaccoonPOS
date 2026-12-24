@@ -1,6 +1,7 @@
 <Window x:Class="RaccoonWarehouse.POS.ShiftSearchWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="clr-namespace:RaccoonWarehouse.Helpers.Localization"
         xmlns:local="clr-namespace:RaccoonWarehouse.POS"
         Title="Shift search / بحث عن الورديات"
         Width="1250"
@@ -26,7 +27,7 @@
                        FontWeight="Bold"
                        Foreground="#2478D4"
                        HorizontalAlignment="Center"/>
-            <TextBlock Text="Filter pharmacist shifts by date, pharmacist, and status. / فلترة الورديات حسب التاريخ والصيدلي والحالة."
+            <TextBlock Text="{loc:Term 'Filter pharmacist shifts by date, pharmacist, and status. / فلترة الورديات حسب التاريخ والصيدلي والحالة.'}"
                        FontSize="11"
                        Foreground="#55606D"
                        HorizontalAlignment="Center"
@@ -64,7 +65,7 @@
                     <DatePicker x:Name="DateTo" Height="30"/>
                 </StackPanel>
                 <StackPanel Grid.Column="2" Margin="4">
-                    <TextBlock Text="Pharmacist / الصيدلي" Foreground="#5E6B75" FontSize="10"/>
+                    <TextBlock Text="{loc:Term 'Pharmacist / الصيدلي'}" Foreground="#5E6B75" FontSize="10"/>
                     <ComboBox x:Name="CashierFilter"
                               Height="30"
                               DisplayMemberPath="Name"
@@ -155,7 +156,7 @@
                 </DataGrid.RowStyle>
                 <DataGrid.Columns>
                     <DataGridTextColumn Header="No. / الرقم" Binding="{Binding Id}" Width="90"/>
-                    <DataGridTextColumn Header="Pharmacist / الصيدلي" Binding="{Binding CashierName}" Width="180"/>
+                    <DataGridTextColumn Header="{loc:Term 'Pharmacist / الصيدلي'}" Binding="{Binding CashierName}" Width="180"/>
                     <DataGridTextColumn Header="Employee / الموظف" Binding="{Binding EmployeeName}" Width="180"/>
                     <DataGridTextColumn Header="Opened / الفتح" Binding="{Binding OpenedAt, StringFormat='dd/MM/yyyy hh:mm tt', ConverterCulture=en-US}" Width="190"/>
                     <DataGridTextColumn Header="Closed / الإغلاق" Binding="{Binding ClosedAt, StringFormat='dd/MM/yyyy hh:mm tt', ConverterCulture=en-US}" Width="190"/>

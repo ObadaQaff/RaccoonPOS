@@ -215,7 +215,7 @@ public static class PermissionAreaRegistry
         "Settings.Permissions" => "Settings.PermissionManagement",
         "Settings.Employees" or "Settings.Hr" or "Settings.Accounting" or "Accounting.Settings" or "Settings.InventoryCosting" or "Settings.RefundCode" or "Settings.DocumentBranding" or "Settings.DashboardAppearance" or "Settings.JoFotara" or "Settings.PosRowColors" or "Settings.Language" or "Settings.Notifications" => "Settings.SystemConfiguration",
         "Settings.AuditLogs" => "Settings.AuditLogs",
-        "Settings.SwitchDatabase" => "Settings.ModuleManagement",
+        "Settings.SwitchDatabase" or "Settings.BusinessProfile" => "Settings.ModuleManagement",
         "GoalsTasks.Goals" => "GoalsTasks.Goals",
         "GoalsTasks.TeamTasks" => "GoalsTasks.TeamTasks",
         "GoalsTasks.MyTasks" => "GoalsTasks.MyTasks",
