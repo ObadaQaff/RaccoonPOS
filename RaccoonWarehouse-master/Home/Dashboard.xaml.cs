@@ -401,6 +401,9 @@ namespace RaccoonWarehouse
                 await RefreshDelegatesNavigationAsync();
                 RefreshMyProfileNavigation();
                 RefreshInsuranceNavigation();
+                WarehousesNavButton.Visibility = RaccoonWarehouse.Domain.Settings.WarehouseProfile.MultiWarehouse
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
 
                 _knownPendingCartIds.Clear();
                 _unreadPendingCartIds.Clear();
@@ -1515,7 +1518,8 @@ namespace RaccoonWarehouse
         private void RefreshInsuranceNavigation()
         {
             var permissions = ((App)System.Windows.Application.Current).ServiceProvider.GetRequiredService<IPermissionService>();
-            InsuranceExpander.Visibility = permissions.HasPermission("Insurance.Management", PermissionLevel.View)
+            InsuranceExpander.Visibility = RaccoonWarehouse.Domain.Settings.BusinessProfile.OffersInsurance
+                && permissions.HasPermission("Insurance.Management", PermissionLevel.View)
                 ? Visibility.Visible
                 : Visibility.Collapsed;
         }

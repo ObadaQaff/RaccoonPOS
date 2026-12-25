@@ -42,7 +42,7 @@
                     <StackPanel Grid.Column="0" Margin="0,0,12,0"><TextBlock Text="المورد" Style="{StaticResource Doc.FieldLabel}"/><TextBox x:Name="SupplierTextBox" Style="{StaticResource Doc.InputBox}" IsReadOnly="True"/></StackPanel>
                     <StackPanel Grid.Column="1" Margin="0,0,12,0"><TextBlock Text="رقم الأمر" Style="{StaticResource Doc.FieldLabel}"/><TextBox x:Name="OrderNumberTextBox" Style="{StaticResource Doc.InputBox}" IsReadOnly="True" FlowDirection="LeftToRight"/></StackPanel>
                     <StackPanel Grid.Column="2" Margin="0,0,12,0"><TextBlock Text="التاريخ" Style="{StaticResource Doc.FieldLabel}"/><DatePicker x:Name="DocumentDatePicker" Style="{StaticResource Doc.DatePicker}"/></StackPanel>
-                    <StackPanel Grid.Column="3" Margin="0,0,12,0"><TextBlock Text="خصم الأمر" Style="{StaticResource Doc.FieldLabel}"/><TextBox x:Name="OrderDiscountTextBox" Style="{StaticResource Doc.InputBox}" FlowDirection="LeftToRight" TextChanged="OrderDiscount_TextChanged"/></StackPanel>
+                    <StackPanel Grid.Column="3" Margin="0,0,12,0"><TextBlock Text="خصم الأمر" Style="{StaticResource Doc.FieldLabel}"/><TextBox x:Name="OrderDiscountTextBox" Style="{StaticResource Doc.InputBox}" FlowDirection="LeftToRight" TextChanged="OrderDiscount_TextChanged" LostFocus="OrderDiscount_LostFocus"/></StackPanel>
                     <StackPanel Grid.Column="4" Margin="0,0,12,0"><TextBlock Text="الأسعار شاملة الضريبة" Style="{StaticResource Doc.FieldLabel}"/><TextBox x:Name="TaxBasisTextBox" Style="{StaticResource Doc.InputBox}" IsReadOnly="True"/></StackPanel>
                     <StackPanel Grid.Column="5"><TextBlock Text="ملاحظات" Style="{StaticResource Doc.FieldLabel}"/><TextBox x:Name="NotesTextBox" Style="{StaticResource Doc.InputBox}"/></StackPanel>
                 </Grid>
@@ -64,7 +64,7 @@
                             <DataGridTextColumn Header="الوحدة" Binding="{Binding UnitName}" IsReadOnly="True" Width="0.8*"/>
                             <DataGridTextColumn Header="الكمية" Binding="{Binding Quantity, StringFormat=N3}" Width="0.9*"/>
                             <DataGridTextColumn Header="التكلفة" Binding="{Binding UnitCost, StringFormat=N3}" Width="0.9*"/>
-                            <DataGridTextColumn Header="الخصم" Binding="{Binding LineDiscountAmount, StringFormat=N3}" Width="0.9*"/>
+                            <DataGridTextColumn Header="الخصم" Binding="{Binding LineDiscountInput}" Width="0.9*"/>
                             <DataGridTextColumn Header="الانتهاء" Binding="{Binding ExpiryText}" Width="1*"/>
                             <DataGridTextColumn Header="الإجمالي قبل الضريبة" Binding="{Binding NetAmount, StringFormat=N3}" IsReadOnly="True" Width="1.1*"/>
                             <DataGridTextColumn Header="المصدر" Binding="{Binding SourceText}" IsReadOnly="True" Width="0.9*"/>

@@ -404,7 +404,7 @@
                                 <TextBlock Text="الأصنافة والفئات" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" FontSize="12" TextWrapping="Wrap"/>
                             </StackPanel>
                         </Button>
-<Button Style="{StaticResource SystemSubNav}" Click="Button_Click_6">
+<Button x:Name="WarehousesNavButton" Style="{StaticResource SystemSubNav}" Click="Button_Click_6">
                             <StackPanel Orientation="Horizontal" FlowDirection="{DynamicResource CurrentFlowDirection}">
                                 <fa:ImageAwesome Icon="Building" Width="18" Height="18" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Margin="0,0,10,0"/>
                                 <TextBlock Text="المستودعات" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" FontSize="12" TextWrapping="Wrap"/>

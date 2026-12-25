@@ -102,6 +102,24 @@ namespace RaccoonWarehouse.Products
             AllowFractionalSaleCheckBox.Unchecked += FractionalSuggestionSourceChanged;
             FractionalSalePriceTextBox.TextChanged += FractionalSuggestionValueChanged;
             FractionalSaleCostTextBox.TextChanged += FractionalSuggestionValueChanged;
+
+            // Partial sale (selling a pack in pieces) is offered to pharmacies only. The entry
+            // WrapPanel has a fixed ItemWidth, so a collapsed panel would still leave an empty slot:
+            // take the five panels out. The named controls stay alive (unticked, empty), so
+            // AddUnit_Click and ResetUnitEntryFields keep working and save "no partial sale".
+            if (!RaccoonWarehouse.Domain.Settings.BusinessProfile.OffersPartialSale)
+            {
+                foreach (var partialSaleControl in new FrameworkElement[]
+                         {
+                             AllowFractionalSaleCheckBox, FractionalPartsPerUnitTextBox, FractionalSalePriceTextBox,
+                             FractionalSaleCostTextBox, FractionalPartNameTextBox
+                         })
+                {
+                    if (partialSaleControl.Parent is FrameworkElement fieldPanel && fieldPanel.Parent is Panel entryPanel)
+                        entryPanel.Children.Remove(fieldPanel);
+                }
+            }
+
             Loaded += async (_, _) =>
             {
                 if (_isLoaded)
@@ -118,7 +136,7 @@ namespace RaccoonWarehouse.Products
                 await LoadDataAsync();
                 if (_isQuickPurchaseCreate)
                 {
-                    ConfigureQuickProductView();
+                    await ConfigureQuickProductViewAsync();
                 }
                 else if (!string.IsNullOrWhiteSpace(InitialItemCode))
                     ITEMCODE.Text = InitialItemCode;
@@ -127,6 +145,22 @@ namespace RaccoonWarehouse.Products
 
         public void ConfigureForPurchaseQuickCreate(string? initialSearch = null)
         {
+            if (!RaccoonWarehouse.Domain.Settings.BusinessProfile.OffersQuickProductAdd)
+            {
+                // The short form is a pharmacy feature. Other activities get the full product card
+                // from the same entry, with the searched barcode or name already filled in.
+                var search = initialSearch?.Trim();
+                if (!string.IsNullOrWhiteSpace(search))
+                {
+                    if (long.TryParse(search, out _))
+                        InitialItemCode = search;
+                    else
+                        NameTextBox.Text = search;
+                }
+
+                return;
+            }
+
             _isQuickPurchaseCreate = true;
             _quickInitialSearch = initialSearch?.Trim();
             Title = UiText.T("إضافة منتج سريع", "Quick Product Creation");
@@ -138,23 +172,52 @@ namespace RaccoonWarehouse.Products
             QuickProductEntryPanel.Visibility = Visibility.Visible;
         }
 
-        private void ConfigureQuickProductView()
+        // The short form never fails for a missing unit: the unit named "علبة", else the first unit
+        // (lowest Id), else a new "علبة" unit. It reads the units this window already loaded, so the
+        // only extra database call is the insert when no unit exists at all.
+        private async Task<UnitLookupItem?> ResolveQuickProductUnitAsync()
         {
-            var pieceUnit = _unitLookupItems.FirstOrDefault(unit =>
-                string.Equals(unit.Name?.Trim(), "Piece", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(unit.Name?.Trim(), "Pcs", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(unit.Name?.Trim(), "قطعة", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(unit.DisplayName?.Trim(), "Piece", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(unit.DisplayName?.Trim(), "قطعة", StringComparison.OrdinalIgnoreCase));
+            const string boxUnitName = "علبة";
+            var unit = _unitLookupItems.FirstOrDefault(x => string.Equals(x.Name?.Trim(), boxUnitName, StringComparison.Ordinal))
+                ?? _unitLookupItems.OrderBy(x => x.Id).FirstOrDefault();
+            if (unit != null)
+                return unit;
 
-            if (pieceUnit != null)
+            var created = await _unitService.CreateAsync(new RaccoonWarehouse.Domain.Units.DTOs.UnitWriteDto
             {
-                UnitComboBox.SelectedValue = pieceUnit.Id;
-                QuickProductUnitText.Text = UiText.T("الوحدة: قطعة", "Unit: Piece");
+                Name = boxUnitName,
+                CreatedDate = DateTime.Now,
+                UpdatedDate = DateTime.Now
+            });
+            if (!created.Success || created.Data == null || created.Data.Id <= 0)
+                return null;
+
+            unit = new UnitLookupItem(created.Data.Id, boxUnitName, UiText.Translate(boxUnitName));
+            _unitLookupItems.Add(unit);
+            UnitComboBox.ItemsSource = _unitLookupItems.ToList();
+            return unit;
+        }
+
+        private async Task ConfigureQuickProductViewAsync()
+        {
+            UnitLookupItem? quickUnit = null;
+            try
+            {
+                quickUnit = await ResolveQuickProductUnitAsync();
+            }
+            catch (Exception)
+            {
+                // Shown below as "no unit"; the save button then explains it.
+            }
+
+            if (quickUnit != null)
+            {
+                UnitComboBox.SelectedValue = quickUnit.Id;
+                QuickProductUnitText.Text = UiText.T("الوحدة: ", "Unit: ") + quickUnit.DisplayName;
             }
             else
             {
-                QuickProductUnitText.Text = UiText.T("لم يتم العثور على وحدة القطعة", "Piece unit was not found");
+                QuickProductUnitText.Text = UiText.T("تعذر تجهيز وحدة للصنف", "A unit could not be prepared for the product");
             }
 
             if (!string.IsNullOrWhiteSpace(_quickInitialSearch))
@@ -410,13 +473,13 @@ namespace RaccoonWarehouse.Products
             if (!string.IsNullOrWhiteSpace(FractionalPartsPerUnitTextBox.Text) &&
                 !decimal.TryParse(FractionalPartsPerUnitTextBox.Text, out fractionalParts))
             {
-                MessageBox.Show(UiText.T("ÙŠØ±Ø¬Ù‰ Ø¥Ø¯Ø®Ø§Ù„ Ø¹Ø¯Ø¯ Ø£Ø¬Ø²Ø§Ø¡ ØµØ­ÙŠØ­.", "Please enter a valid number of parts per package."));
+                MessageBox.Show(UiText.T("يرجى إدخال عدد أجزاء صحيح.", "Please enter a valid number of parts per package."));
                 return;
             }
             if (allowFractionalSale &&
                 (fractionalParts < 2m || fractionalParts != decimal.Truncate(fractionalParts)))
             {
-                MessageBox.Show(UiText.T("Ø¹Ø¯Ø¯ Ø§Ù„Ø£Ø¬Ø²Ø§Ø¡ ÙŠØ¬Ø¨ Ø£Ù† ÙŠÙƒÙˆÙ† Ø±Ù‚Ù…Ø§Ù‹ ØµØ­ÙŠØ­Ø§Ù‹ Ø£ÙƒØ¨Ø± Ù…Ù† 1.", "Parts per package must be a whole number greater than 1."));
+                MessageBox.Show(UiText.T("عدد الأجزاء يجب أن يكون رقماً صحيحاً أكبر من 1.", "Parts per package must be a whole number greater than 1."));
                 return;
             }
 
@@ -500,6 +563,14 @@ namespace RaccoonWarehouse.Products
             row.Children.Add(CreateUnitInfoBlock(UiText.T("أساسية", "Primary"), unit.IsBaseUnit ? UiText.T("نعم", "Yes") : UiText.T("لا", "No")));
             row.Children.Add(CreateUnitInfoBlock(UiText.T("بيع", "Sale"), unit.IsDefaultSaleUnit ? UiText.T("افتراضي", "Default") : "-"));
             row.Children.Add(CreateUnitInfoBlock(UiText.T("شراء", "Purchase"), unit.IsDefaultPurchaseUnit ? UiText.T("افتراضي", "Default") : "-"));
+
+            // Partial sale is offered to pharmacies only. Collapse (do not remove) the three
+            // partial-sale blocks, so row.Children[7] below is still the barcode block.
+            if (!RaccoonWarehouse.Domain.Settings.BusinessProfile.OffersPartialSale)
+            {
+                for (var index = 4; index <= 6; index++)
+                    row.Children[index].Visibility = Visibility.Collapsed;
+            }
 
             if (row.Children.Count > 7 && row.Children[7] is StackPanel alternateBarcodePanel && alternateBarcodePanel.Children[1] is TextBlock alternateBarcodeText)
                 alternateBarcodeText.Text = string.Join(Environment.NewLine, unit.AlternateBarcodes.Count > 0 ? unit.AlternateBarcodes : new[] { unit.AlternateBarcode }.Where(value => !string.IsNullOrWhiteSpace(value)));
@@ -893,7 +964,7 @@ namespace RaccoonWarehouse.Products
 
             if (UnitComboBox.SelectedValue is not int pieceUnitId || pieceUnitId <= 0)
             {
-                MessageBox.Show(UiText.T("لم يتم العثور على وحدة القطعة.", "The Piece unit could not be found."), UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(UiText.T("تعذر تجهيز وحدة للصنف. أضف وحدة من شاشة الوحدات ثم أعد المحاولة.", "A unit could not be prepared for the product. Add a unit from the units screen and try again."), UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 

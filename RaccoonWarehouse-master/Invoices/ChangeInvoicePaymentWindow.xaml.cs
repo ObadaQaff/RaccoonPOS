@@ -392,6 +392,11 @@ namespace RaccoonWarehouse.Invoices
             {
                 FocusSaveButton();
             }
+            else if (PaymentMethodComboBox.SelectedItem != null)
+            {
+                // A used method cannot be added again, so the next step is choosing another one.
+                FocusPaymentMethod();
+            }
             else
             {
                 FocusPaymentAmount();

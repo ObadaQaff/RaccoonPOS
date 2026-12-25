@@ -70,6 +70,7 @@ using System.Threading;
 using System.Windows.Data;
 using System.Windows.Documents;
 using System.Windows.Input;
+using UnitListKeyboard = RaccoonWarehouse.Helpers.UnitListKeyboard;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Markup;
@@ -414,6 +415,8 @@ namespace RaccoonWarehouse.Invoices
         private int _comboSearchVersion;
         private int _popupSearchVersion;
         private bool _suppressUnitSelectionChanged;
+        // Line whose unit list was asked for with the Down arrow before its units were loaded.
+        private InvoiceLineWriteDto? _openUnitListForLine;
         private bool _isLoadingHeldInvoice;
         private bool _isLoadingReturnInvoice;
         private string? _configuredPurchaseReturnInvoiceNumber;
@@ -515,6 +518,9 @@ namespace RaccoonWarehouse.Invoices
         private void ApplyPosFeaturePermissions()
         {
             SetPosFeatureVisibility(InsuranceInvoiceBtn, "Sales.PointOfSale.InsuranceSales");
+            // Insurance sales are a pharmacy feature: other activities never see the button.
+            if (!RaccoonWarehouse.Domain.Settings.BusinessProfile.OffersInsurance)
+                InsuranceInvoiceBtn.Visibility = Visibility.Collapsed;
             SetPosFeatureVisibility(HoldSaleBtn, "Sales.PointOfSale.HoldResume");
             SetPosFeatureVisibility(ResumeHoldBtn, "Sales.PointOfSale.HoldResume");
             // Exchange is switched off until its discount handling is reviewed.
@@ -718,6 +724,7 @@ namespace RaccoonWarehouse.Invoices
 
         private async void OpenInsuranceInvoiceBtn_Click(object sender, RoutedEventArgs e)
         {
+            if (!RaccoonWarehouse.Domain.Settings.BusinessProfile.OffersInsurance) return;
             if (!EnsurePosPermission("Sales.PointOfSale.InsuranceSales")) return;
             try { await OpenPosInsuranceDetailsAsync(); }
             catch (Exception ex) { MessageBox.Show(ex.Message, UiText.T("خطأ", "Error")); }
@@ -1129,6 +1136,10 @@ namespace RaccoonWarehouse.Invoices
                     break;
 
                 case Key.Escape:
+                    // Esc inside an open unit list closes the list only.
+                    if (UnitListKeyboard.FindOpenList(e.OriginalSource, InvoiceUnitColumn) != null)
+                        return;
+
                     CancelInvoiceBtn_Click(this, null);
                     e.Handled = true;
                     break;
@@ -1313,6 +1324,9 @@ namespace RaccoonWarehouse.Invoices
                 return;
             }
 
+            if (TryHandleUnitListKey(grid, currentItem, currentColumn, e))
+                return;
+
             if (e.Key == Key.Enter)
             {
                 if (currentItem is InvoiceLineWriteDto barcodeLine &&
@@ -1337,7 +1351,8 @@ namespace RaccoonWarehouse.Invoices
                     return;
                 }
 
-                var isPriceColumn = HeaderMatches(currentColumn, "السعر");
+                // A price that cannot be edited here is passed over like the other display cells.
+                var isPriceColumn = HeaderMatches(currentColumn, "السعر") && !IsDisplayOnlyColumn(currentColumn);
                 if (isPriceColumn && currentItem is InvoiceLineWriteDto priceLine)
                 {
                     var priceCell = FindCell(grid, priceLine, currentColumn);
@@ -1441,10 +1456,58 @@ namespace RaccoonWarehouse.Invoices
             e.Handled = true;
         }
 
+        // Down on the unit cell opens its list instead of moving to the line below, and the keys pressed
+        // inside the open list belong to the list. With a single unit there is nothing to choose, so
+        // Down moves on. Returns true when the key needs nothing more from the grid.
+        private bool TryHandleUnitListKey(DataGrid grid, object item, DataGridColumn column, KeyEventArgs e)
+        {
+            _openUnitListForLine = null;
+
+            if (UnitListKeyboard.FindOpenList(e.OriginalSource, InvoiceUnitColumn) != null)
+                return true;
+
+            if (e.Key != Key.Down ||
+                e.KeyboardDevice.Modifiers != ModifierKeys.None ||
+                column != InvoiceUnitColumn ||
+                item is not InvoiceLineWriteDto line ||
+                line.ProductId <= 0)
+                return false;
+
+            var cell = FindCell(grid, line, column);
+            var unitList = cell == null ? null : FindVisualChild<ComboBox>(cell);
+            if (unitList?.ItemsSource != null)
+            {
+                if (!UnitListKeyboard.Open(unitList))
+                    return false;
+
+                e.Handled = true;
+                return true;
+            }
+
+            // The cell is not open for editing, or its units are still loading:
+            // InvoiceUnitCombo_Loaded opens the list when they arrive.
+            _openUnitListForLine = line;
+            if (unitList == null)
+                MoveGridFocusToCell(grid, line, column);
+
+            e.Handled = true;
+            return true;
+        }
+
         private void MoveGridFocusAfterEnter(DataGrid grid, object item, int rowIndex, DataGridColumn currentColumn)
         {
             if (rowIndex < 0)
                 return;
+
+            // Enter on the quantity ends the line: on to the next barcode. The same from a price that
+            // cannot be edited here (reached with the mouse). Discount and unit are reached with the arrows.
+            var priceColumn = FindColumnByHeader(grid, "السعر");
+            if (priceColumn != null && IsDisplayOnlyColumn(priceColumn) &&
+                (currentColumn == priceColumn || HeaderMatches(currentColumn, "الكمية")))
+            {
+                FocusBarcodeGridCellDeferred();
+                return;
+            }
 
             var nextColumn = FindAdjacentEditableColumn(grid, currentColumn, moveLeft: true);
             var targetRowIndex = rowIndex;
@@ -1461,6 +1524,10 @@ namespace RaccoonWarehouse.Invoices
                 nextColumn = grid.FlowDirection == FlowDirection.RightToLeft
                     ? editableColumns.LastOrDefault()
                     : editableColumns.FirstOrDefault();
+
+                // The empty line at the end accepts a barcode only; its other cells have nothing to edit.
+                if (grid.Items[targetRowIndex] is InvoiceLineWriteDto targetLine && IsEmptyBarcodeLine(targetLine))
+                    nextColumn = GetBarcodeColumn(grid) ?? nextColumn;
             }
 
             if (nextColumn != null)
@@ -1472,7 +1539,16 @@ namespace RaccoonWarehouse.Invoices
             var columns = GetEditableColumns(grid);
             var currentIndex = columns.IndexOf(currentColumn);
             if (currentIndex < 0)
-                return columns.FirstOrDefault();
+            {
+                if (!IsDisplayOnlyColumn(currentColumn))
+                    return columns.FirstOrDefault();
+
+                // Reached with the mouse: go on from its own place in the line.
+                var towardsNext = moveLeft == (grid.FlowDirection == FlowDirection.RightToLeft);
+                return towardsNext
+                    ? columns.FirstOrDefault(column => column.DisplayIndex > currentColumn.DisplayIndex)
+                    : columns.LastOrDefault(column => column.DisplayIndex < currentColumn.DisplayIndex);
+            }
 
             var step = grid.FlowDirection == FlowDirection.RightToLeft
                 ? (moveLeft ? 1 : -1)
@@ -1486,9 +1562,23 @@ namespace RaccoonWarehouse.Invoices
         private static List<DataGridColumn> GetEditableColumns(DataGrid grid)
         {
             return grid.Columns
-                .Where(column => column.Visibility == Visibility.Visible && !column.IsReadOnly)
+                .Where(column => column.Visibility == Visibility.Visible
+                    && !column.IsReadOnly
+                    && !IsDisplayOnlyColumn(column))
                 .OrderBy(column => column.DisplayIndex)
                 .ToList();
+        }
+
+        // A template column without an editing template (the sale price) has no editor to open, even while
+        // its IsReadOnly is false: ConfigureReturnGrid clears that flag for each new sale invoice. If the
+        // column gets an editing template, the arrows and Enter stop on it again.
+        private static bool IsDisplayOnlyColumn(DataGridColumn column)
+        {
+            return column is DataGridTemplateColumn
+            {
+                CellEditingTemplate: null,
+                CellEditingTemplateSelector: null
+            };
         }
 
         private void MoveGridFocusToCell(DataGrid grid, object item, DataGridColumn column)
@@ -2079,6 +2169,22 @@ namespace RaccoonWarehouse.Invoices
                 line.Quantity = quantity;
                 RecalculateLineFromCurrentValues(line);
                 return true;
+            }
+
+            // Partial sale is off for this activity: settle a decimal quantity here, before the piece
+            // stock check and before the line is touched, so the line stays exactly as it was.
+            if (!RaccoonWarehouse.Domain.Settings.BusinessProfile.OffersPartialSale &&
+                quantity != decimal.Truncate(quantity))
+            {
+                // A piece quantity that is already on the line (held invoice, exchange of an old
+                // piece sale) is not new input: leave the line alone when it was not changed.
+                if (quantity == Math.Abs(line.Quantity))
+                    return true;
+
+                // Put the old quantity back first, so a commit raised while the message is open reads it.
+                textBox.Text = line.Quantity.ToString("0.000", CultureInfo.InvariantCulture);
+                RefusePartialQuantityWhenNotOffered(quantity);
+                return false;
             }
 
             // Pieces are checked against the product's whole stock (all lots) before the line changes.
@@ -2830,6 +2936,10 @@ namespace RaccoonWarehouse.Invoices
             foreach (var line in _invoiceLines.Where(line => line.ProductId > 0 && line.Quantity > 0m &&
                          line.Quantity != decimal.Truncate(line.Quantity) && !line.PartialSaleResolved))
             {
+                // Partial sale is off for this activity: one neutral message, and the save stays blocked.
+                if (RefusePartialQuantityWhenNotOffered(line.Quantity))
+                    return false;
+
                 // Payment can be clicked while the asynchronous cell-commit
                 // handler is still finishing. Re-run the configured in-memory
                 // resolution so a valid partial line is not rejected because
@@ -2918,6 +3028,12 @@ namespace RaccoonWarehouse.Invoices
 
             if (_currentInvoice.InvoiceType is InvoiceType.Return or InvoiceType.PurchaseReturn)
                 return await AddProductToReturnInvoiceCoreAsync(product, preferredUnitId, quantity);
+
+            // Partial sale is off for this activity. A decimal quantity from the search window arrives
+            // with deferStockAllocation, which skips the partial-sale gate below: stop it here, before
+            // any line is created. Returns were routed away on the line above and are not affected.
+            if (RefusePartialQuantityWhenNotOffered(quantity))
+                return false;
 
             var timing = System.Diagnostics.Stopwatch.StartNew();
             var stepTiming = System.Diagnostics.Stopwatch.StartNew();
@@ -3530,7 +3646,9 @@ namespace RaccoonWarehouse.Invoices
         private static string FormatLineStock(InvoiceLineWriteDto line, decimal quantityInUnit)
             => ProductUnitService.FormatStockQuantity(
                 quantityInUnit,
-                line.ProductUnit?.AllowFractionalSale == true ? line.ProductUnit.FractionalPartsPerUnit : 0m,
+                // A plain number when the activity does not offer partial sale.
+                RaccoonWarehouse.Domain.Settings.BusinessProfile.OffersPartialSale && line.ProductUnit?.AllowFractionalSale == true
+                    ? line.ProductUnit.FractionalPartsPerUnit : 0m,
                 line.UnitNameSnapshot ?? line.UnitName,
                 line.ProductUnit?.FractionalPartName);
 
@@ -4617,6 +4735,11 @@ namespace RaccoonWarehouse.Invoices
                     return false;
                 }
 
+                // A product that is not in the original invoice becomes a new sale line, so the sale
+                // rule applies: no pack parts when the activity does not offer partial sale.
+                if (RefusePartialQuantityWhenNotOffered(quantity))
+                    return false;
+
                 var newSaleLine = _invoiceLines.FirstOrDefault(line =>
                     line is not ReturnInvoiceLine &&
                     line.ProductId == resolvedProduct.Id &&
@@ -4864,7 +4987,9 @@ namespace RaccoonWarehouse.Invoices
                         // The whole stock of the product (all lots) against the request, both in real units.
                         var requestedUnit = row.SelectedUnit
                             ?? ProductUnitSelector.GetDefaultSaleUnit(row.Product.ProductUnits);
-                        var requestedAllowsPieces = requestedUnit?.AllowFractionalSale == true;
+                        // No piece arithmetic and no "X علبة وY شريط" text when the activity does not offer partial sale.
+                        var requestedAllowsPieces = RaccoonWarehouse.Domain.Settings.BusinessProfile.OffersPartialSale
+                            && requestedUnit?.AllowFractionalSale == true;
                         var requestedParts = requestedUnit?.FractionalPartsPerUnit ?? 0m;
                         if (availableForSelectedUnit + StockQuantityTolerance <
                             ToRealUnitQuantity(row.Quantity, requestedAllowsPieces, requestedParts))
@@ -7745,6 +7870,13 @@ namespace RaccoonWarehouse.Invoices
                 ? line.ProductUnitId
                 : ProductUnitSelector.GetDefaultSaleUnit(units)?.Id ?? 0;
             _suppressUnitSelectionChanged = false;
+
+            if (ReferenceEquals(_openUnitListForLine, line))
+            {
+                _openUnitListForLine = null;
+                if (combo.IsLoaded)
+                    UnitListKeyboard.Open(combo);
+            }
         }
 
         private async void InvoiceUnitCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -7792,8 +7924,14 @@ namespace RaccoonWarehouse.Invoices
                 }
 
                 RecalculateTotals();
-                InvoiceGrid.CommitEdit(DataGridEditingUnit.Cell, true);
-                InvoiceGrid.CommitEdit(DataGridEditingUnit.Row, true);
+
+                // Pricing takes a moment: when the keyboard has already moved to another cell, the
+                // list is gone and the edit open now is that cell's, so it is left alone.
+                if (combo.IsLoaded)
+                {
+                    InvoiceGrid.CommitEdit(DataGridEditingUnit.Cell, true);
+                    InvoiceGrid.CommitEdit(DataGridEditingUnit.Row, true);
+                }
 
                 if (hadPartialQuantity)
                 {
@@ -8218,7 +8356,9 @@ namespace RaccoonWarehouse.Invoices
                     Invoice = _currentInvoice,
                     InsuranceDetails = _posInsuranceDetails,
                     Session = session,
-                    StockMovementsFactory = savedInvoiceId => BuildPosStockMovements(expandedLines, savedInvoiceId, session)
+                    StockMovementsFactory = savedInvoiceId => BuildPosStockMovements(expandedLines, savedInvoiceId, session),
+                    // This screen queues the stock summary refresh itself, right after the checkout.
+                    RefreshStockSummaries = false
                 });
                 LogPosTiming("sale checkout", timing, stepTiming);
                 if (!checkoutResult.Success || checkoutResult.Data == null)

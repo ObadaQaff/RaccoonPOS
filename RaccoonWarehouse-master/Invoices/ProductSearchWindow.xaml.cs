@@ -212,7 +212,7 @@ namespace RaccoonWarehouse.Invoices
                 {
                     MessageBox.Show(
                         $"POS product catalog could not be loaded. Please verify the catalog database update.\n\n{ex.Message}",
-                        UiText.T("Ø®Ø·Ø£", "Catalog loading error"),
+                        UiText.T("خطأ", "Catalog loading error"),
                         MessageBoxButton.OK,
                         MessageBoxImage.Error);
                 }
@@ -962,6 +962,10 @@ namespace RaccoonWarehouse.Invoices
             if (e.Key != Key.Escape)
                 return;
 
+            // Esc inside an open unit list closes the list only.
+            if (UnitListKeyboard.FindOpenList(e.OriginalSource, UnitColumn) != null)
+                return;
+
             Close();
             e.Handled = true;
         }
@@ -987,6 +991,14 @@ namespace RaccoonWarehouse.Invoices
                 return;
             }
 
+            // Down on the unit cell opens its list; keys pressed inside the open list belong to the list.
+            if (UnitListKeyboard.TryHandleKey(ProductsGrid, UnitColumn, e))
+                return;
+
+            // Left / Right move between the cells, as in the purchase invoice grid.
+            if (EditableDocumentGrid.TryHandleSideArrow(ProductsGrid, _products, e))
+                return;
+
             if (e.Key == Key.Enter)
             {
                 ProductsGrid.CommitEdit(DataGridEditingUnit.Cell, true);
@@ -1003,8 +1015,7 @@ namespace RaccoonWarehouse.Invoices
                 }
                 else
                 {
-                    ProductsGrid.CurrentCell = new DataGridCellInfo(row, nextColumn);
-                    ProductsGrid.BeginEdit();
+                    EditableDocumentGrid.MoveToCell(ProductsGrid, _products, row, nextColumn);
                 }
                 e.Handled = true;
                 return;
@@ -1116,7 +1127,7 @@ namespace RaccoonWarehouse.Invoices
             {
                 MessageBox.Show(
                     $"POS product catalog could not be loaded.\n\n{ex.Message}",
-                    UiText.T("Ø®Ø·Ø£", "Catalog loading error"),
+                    UiText.T("خطأ", "Catalog loading error"),
                     MessageBoxButton.OK,
                     MessageBoxImage.Error);
             }

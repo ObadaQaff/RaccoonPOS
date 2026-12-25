@@ -240,6 +240,26 @@ namespace RaccoonWarehouse.Application.Service.Accounting
                 return Result<JournalEntryReadDto>.Fail("One or more tax rates were not found or inactive.");
             }
 
+            // Automatic entry of a document that belongs to a warehouse: its revenue and expense lines
+            // take the cost center of that warehouse. Manual entries are not touched.
+            int? warehouseCostCenterId = null;
+            if (!isManualEntry && dto.SourceWarehouseId is int sourceWarehouseId)
+            {
+                warehouseCostCenterId = await ResolveWarehouseCostCenterIdAsync(sourceWarehouseId);
+                if (warehouseCostCenterId.HasValue)
+                {
+                    var profitAndLossAccountIds = accounts
+                        .Where(x => x.AccountType is AccountType.Revenue or AccountType.Expense)
+                        .Select(x => x.Id)
+                        .ToHashSet();
+                    foreach (var line in effectiveLines)
+                    {
+                        if (!line.CostCenterId.HasValue && profitAndLossAccountIds.Contains(line.AccountId))
+                            line.CostCenterId = warehouseCostCenterId;
+                    }
+                }
+            }
+
             var costCenterIds = effectiveLines
                 .Where(x => x.CostCenterId.HasValue)
                 .Select(x => x.CostCenterId!.Value)
@@ -247,10 +267,26 @@ namespace RaccoonWarehouse.Application.Service.Accounting
                 .ToList();
             if (costCenterIds.Count > 0)
             {
-                var activeCostCenters = await _context.CostCenters
-                    .CountAsync(x => costCenterIds.Contains(x.Id) && x.IsActive);
-                if (activeCostCenters != costCenterIds.Count)
-                    return Result<JournalEntryReadDto>.Fail("مركز التكلفة غير موجود أو موقوف.");
+                var activeCostCenterIds = await _context.CostCenters
+                    .Where(x => costCenterIds.Contains(x.Id) && x.IsActive)
+                    .Select(x => x.Id)
+                    .ToListAsync();
+                if (activeCostCenterIds.Count != costCenterIds.Count)
+                {
+                    // The warehouse's own center was stopped or deleted a moment ago: its lines are posted
+                    // without a center, so the document is never blocked. Any other missing center is rejected as before.
+                    var onlyWarehouseCenterIsMissing = warehouseCostCenterId.HasValue
+                        && !activeCostCenterIds.Contains(warehouseCostCenterId.Value)
+                        && activeCostCenterIds.Count == costCenterIds.Count - 1;
+                    if (!onlyWarehouseCenterIsMissing)
+                        return Result<JournalEntryReadDto>.Fail("مركز التكلفة غير موجود أو موقوف.");
+
+                    foreach (var line in effectiveLines)
+                    {
+                        if (line.CostCenterId == warehouseCostCenterId)
+                            line.CostCenterId = null;
+                    }
+                }
             }
 
             LogAccountingTiming("journal validation and account loading", totalTiming, stepTiming);
@@ -756,6 +792,7 @@ namespace RaccoonWarehouse.Application.Service.Accounting
                 Description = BuildInvoiceDescription(invoice),
                 ReferenceType = "Invoice",
                 ReferenceId = invoice.Id,
+                SourceWarehouseId = invoice.WarehouseId,
                 Lines = lines
             });
             LogAccountingTiming("invoice accounting total", totalTiming, stepTiming);
@@ -809,6 +846,7 @@ namespace RaccoonWarehouse.Application.Service.Accounting
                 Description = description,
                 ReferenceType = "Voucher",
                 ReferenceId = voucher.Id,
+                SourceWarehouseId = voucher.WarehouseId,
                 Lines = lines
             });
         }
@@ -919,6 +957,7 @@ namespace RaccoonWarehouse.Application.Service.Accounting
                 Description = description,
                 ReferenceType = "StockDocument",
                 ReferenceId = document.Id,
+                SourceWarehouseId = document.WarehouseId,
                 Lines = lines
             });
         }
@@ -973,7 +1012,9 @@ namespace RaccoonWarehouse.Application.Service.Accounting
             if (adjustment.AdjustmentType is StockAdjustmentType.Replace or StockAdjustmentType.CloseAndRecreate)
                 return Result<JournalEntryReadDto>.Ok(new JournalEntryReadDto(), "Replacement adjustments do not create value-impacting journal entries.");
 
-            var amount = Math.Abs(adjustment.BaseQuantityDelta) * (adjustment.PurchasePrice ?? 0m);
+            // PurchasePrice is the price of one lot unit (a carton); BaseQuantityDelta is in base units (pieces).
+            var lotUnitFactor = adjustment.QuantityPerUnitSnapshot > 0m ? adjustment.QuantityPerUnitSnapshot : 1m;
+            var amount = Math.Abs(adjustment.BaseQuantityDelta) * (adjustment.PurchasePrice ?? 0m) / lotUnitFactor;
             if (amount <= 0)
                 return Result<JournalEntryReadDto>.Ok(new JournalEntryReadDto(), "Adjustment amount is zero.");
 
@@ -1544,6 +1585,26 @@ namespace RaccoonWarehouse.Application.Service.Accounting
                 .AsNoTracking()
                 .Where(x => creatorIds.Contains(x.Id))
                 .ToDictionaryAsync(x => x.Id, x => x.Name);
+
+            // One query for all listed lines, and none when no line has a cost center. Stopped centers keep their name.
+            var costCenterIds = entries
+                .SelectMany(x => x.Lines)
+                .Where(x => x.CostCenterId.HasValue)
+                .Select(x => x.CostCenterId!.Value)
+                .Distinct()
+                .ToList();
+            if (costCenterIds.Count > 0)
+            {
+                var costCenterNames = await _context.CostCenters
+                    .AsNoTracking()
+                    .Where(x => costCenterIds.Contains(x.Id))
+                    .ToDictionaryAsync(x => x.Id, x => x.Name);
+                foreach (var line in entries.SelectMany(x => x.Lines))
+                {
+                    if (line.CostCenterId.HasValue && costCenterNames.TryGetValue(line.CostCenterId.Value, out var costCenterName))
+                        line.CostCenterName = costCenterName;
+                }
+            }
 
             foreach (var entry in entries)
             {
@@ -2430,6 +2491,62 @@ WHERE [Key] = {key};").ToListAsync();
                 VoucherType.Payment => await ResolveSystemAccountIdAsync(GeneralExpenseAccountCodeKey, "5130000000"),
                 _ => await ResolveSystemAccountIdAsync(GeneralExpenseAccountCodeKey, "5130000000")
             };
+        }
+
+        private static readonly object WarehouseCostCenterLock = new();
+        private static Dictionary<int, int>? _warehouseCostCenters;
+        private static DateTime _warehouseCostCentersLoadedAtUtc;
+
+        /// <summary>Call after a warehouse card is saved so the next entry reads its new center.</summary>
+        public static void ResetWarehouseCostCenterCache()
+        {
+            lock (WarehouseCostCenterLock)
+            {
+                _warehouseCostCenters = null;
+            }
+        }
+
+        /// <summary>
+        /// The active cost center of a warehouse, or null. The map is kept for 60 seconds.
+        /// Any failure means "no center": it must never fail the posting of a document.
+        /// </summary>
+        private async Task<int?> ResolveWarehouseCostCenterIdAsync(int warehouseId)
+        {
+            try
+            {
+                Dictionary<int, int>? map;
+                lock (WarehouseCostCenterLock)
+                {
+                    map = _warehouseCostCenters != null
+                          && (DateTime.UtcNow - _warehouseCostCentersLoadedAtUtc) < TimeSpan.FromSeconds(60)
+                        ? _warehouseCostCenters
+                        : null;
+                }
+
+                if (map == null)
+                {
+                    map = await (
+                            from warehouse in _context.Set<RaccoonWarehouse.Domain.Warehouses.Warehouse>().AsNoTracking()
+                            join center in _context.CostCenters.AsNoTracking()
+                                on warehouse.CostCenterId equals (int?)center.Id
+                            where center.IsActive
+                            select new { warehouse.Id, CostCenterId = center.Id })
+                        .ToDictionaryAsync(x => x.Id, x => x.CostCenterId);
+
+                    lock (WarehouseCostCenterLock)
+                    {
+                        _warehouseCostCenters = map;
+                        _warehouseCostCentersLoadedAtUtc = DateTime.UtcNow;
+                    }
+                }
+
+                return map.TryGetValue(warehouseId, out var costCenterId) ? costCenterId : null;
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[Accounting] Warehouse cost center was not resolved: {ex.Message}");
+                return null;
+            }
         }
 
         private static void AddDebit(

@@ -170,6 +170,7 @@ namespace RaccoonWarehouse.Vouchers
                 WarehouseComboBox.ItemsSource = warehouses.Data;
                 WarehouseComboBox.DisplayMemberPath = "Name";
                 WarehouseComboBox.SelectedValuePath = "Id";
+                RaccoonWarehouse.Helpers.WarehousePicker.Apply(WarehouseComboBox);
                 UiText.ApplyTranslations(this);
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
@@ -637,7 +638,7 @@ namespace RaccoonWarehouse.Vouchers
             ReceiptNumber.Text = GenerateDocumentNumber();
             Amount.Text = string.Empty;
             AccountComboBox.SelectedIndex = -1;
-            WarehouseComboBox.SelectedIndex = -1;
+            RaccoonWarehouse.Helpers.WarehousePicker.Reset(WarehouseComboBox);
             ReceiptDescription.Text = string.Empty;
             ReceiptDate.SelectedDate = DateTime.Now;
 

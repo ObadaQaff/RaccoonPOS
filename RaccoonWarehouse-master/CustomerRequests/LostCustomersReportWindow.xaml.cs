@@ -29,7 +29,14 @@ public partial class LostCustomersReportWindow : Window
                      LostCustomerReason.OutOfStock, LostCustomerReason.ProductNotRegistered, LostCustomerReason.PriceTooHigh,
                      LostCustomerReason.AlternativeRefused, LostCustomerReason.NoPrescription, LostCustomerReason.LongWait, LostCustomerReason.Other
                  })
+        {
+            // "No prescription" is offered only in medical activities.
+            if (reason == LostCustomerReason.NoPrescription
+                && !RaccoonWarehouse.Domain.Settings.BusinessProfile.OffersMedicalParties)
+                continue;
+
             ReasonFilter.Items.Add(new ComboBoxItem { Content = LostCustomerCreateWindow.ReasonLabel(reason), Tag = (int)reason });
+        }
 
         TypeFilter.SelectedIndex = 0;
         ReasonFilter.SelectedIndex = 0;

@@ -17,6 +17,7 @@ namespace RaccoonWarehouse.Domain.Warehouses.DTOs
         public string? Description { get; set; }
         public int? PhoneNumber { get; set; }
         public WarehouseStatus Status { get; set; }
+        public int? CostCenterId { get; set; }
         public DateTime CreatedDate { get; set; }
         public DateTime UpdatedDate { get; set; }
     }

@@ -532,9 +532,20 @@ namespace RaccoonWarehouse
                 await EnsureAppSettingsTableAsync(db);
                 await scope.ServiceProvider.GetRequiredService<IModuleStateStore>().LoadAsync();
                 await EnsureCheckSchemaAsync(db);
+                await EnsureWarehouseSchemaAsync(db);
                 await EnsureAccountingOperationsSchemaAsync(db);
                 await CurrencySeeder.SeedBaseCurrencyAsync(db);
                 await scope.ServiceProvider.GetRequiredService<IWarehouseService>().EnsureDefaultWarehousesAsync();
+                try
+                {
+                    await scope.ServiceProvider.GetRequiredService<IWarehouseProfileService>()
+                        .LoadAsync(RaccoonWarehouse.Settings.DeviceWarehousePreference.Get());
+                }
+                catch (Exception ex)
+                {
+                    // One warehouse and no warehouse on new documents is the safe default; the dashboard must still open.
+                    System.Diagnostics.Trace.TraceWarning($"Warehouse profile was not loaded: {ex.Message}");
+                }
                 await scope.ServiceProvider.GetRequiredService<ILanguageSettingsService>().EnsureDefaultsAsync();
                 await scope.ServiceProvider.GetRequiredService<IDelegateFeatureService>().EnsureDefaultsAsync();
                 await scope.ServiceProvider.GetRequiredService<IAccountingFeatureService>().EnsureDefaultsAsync();
@@ -854,6 +865,17 @@ END;";
             await db.Database.ExecuteSqlRawAsync(sql);
         }
 
+        private static async Task EnsureWarehouseSchemaAsync(ApplicationDbContext db)
+        {
+            const string sql = @"
+IF OBJECT_ID(N'dbo.Warehouse', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.Warehouse', N'CostCenterId') IS NULL
+BEGIN
+    ALTER TABLE [dbo].[Warehouse] ADD [CostCenterId] INT NULL;
+END;";
+
+            await db.Database.ExecuteSqlRawAsync(sql);
+        }
+
         private static async Task EnsureCheckSchemaAsync(ApplicationDbContext db)
         {
             const string sql = @"
@@ -1116,6 +1138,7 @@ END;";
             services.AddSingleton<IAccountService, AccountService>();
             services.AddScoped<ILanguageSettingsService, LanguageSettingsService>();
             services.AddScoped<IBusinessProfileService, BusinessProfileService>();
+            services.AddScoped<IWarehouseProfileService, WarehouseProfileService>();
             services.AddScoped<IInventoryCostingSettingsService, InventoryCostingSettingsService>();
             services.AddScoped<IRefundAuthorizationCodeService, RefundAuthorizationCodeService>();
             services.AddScoped<IPosRowColorRuleService, PosRowColorRuleService>();
@@ -1374,6 +1397,7 @@ END;";
             services.AddTransient<RaccoonWarehouse.Settings.AuditLogsWindow>();
             services.AddTransient<LanguageSettingsWindow>();
             services.AddTransient<BusinessProfileWindow>();
+            services.AddTransient<WarehouseSettingsWindow>();
             services.AddTransient<NotificationSettingsWindow>();
             services.AddTransient<InventoryCostingSettingsWindow>();
             services.AddTransient<RefundCodeSettingsWindow>();

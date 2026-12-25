@@ -134,6 +134,10 @@ namespace RaccoonWarehouse.Invoices
             if (e.Key != Key.Escape)
                 return;
 
+            // Esc inside an open unit list closes the list only.
+            if (UnitListKeyboard.FindOpenList(e.OriginalSource, UnitColumn) != null)
+                return;
+
             Close();
             e.Handled = true;
         }
@@ -551,6 +555,14 @@ namespace RaccoonWarehouse.Invoices
 
         private async void ProductsGrid_PreviewKeyDown(object sender, KeyEventArgs e)
         {
+            // Down on the unit cell opens its list; keys pressed inside the open list belong to the list.
+            if (UnitListKeyboard.TryHandleKey(ProductsGrid, UnitColumn, e))
+                return;
+
+            // Left / Right move between the cells, as in the purchase invoice grid.
+            if (EditableDocumentGrid.TryHandleSideArrow(ProductsGrid, Products, e))
+                return;
+
             if (e.Key == Key.Enter
                 && e.OriginalSource is DependencyObject dateSource
                 && FindVisualParent<DatePicker>(dateSource) is DatePicker expiryDatePicker
@@ -572,21 +584,17 @@ namespace RaccoonWarehouse.Invoices
             {
                 ProductsGrid.BeginEdit();
 
-                if (e.OriginalSource is DependencyObject source)
+                // BeginEdit already focuses a text column's editor and selects the old value.
+                // Selecting again later (deferred) selected the first typed digit and let the
+                // second one overwrite it: 10 became 0. Focus here only an editor that BeginEdit
+                // left without focus (template columns), before the character arrives.
+                if (e.OriginalSource is DependencyObject source
+                    && FindVisualParent<DataGridCell>(source) is DataGridCell typingCell
+                    && FindVisualChild<TextBox>(typingCell) is TextBox typingEditor
+                    && !typingEditor.IsKeyboardFocusWithin)
                 {
-                    var cell = FindVisualParent<DataGridCell>(source);
-                    if (cell != null)
-                    {
-                        Dispatcher.BeginInvoke(new Action(() =>
-                        {
-                            var editor = FindVisualChild<TextBox>(cell);
-                            if (editor != null)
-                            {
-                                editor.Focus();
-                                editor.SelectAll();
-                            }
-                        }), DispatcherPriority.Input);
-                    }
+                    typingEditor.Focus();
+                    typingEditor.SelectAll();
                 }
             }
 
@@ -615,8 +623,7 @@ namespace RaccoonWarehouse.Invoices
             }
             else
             {
-                ProductsGrid.CurrentCell = new DataGridCellInfo(row, nextColumn);
-                ProductsGrid.BeginEdit();
+                EditableDocumentGrid.MoveToCell(ProductsGrid, Products, row, nextColumn);
             }
         }
 

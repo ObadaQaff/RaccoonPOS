@@ -125,6 +125,7 @@ namespace RaccoonWarehouse.Stocks
 
             InitializeComponent();
             UiText.ApplyWindow(this);
+            EditableDocumentGrid.FillShortcutsHint(ShortcutsHintPanel, deleteRemovesLine: true);
             if (!_permissions.Can(StockOperationsArea, PermissionOperation.Post)
                 || (!_permissions.Can(StockOperationsArea, PermissionOperation.Create) && !_permissions.Can(StockOperationsArea, PermissionOperation.Edit)))
                 SaveStockOutBtn.Visibility = Visibility.Collapsed;
@@ -177,7 +178,7 @@ namespace RaccoonWarehouse.Stocks
             {
                 Items.Remove(selected);
                 _itemUnits.Remove(selected);
-                ProductsGrid.Items.Refresh();
+                EditableDocumentGrid.RefreshItems(ProductsGrid);
                 e.Handled = true;
             }
         }
@@ -215,6 +216,7 @@ namespace RaccoonWarehouse.Stocks
                 WarehouseComboBox.ItemsSource = warehouses.Data;
                 WarehouseComboBox.DisplayMemberPath = "Name";
                 WarehouseComboBox.SelectedValuePath = "Id";
+                RaccoonWarehouse.Helpers.WarehousePicker.Apply(WarehouseComboBox);
                 var users = await _userService.GetAllAsync();
                 SetSupplierSource(users.Data);
                 CustomerComboBox.ItemsSource = users.Data?.OrderBy(user => user.Name).ToList();
@@ -301,6 +303,17 @@ namespace RaccoonWarehouse.Stocks
                 if (Items.Count == 0)
                 {
                     MessageBox.Show(UiText.T("يرجى إضافة منتج واحد على الأقل.", "Please add at least one product."), UiText.T("تنبيه", "Notice"),
+                        MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+
+                // A saved document stays as it is, like stock-in: its quantities have already left the stock.
+                if (_currentDocumentId != null)
+                {
+                    MessageBox.Show(
+                        UiText.T("لا يمكن تعديل سند إخراج محفوظ. لتصحيح الكمية استخدم شاشة تسوية المخزون، ولسند جديد اضغط «سند جديد».",
+                            "A saved stock-out document cannot be edited. Use the stock adjustment window to correct quantities, or press New for a new document."),
+                        UiText.T("تعديل محظور", "Edit blocked"),
                         MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
@@ -475,7 +488,7 @@ namespace RaccoonWarehouse.Stocks
         {
             VoucherNumberTxt.Text = GenerateDocumentNumber();
             DatePickerInvoice.SelectedDate = DateTime.Now;
-            WarehouseComboBox.SelectedIndex = -1;
+            RaccoonWarehouse.Helpers.WarehousePicker.Reset(WarehouseComboBox);
             ResetSupplierFilter();
             SupplierComboBox.SelectedIndex = -1;
             CustomerComboBox.SelectedIndex = -1;
@@ -491,7 +504,7 @@ namespace RaccoonWarehouse.Stocks
             _originalOperationType = StockOutOperationType.Damage;
 
 
-            ProductsGrid.Items.Refresh();
+            EditableDocumentGrid.RefreshItems(ProductsGrid);
         }
         private string GenerateDocumentNumber()
         {
@@ -798,7 +811,7 @@ namespace RaccoonWarehouse.Stocks
                     Owner = this
                 };
 
-                searchWindow.ShowDialog();
+                EditableDocumentGrid.ShowSearchDialog(searchWindow, ProductsGrid, Items, QuantityColumn);
             }
             catch (Exception ex)
             {
@@ -877,7 +890,7 @@ namespace RaccoonWarehouse.Stocks
             Items.Add(item);
             _itemUnits[item] = row.ProductUnitId;
             _availableByUnit[(row.Product.Id, row.ProductUnitId)] = availableQty;
-            ProductsGrid.Items.Refresh();
+            EditableDocumentGrid.RefreshItems(ProductsGrid);
             return true;
         }
 
@@ -902,7 +915,7 @@ namespace RaccoonWarehouse.Stocks
                         item.PurchasePrice = unit.PurchasePrice;
                         item.SalePrice = unit.SalePrice;
                         item.ProductUnitId = unit.Id;
-                        ProductsGrid.Items.Refresh();
+                        EditableDocumentGrid.RefreshItems(ProductsGrid);
                     }
                 }
             }
@@ -1222,7 +1235,7 @@ namespace RaccoonWarehouse.Stocks
                 _itemUnits[stockItem] = item.ProductUnitId;
             }
 
-            ProductsGrid.Items.Refresh();
+            EditableDocumentGrid.RefreshItems(ProductsGrid);
             PrintBtn.Visibility = Visibility.Visible;
             NewStockOutBtn.Visibility = Visibility.Visible;
         }
@@ -1355,9 +1368,130 @@ namespace RaccoonWarehouse.Stocks
                 if (!IsLoaded)
                     return;
 
-                ProductsGrid.CommitEdit(DataGridEditingUnit.Row, true);
-                ProductsGrid.Items.Refresh();
+                // No Items.Refresh() here: it rebuilt every row after each committed cell, which closed
+                // the cell that Enter had just opened and took the keyboard focus out of the grid.
+                EditableDocumentGrid.RefreshRowCells(ProductsGrid, line);
             }), System.Windows.Threading.DispatcherPriority.Background);
+        }
+
+        // ===================== Unit list of a grid line =====================
+
+        // The unit cell was opened: load the product's units once, then show the list.
+        private async void LineUnitComboBox_Loaded(object sender, RoutedEventArgs e)
+        {
+            if (sender is not ComboBox comboBox
+                || comboBox.DataContext is not StockItemWriteDto line
+                || line.ProductId <= 0)
+                return;
+
+            try
+            {
+                if (line.Units.Count == 0)
+                {
+                    var productId = line.ProductId;
+                    var unitsResult = await _productUnitService
+                        .GetAllWriteDtoWithFilteringAndIncludeAsync(
+                            pu => pu.ProductId == productId,
+                            pu => pu.Unit);
+
+                    if (line.Units.Count == 0 && unitsResult?.Data != null)
+                    {
+                        foreach (var unit in unitsResult.Data)
+                            line.Units.Add(unit);
+                    }
+                }
+
+                // Same unit as the line, so this does not count as a change.
+                comboBox.SelectedValue = line.ProductUnitId;
+                if (comboBox.IsLoaded && comboBox.Items.Count > 1)
+                    comboBox.IsDropDownOpen = true;
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"{UiText.T("حدث خطأ أثناء تحميل الوحدات", "An error occurred while loading units")}: {ex.Message}",
+                                UiText.T("خطأ", "Error"), MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        // Another unit was picked for the line: check the stock of that unit (same check as adding
+        // a line), then the line takes that unit's factor and prices.
+        private async void LineUnitComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            // Do not let the list's selection event reach the grid.
+            e.Handled = true;
+
+            if (sender is not ComboBox comboBox
+                || comboBox.DataContext is not StockItemWriteDto line
+                || e.AddedItems.Count == 0
+                || e.AddedItems[0] is not ProductUnitWriteDto unit
+                || unit.Id <= 0
+                || unit.Id == line.ProductUnitId)
+                return;
+
+            try
+            {
+                var productId = line.ProductId;
+                var unitId = unit.Id;
+                var stockResult = await _stockService.GetAllWithFilteringAndIncludeAsync(
+                    s => s.ProductId == productId && s.ProductUnitId == unitId && s.Quantity > 0);
+                var availableQty = stockResult.Data?.Sum(s => s.Quantity) ?? 0m;
+
+                if (!IsLoaded || !Items.Contains(line) || unit.Id == line.ProductUnitId)
+                    return;
+
+                var isCustomerSaleReturn = GetSelectedOperationType() == StockOutOperationType.CustomerSaleReturn;
+                var otherLines = Items
+                    .Where(other => !ReferenceEquals(other, line)
+                                    && other.ProductId == line.ProductId
+                                    && other.ProductUnitId == unit.Id)
+                    .Sum(other => other.Quantity);
+
+                if (!isCustomerSaleReturn && availableQty <= 0)
+                {
+                    MessageBox.Show(
+                        UiText.T("هذا المنتج/الوحدة غير متوفر حالياً في المخزون.", "This product/unit is currently unavailable in stock."),
+                        UiText.T("تنبيه", "Notice"));
+                    if (comboBox.IsLoaded)
+                        ProductsGrid.CancelEdit(DataGridEditingUnit.Cell);
+                    return;
+                }
+
+                if (!isCustomerSaleReturn && line.Quantity + otherLines > availableQty)
+                {
+                    var remaining = Math.Max(0m, availableQty - otherLines);
+                    MessageBox.Show(
+                        UiText.T($"الكمية المطلوبة أكبر من المتوفر. المتوفر: {remaining:0.###}",
+                            $"The requested quantity is greater than the available stock. Available: {remaining:0.###}"),
+                        UiText.T("تنبيه", "Notice"));
+                    if (comboBox.IsLoaded)
+                        ProductsGrid.CancelEdit(DataGridEditingUnit.Cell);
+                    return;
+                }
+
+                var quantityPerUnit = unit.QuantityPerUnit > 0m ? unit.QuantityPerUnit : 1m;
+                line.ProductUnitId = unit.Id;
+                line.UnitName = unit.Unit?.Name ?? line.UnitName;
+                line.QuantityPerUnitSnapshot = quantityPerUnit;
+                line.BaseQuantity = line.Quantity * quantityPerUnit;
+                line.PurchasePrice = unit.PurchasePrice;
+                line.SalePrice = unit.SalePrice;
+                line.LineDiscountAmount = Math.Min(line.LineDiscountAmount, Math.Max(0m, line.Quantity * line.PurchasePrice));
+                _itemUnits[line] = unit.Id;
+                _availableByUnit[(line.ProductId, unit.Id)] = availableQty;
+
+                // The stock check takes a moment: when the keyboard has already moved to another cell,
+                // the list is gone and the edit open now is that cell's, so it is left alone.
+                if (comboBox.IsLoaded)
+                    ProductsGrid.CommitEdit(DataGridEditingUnit.Cell, true);
+                EditableDocumentGrid.RefreshRowCells(ProductsGrid, line);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"{UiText.T("حدث خطأ أثناء تغيير الوحدة", "An error occurred while changing the unit")}: {ex.Message}",
+                                UiText.T("خطأ", "Error"), MessageBoxButton.OK, MessageBoxImage.Error);
+                if (comboBox.IsLoaded)
+                    ProductsGrid.CancelEdit(DataGridEditingUnit.Cell);
+            }
         }
 
         private async Task OpenSelectedProductCardAsync()

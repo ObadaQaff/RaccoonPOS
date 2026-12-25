@@ -23,6 +23,9 @@ namespace RaccoonWarehouse.Invoices
 
         public CheckWriteDto EditedCheck => _check;
 
+        /// <summary>Saves the edited check; returns the error text, or null when it was saved.</summary>
+        public Func<CheckWriteDto, System.Threading.Tasks.Task<string?>>? SaveHandler { get; set; }
+
         private void CheckEditWindow_Loaded(object sender, RoutedEventArgs e)
         {
             UiText.ApplyWindow(this);
@@ -58,7 +61,7 @@ namespace RaccoonWarehouse.Invoices
             }
         }
 
-        private void SaveButton_Click(object sender, RoutedEventArgs e)
+        private async void SaveButton_Click(object sender, RoutedEventArgs e)
         {
             if (string.IsNullOrWhiteSpace(CheckNumberBox.Text))
             {
@@ -100,8 +103,50 @@ namespace RaccoonWarehouse.Invoices
             _check.Notes = string.IsNullOrWhiteSpace(CheckNotesBox.Text) ? null : CheckNotesBox.Text.Trim();
             _check.UpdatedDate = DateTime.Now;
 
+            // Save while the window is still open: when the service refuses (a duplicate check
+            // number, for example) the message is shown over this window and the entered values
+            // stay, so the user can correct them. The window closes only after a successful save.
+            if (SaveHandler != null)
+            {
+                SaveButton.IsEnabled = false;
+                CancelButton.IsEnabled = false;
+                _isSaving = true;
+                string? error;
+                try
+                {
+                    error = await SaveHandler(_check);
+                }
+                finally
+                {
+                    _isSaving = false;
+                    SaveButton.IsEnabled = true;
+                    CancelButton.IsEnabled = true;
+                }
+
+                if (error != null)
+                {
+                    MessageBox.Show(
+                        this,
+                        error,
+                        UiText.T("خطأ", "Error"),
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Error);
+                    return;
+                }
+            }
+
             DialogResult = true;
             Close();
+        }
+
+        private bool _isSaving;
+
+        // The window must not close while a save is running: its result decides whether it closes.
+        protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+        {
+            if (_isSaving)
+                e.Cancel = true;
+            base.OnClosing(e);
         }
 
         private void CancelButton_Click(object sender, RoutedEventArgs e)

@@ -52,6 +52,8 @@ public partial class PurchaseRequestEditorWindow : Window
         RequestDatePicker.SelectedDate = DateTime.Today;
         RequesterTextBox.Text = _userSession.CurrentUser?.Name ?? string.Empty;
         CategoryComboBox.SelectedIndex = 0;
+        // The first choice is named by the activity ("drugs" only in medical activities).
+        ((ComboBoxItem)CategoryComboBox.Items[0]).Content = PurchasingText.Label(PurchaseRequestCategory.Drugs);
         UiText.ApplyWindow(this);
     }
 
@@ -156,7 +158,9 @@ public partial class PurchaseRequestEditorWindow : Window
         OtherLineEditor.Visibility = drugs ? Visibility.Collapsed : Visibility.Visible;
         AddOtherLineButton.Visibility = drugs ? Visibility.Collapsed : Visibility.Visible;
         ModeHintText.Text = drugs
-            ? UiText.T("وضع الأدوية: اختر الأصناف من الكتالوج. فلترة حسب المورد أو الاسم أو الباركود.", "Drugs mode: choose products from the catalog. Filter by supplier, name, or barcode.")
+            ? (RaccoonWarehouse.Domain.Settings.BusinessProfile.OffersMedicalParties
+                ? UiText.T("وضع الأدوية: اختر الأصناف من الكتالوج. فلترة حسب المورد أو الاسم أو الباركود.", "Drugs mode: choose products from the catalog. Filter by supplier, name, or barcode.")
+                : UiText.T("وضع الأصناف: اختر الأصناف من الكتالوج. فلترة حسب المورد أو الاسم أو الباركود.", "Products mode: choose products from the catalog. Filter by supplier, name, or barcode."))
             : UiText.T("وضع «أخرى»: أدخل أسطراً نصية حرة بدون ربطها بكتالوج الأصناف.", "Other mode: enter free-text request lines without linking them to the product catalog.");
     }
 

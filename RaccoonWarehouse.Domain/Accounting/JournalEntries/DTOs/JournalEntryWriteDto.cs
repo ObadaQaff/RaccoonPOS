@@ -12,6 +12,9 @@ namespace RaccoonWarehouse.Domain.Accounting.JournalEntries.DTOs
         public JournalEntryStatus Status { get; set; }
         public string? ReferenceType { get; set; }
         public int? ReferenceId { get; set; }
+
+        /// <summary>Warehouse of the source document, for automatic entries only. It is not stored on the entry.</summary>
+        public int? SourceWarehouseId { get; set; }
         public List<JournalEntryLineWriteDto> Lines { get; set; } = new();
         public DateTime CreatedDate { get; set; }
         public DateTime UpdatedDate { get; set; }

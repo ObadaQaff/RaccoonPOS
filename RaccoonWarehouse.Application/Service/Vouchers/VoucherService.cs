@@ -55,6 +55,13 @@ namespace RaccoonWarehouse.Application.Service.Vouchers
                         return Result<VoucherWriteDto>.Fail("Voucher number already exists / رقم السند موجود مسبقاً.");
                 }
 
+                var duplicateCheck = await RaccoonWarehouse.Application.Service.Checks.CheckDuplicateRule.ValidateNewAsync(
+                    _context,
+                    dto.Checks,
+                    RaccoonWarehouse.Application.Service.Checks.CheckWorkflow.IsIssued(null, null, dto.VoucherType, null));
+                if (duplicateCheck != null)
+                    return Result<VoucherWriteDto>.Fail(duplicateCheck);
+
                 var now = GetJordanNow();
                 dto.CreatedDate = dto.CreatedDate == default ? now : dto.CreatedDate;
                 dto.UpdatedDate = now;
@@ -116,6 +123,18 @@ namespace RaccoonWarehouse.Application.Service.Vouchers
                 var keepProcessedChecks = existingChecks.Any(x => x.Status != RaccoonWarehouse.Domain.Enums.CheckStatus.Pending);
                 if (keepProcessedChecks && !RaccoonWarehouse.Application.Service.Checks.CheckWorkflow.SameChecks(existingChecks, dto.Checks))
                     return Result<VoucherWriteDto>.Fail(RaccoonWarehouse.Application.Service.Checks.CheckWorkflow.ProcessedChecksLockedMessage);
+
+                // Only when the checks are replaced; checks already on this voucher are not duplicates.
+                if (!keepProcessedChecks)
+                {
+                    var duplicateCheck = await RaccoonWarehouse.Application.Service.Checks.CheckDuplicateRule.ValidateNewAsync(
+                        _context,
+                        dto.Checks,
+                        RaccoonWarehouse.Application.Service.Checks.CheckWorkflow.IsIssued(null, null, dto.VoucherType, null),
+                        voucherId: voucher.Id);
+                    if (duplicateCheck != null)
+                        return Result<VoucherWriteDto>.Fail(duplicateCheck);
+                }
 
                 var now = GetJordanNow();
                 var hadPostedAccounting = voucher.PostingStatus == AccountingPostingStatus.Posted;

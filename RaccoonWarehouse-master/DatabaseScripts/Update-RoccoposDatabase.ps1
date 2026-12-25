@@ -71,6 +71,7 @@ $Steps = @(
     @{ Name = 'STOCK_LOT_UNIT_FACTOR_FIX';       File = 'STOCK_LOT_UNIT_FACTOR_FIX_DATABASE_UPDATE.sql' }
     @{ Name = 'ANNOUNCEMENTS_MEDIA_ROTATION';    File = 'ANNOUNCEMENTS_MEDIA_ROTATION_DATABASE_UPDATE.sql' }
     @{ Name = 'OPENING_CHECKS';                  File = 'OPENING_CHECKS_DATABASE_UPDATE.sql' }
+    @{ Name = 'WAREHOUSE_COST_CENTER';           File = 'WAREHOUSE_COST_CENTER_DATABASE_UPDATE.sql' }
 )
 
 function New-Connection([string]$db) {

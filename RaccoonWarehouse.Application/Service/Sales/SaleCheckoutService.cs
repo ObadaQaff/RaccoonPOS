@@ -26,6 +26,13 @@ namespace RaccoonWarehouse.Application.Service.Sales
         public PosInsuranceBillingDto? InsuranceDetails { get; init; }
         public CashierSessionReadDto Session { get; init; } = new();
         public Func<int, IEnumerable<StockMovementPostDto>> StockMovementsFactory { get; init; } = _ => Array.Empty<StockMovementPostDto>();
+
+        /// <summary>
+        /// After the checkout is committed, queue a refresh of the stock summaries (current stock and
+        /// valuation reports) of the products it moved. The POS screen turns it off because it queues
+        /// the same refresh itself.
+        /// </summary>
+        public bool RefreshStockSummaries { get; init; } = true;
     }
 
     public sealed class SaleCheckoutResult
@@ -226,6 +233,18 @@ namespace RaccoonWarehouse.Application.Service.Sales
                 if (insuranceSnapshot != null || insuranceReturn != null)
                     await _uow.CommitAsync();
                 await transaction.CommitAsync();
+                if (request.RefreshStockSummaries)
+                {
+                    try
+                    {
+                        // In-memory queue with its own scope: it can never undo or fail a committed checkout.
+                        _posProductCatalogRefreshQueue?.Enqueue(affectedProductIds, refreshStockSummary: true);
+                    }
+                    catch (Exception)
+                    {
+                        // The checkout is committed; the next movement of the product repairs a missed refresh.
+                    }
+                }
                 TraceInvoiceQuantities("checkout.committed", savedInvoice, savedInvoiceId);
                 LogTiming("checkout transaction commit", timing, stepTiming);
                 PosPerformanceLogger.Write("checkout total", timing.ElapsedMilliseconds, timing.ElapsedMilliseconds);

@@ -97,6 +97,22 @@ public partial class POS
                 "Product unit settings are updating or unavailable. Reopen product search and try again."),
             UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
 
+    // Partial sale (a decimal quantity = pieces of a pack) is offered to pharmacies only.
+    // True when the quantity was refused and the cashier was told why; the caller keeps the old quantity.
+    // No owner window on purpose: this also runs while the product search window is in front.
+    private static bool RefusePartialQuantityWhenNotOffered(decimal quantity)
+    {
+        if (RaccoonWarehouse.Domain.Settings.BusinessProfile.OffersPartialSale ||
+            quantity == decimal.Truncate(quantity))
+            return false;
+
+        MessageBox.Show(
+            UiText.T("الكمية لازم تكون عدداً صحيحاً. البيع بأجزاء العبوة غير مفعّل في هذا النشاط؛ اختر الوحدة الأصغر من عمود الوحدة.",
+                "Enter a whole quantity. Selling parts of a pack is off for this activity; choose the smaller unit in the unit column."),
+            UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
+        return true;
+    }
+
     private async Task<PartialSaleResolution> ResolvePartialSaleAsync(InvoiceLineWriteDto line, decimal input)
     {
         if (_partialSaleResolutionInProgress)
@@ -119,6 +135,9 @@ public partial class POS
             return new(false, input);
         if (input == decimal.Truncate(input))
             return new(true, input);
+        // Partial sale is off for this activity: stop here, before any setup dialog or database write.
+        if (RefusePartialQuantityWhenNotOffered(input))
+            return new(false, input);
         if (_partialSaleSetupOpen)
             return new(false, input);
 

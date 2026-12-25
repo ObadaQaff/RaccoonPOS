@@ -1211,7 +1211,7 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellEditingTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTemplateColumn Header="الوحدة" Width="110">
+                            <DataGridTemplateColumn x:Name="InvoiceUnitColumn" Header="الوحدة" Width="110">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <TextBlock Text="{Binding UnitNameSnapshot, TargetNullValue=---}"

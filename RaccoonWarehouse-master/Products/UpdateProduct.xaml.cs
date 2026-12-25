@@ -100,6 +100,16 @@ namespace RaccoonWarehouse.Products
 
             InitializeComponent();
 
+            // Partial sale (selling a pack in pieces) is offered to pharmacies only. The entry
+            // WrapPanel has a fixed ItemWidth, so a collapsed panel would still leave an empty slot:
+            // take the checkbox panel out. The checkbox itself stays alive and unticked.
+            if (!RaccoonWarehouse.Domain.Settings.BusinessProfile.OffersPartialSale
+                && AllowFractionalSaleCheckBox.Parent is FrameworkElement partialSalePanel
+                && partialSalePanel.Parent is Panel unitEntryPanel)
+            {
+                unitEntryPanel.Children.Remove(partialSalePanel);
+            }
+
             _productService = productService;
             _subCategoryService = subCategoryService;
             _brandService = brandService;
@@ -805,6 +815,14 @@ namespace RaccoonWarehouse.Products
             row.Children.Add(CreateCheckPanel(UiText.T("بيع", "Sale"), unit.IsDefaultSaleUnit));
             row.Children.Add(CreateCheckPanel(UiText.T("شراء", "Purchase"), unit.IsDefaultPurchaseUnit));
 
+            // Partial sale is offered to pharmacies only. Collapse (do not remove) the five
+            // partial-sale panels, so the index-based reads below and in CollectUnitsFromUI still line up.
+            if (!RaccoonWarehouse.Domain.Settings.BusinessProfile.OffersPartialSale)
+            {
+                for (var index = 4; index <= 8; index++)
+                    row.Children[index].Visibility = Visibility.Collapsed;
+            }
+
              if (row.Children[9] is StackPanel alternateBarcodePanel && alternateBarcodePanel.Children[1] is TextBox alternateBarcodeBox)
              {
                  alternateBarcodeBox.Text = string.Join(Environment.NewLine, unit.AlternateBarcodes.Count > 0 ? unit.AlternateBarcodes : new[] { unit.AlternateBarcode }.Where(value => !string.IsNullOrWhiteSpace(value)));
@@ -1055,7 +1073,9 @@ namespace RaccoonWarehouse.Products
                 SalePrice = salePrice,
                 PurchasePrice = purchasePrice,
                 QuantityPerUnit = qty,
-                AllowFractionalSale = AllowFractionalSaleCheckBox.IsChecked == true,
+                // The tick is hidden outside the pharmacy activity: never save one the user cannot see.
+                AllowFractionalSale = RaccoonWarehouse.Domain.Settings.BusinessProfile.OffersPartialSale
+                    && AllowFractionalSaleCheckBox.IsChecked == true,
                 FractionalPartsPerUnit = 0m,
                 FractionalPartName = null,
                 IsBaseUnit = IsBaseUnitCheckBox.IsChecked == true,
@@ -1200,38 +1220,43 @@ namespace RaccoonWarehouse.Products
                 unit.AverageCostWithoutTax = Math.Round(Math.Max(purchase, 0m), 3);
                 unit.CostWithoutTax = Math.Round(Math.Max(purchase, 0m), 3);
                 unit.QuantityPerUnit = qty;
-                unit.AllowFractionalSale = fractionalCheck.IsChecked == true;
-                var parsedParts = 0m;
-                if (unit.AllowFractionalSale &&
-                    (!decimal.TryParse(fractionalPartsBox.Text, out parsedParts) ||
-                     parsedParts < 2m || parsedParts != decimal.Truncate(parsedParts)))
+                // Partial sale is hidden outside the pharmacy activity: leave the unit's stored values
+                // exactly as they were loaded (no wipe, no rounding, no check on fields nobody can see).
+                if (RaccoonWarehouse.Domain.Settings.BusinessProfile.OffersPartialSale)
                 {
-                    fractionalPartsBox.Focus();
-                    fractionalPartsBox.SelectAll();
-                    throw new Exception(UiText.T(
-                        $"عدد الأجزاء يجب أن يكون رقماً صحيحاً أكبر من 1. القيمة الحالية: {fractionalPartsBox.Text.Trim()}. مثال: 2 أو 10.",
-                        $"Parts per package must be a whole number greater than 1. Current value: {fractionalPartsBox.Text.Trim()}. Example: 2 or 10."));
+                    unit.AllowFractionalSale = fractionalCheck.IsChecked == true;
+                    var parsedParts = 0m;
+                    if (unit.AllowFractionalSale &&
+                        (!decimal.TryParse(fractionalPartsBox.Text, out parsedParts) ||
+                         parsedParts < 2m || parsedParts != decimal.Truncate(parsedParts)))
+                    {
+                        fractionalPartsBox.Focus();
+                        fractionalPartsBox.SelectAll();
+                        throw new Exception(UiText.T(
+                            $"عدد الأجزاء يجب أن يكون رقماً صحيحاً أكبر من 1. القيمة الحالية: {fractionalPartsBox.Text.Trim()}. مثال: 2 أو 10.",
+                            $"Parts per package must be a whole number greater than 1. Current value: {fractionalPartsBox.Text.Trim()}. Example: 2 or 10."));
 
+                    }
+                    unit.FractionalPartsPerUnit = unit.AllowFractionalSale ? parsedParts : 0m;
+                    unit.FractionalSalePrice = ParseOptionalFractionalValue(fractionalPriceBox.Text, "Partial Sale Price", greaterThanZero: true);
+                    unit.FractionalSaleCost = ParseOptionalFractionalValue(fractionalCostBox.Text, "Partial Sale Cost", greaterThanZero: false);
+                    if (unit.AllowFractionalSale &&
+                        (!unit.FractionalSalePrice.HasValue || !unit.FractionalSaleCost.HasValue))
+                    {
+                        fractionalPriceBox.Focus();
+                        throw new Exception(UiText.T(
+                            "يجب إدخال سعر البيع والتكلفة للبيع الجزئي.",
+                            "Partial sale price and cost are required when fractional sale is enabled."));
+                    }
+                    if (!unit.AllowFractionalSale)
+                    {
+                        unit.FractionalSalePrice = null;
+                        unit.FractionalSaleCost = null;
+                    }
+                    unit.FractionalPartName = unit.AllowFractionalSale && !string.IsNullOrWhiteSpace(fractionalNameBox.Text)
+                        ? fractionalNameBox.Text.Trim()
+                        : null;
                 }
-                unit.FractionalPartsPerUnit = unit.AllowFractionalSale ? parsedParts : 0m;
-                unit.FractionalSalePrice = ParseOptionalFractionalValue(fractionalPriceBox.Text, "Partial Sale Price", greaterThanZero: true);
-                unit.FractionalSaleCost = ParseOptionalFractionalValue(fractionalCostBox.Text, "Partial Sale Cost", greaterThanZero: false);
-                if (unit.AllowFractionalSale &&
-                    (!unit.FractionalSalePrice.HasValue || !unit.FractionalSaleCost.HasValue))
-                {
-                    fractionalPriceBox.Focus();
-                    throw new Exception(UiText.T(
-                        "يجب إدخال سعر البيع والتكلفة للبيع الجزئي.",
-                        "Partial sale price and cost are required when fractional sale is enabled."));
-                }
-                if (!unit.AllowFractionalSale)
-                {
-                    unit.FractionalSalePrice = null;
-                    unit.FractionalSaleCost = null;
-                }
-                unit.FractionalPartName = unit.AllowFractionalSale && !string.IsNullOrWhiteSpace(fractionalNameBox.Text)
-                    ? fractionalNameBox.Text.Trim()
-                    : null;
                  unit.AlternateBarcodes = ParseAlternateBarcodes(alternateBarcodeBox.Text);
                  unit.AlternateBarcode = unit.AlternateBarcodes.FirstOrDefault();
                 unit.IsBaseUnit = baseCheck.IsChecked == true;

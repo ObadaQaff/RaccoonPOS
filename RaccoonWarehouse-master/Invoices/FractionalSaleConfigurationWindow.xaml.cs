@@ -73,7 +73,7 @@ public partial class FractionalSaleConfigurationWindow : Window
         if (!TryRead(PartialSaleCostTextBox.Text, out var cost) || cost < 0m || cost > 999_999_999_999m ||
             cost != Math.Round(cost, 3, MidpointRounding.AwayFromZero))
         {
-            ValidationTextBlock.Text = UiText.T("Ø£Ø¯Ø®Ù„ ØªÙƒÙ„ÙØ© Ø§Ù„Ø¬Ø²Ø¡ Ø¨Ø­Ø¯ Ø£Ù‚ØµÙ‰ Ø«Ù„Ø§Ø« Ù…Ù†Ø§Ø²Ù„ Ø¹Ø´Ø±ÙŠØ©.",
+            ValidationTextBlock.Text = UiText.T("أدخل تكلفة الجزء بحد أقصى ثلاث منازل عشرية.",
                 "Enter a partial-sale cost with at most three decimal places.");
             PartialSaleCostTextBox.Focus();
             return;

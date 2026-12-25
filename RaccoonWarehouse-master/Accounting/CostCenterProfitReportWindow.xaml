@@ -22,7 +22,7 @@
                 <StackPanel VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="الأرباح حسب مركز التكلفة" FontSize="27" FontWeight="Bold" Foreground="White"/>
-                        <Button help:HelpIcon.Text="يعرض إيرادات ومصاريف وصافي ربح كل مركز تكلفة للفترة، من القيود المرحّلة التي تحمل مركز تكلفة.&#x0a;المركز الرئيسي يشمل أرقام مراكزه الفرعية.&#x0a;(غير موزع): مبالغ بدون مركز تكلفة، مثل فواتير المبيعات والمشتريات حالياً.&#x0a;اختر مركزاً من الجدول لعرض حساباته في الجدول السفلي."/>
+                        <Button help:HelpIcon.Text="يعرض إيرادات ومصاريف وصافي ربح كل مركز تكلفة للفترة، من القيود المرحّلة التي تحمل مركز تكلفة.&#x0a;المركز الرئيسي يشمل أرقام مراكزه الفرعية.&#x0a;(غير موزع): مبالغ بدون مركز تكلفة، مثل مستندات مستودع لم يُحدَّد له مركز تكلفة.&#x0a;اختر مركزاً من الجدول لعرض حساباته في الجدول السفلي."/>
                     </StackPanel>
                     <TextBlock Text="إيرادات ومصاريف كل مركز تكلفة للفترة من دفتر الأستاذ (المركز الرئيسي يشمل فروعه). اختر مركزاً لعرض حساباته." Margin="0,2,0,0" FontSize="11" Foreground="#D6E7E2"/>
                 </StackPanel>
@@ -136,7 +136,7 @@
             <Border Grid.Row="2" Margin="0,12,0,0" Style="{StaticResource AppCardBorderStyle}" Padding="14,10">
                 <StackPanel>
                     <TextBlock x:Name="TotalsText" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="#183C36"/>
-                    <TextBlock Text="فواتير المبيعات والمشتريات لا تحمل مركز تكلفة حالياً، فتظهر ضمن (غير موزع). المراكز تُعبّأ من القيد اليدوي."
+                    <TextBlock Text="إيرادات ومصاريف المستندات تُسجَّل على مركز تكلفة المستودع المحدد في بطاقة المستودع، وإلا تظهر ضمن (غير موزع). القيد اليدوي يحدد مركزه بنفسه."
                                Margin="0,4,0,0" FontSize="11" Foreground="#5E7A74" TextWrapping="Wrap"/>
                 </StackPanel>
             </Border>

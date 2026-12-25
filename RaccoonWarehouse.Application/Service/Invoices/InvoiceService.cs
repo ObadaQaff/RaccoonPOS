@@ -73,6 +73,8 @@ namespace RaccoonWarehouse.Application.Service.Invoices
             var stepTiming = Stopwatch.StartNew();
             try
             {
+                // A document saved from this computer belongs to its warehouse; a van sale keeps its van.
+                dto.WarehouseId ??= RaccoonWarehouse.Domain.Settings.WarehouseProfile.CurrentWarehouseId;
                 var invoiceRepo = _uow.GetRepository<Invoice>();
 
                 var normalizedFalconInvoiceNumber = dto.FalconInvoiceNumber?.Trim();
@@ -204,6 +206,12 @@ namespace RaccoonWarehouse.Application.Service.Invoices
                 var checkValidation = ValidateChecks(dto);
                 if (checkValidation != null)
                     return Result<InvoiceWriteDto>.Fail(checkValidation);
+                var duplicateCheck = await RaccoonWarehouse.Application.Service.Checks.CheckDuplicateRule.ValidateNewAsync(
+                    _context,
+                    dto.Checks,
+                    RaccoonWarehouse.Application.Service.Checks.CheckWorkflow.IsIssued(null, dto.InvoiceType, null, null));
+                if (duplicateCheck != null)
+                    return Result<InvoiceWriteDto>.Fail(duplicateCheck);
                 if (dto.CreatedDate == default)
                     dto.CreatedDate = DateTime.Now;
                 dto.UpdatedDate = DateTime.Now;
@@ -340,6 +348,9 @@ namespace RaccoonWarehouse.Application.Service.Invoices
                 if (existingInvoice == null)
                     return Result<InvoiceWriteDto>.Fail("Invoice not found.");
 
+                // The warehouse of a saved document stays when the screen does not send one.
+                dto.WarehouseId ??= existingInvoice.WarehouseId;
+
                 if (existingInvoice.InvoiceType == InvoiceType.Purchase
                     && existingInvoice.Status is not InvoiceStatus.Draft
                     && existingInvoice.Status is not InvoiceStatus.OnHold &&
@@ -469,6 +480,17 @@ namespace RaccoonWarehouse.Application.Service.Invoices
                 var keepProcessedChecks = existingChecks.Any(x => x.Status != CheckStatus.Pending);
                 if (keepProcessedChecks && !RaccoonWarehouse.Application.Service.Checks.CheckWorkflow.SameChecks(existingChecks, dto.Checks))
                     return Result<InvoiceWriteDto>.Fail(RaccoonWarehouse.Application.Service.Checks.CheckWorkflow.ProcessedChecksLockedMessage);
+                // Only when the checks are replaced; checks already on this invoice are not duplicates.
+                if (!keepProcessedChecks)
+                {
+                    var duplicateCheck = await RaccoonWarehouse.Application.Service.Checks.CheckDuplicateRule.ValidateNewAsync(
+                        _context,
+                        dto.Checks,
+                        RaccoonWarehouse.Application.Service.Checks.CheckWorkflow.IsIssued(null, dto.InvoiceType, null, null),
+                        invoiceId: existingInvoice.Id);
+                    if (duplicateCheck != null)
+                        return Result<InvoiceWriteDto>.Fail(duplicateCheck);
+                }
                 var existingJordanStatus = existingInvoice.JordanEInvoiceStatus;
                 var existingJordanReference = existingInvoice.JordanEInvoiceReference;
                 var existingJordanUuid = existingInvoice.JordanEInvoiceUuid;

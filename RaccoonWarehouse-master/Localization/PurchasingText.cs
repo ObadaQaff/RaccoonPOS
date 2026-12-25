@@ -22,7 +22,10 @@ public static class PurchasingText
         PurchaseOrderStatus.Rejected or PurchaseRequestStatus.Rejected => UiText.T("مرفوض", "Rejected"),
         PurchaseOrderStatus.Cancelled or PurchaseRequestStatus.Cancelled => UiText.T("ملغي", "Cancelled"),
         PurchaseOrderStatus.Converted => UiText.T("محول", "Converted"),
-        PurchaseRequestCategory.Drugs => UiText.T("أدوية", "Drugs"),
+        // The catalog category is called "drugs" only in medical activities (pharmacy, drug warehouse).
+        PurchaseRequestCategory.Drugs => RaccoonWarehouse.Domain.Settings.BusinessProfile.OffersMedicalParties
+            ? UiText.T("أدوية", "Drugs")
+            : UiText.T("أصناف", "Products"),
         PurchaseRequestCategory.Other => UiText.T("أخرى", "Other"),
         PurchaseRequestLineDecision.Pending => UiText.T("قيد المراجعة", "Pending"),
         PurchaseRequestLineDecision.Approved => UiText.T("معتمد", "Approved"),

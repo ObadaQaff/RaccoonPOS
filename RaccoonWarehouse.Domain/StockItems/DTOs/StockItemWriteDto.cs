@@ -36,6 +36,17 @@ public class StockItemWriteDto : IBaseDto
     public decimal PurchasePrice { get; set; }
     public decimal SalePrice { get; set; }
     public decimal LineDiscountAmount { get; set; }
+
+    // UI-only text of the discount cell, never saved: LineDiscountAmount stays the stored value.
+    // Text ending with '%' is kept ("10%") so the amount can follow the quantity and price;
+    // otherwise the cell shows the amount.
+    private string? _lineDiscountInput;
+    public string? LineDiscountInput
+    {
+        get => _lineDiscountInput ?? LineDiscountAmount.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture);
+        set => _lineDiscountInput = value?.Trim().EndsWith("%", StringComparison.Ordinal) == true ? value.Trim() : null;
+    }
+
     public decimal FreeQuantity { get; set; }
     public decimal LineTotal => Math.Max(0m, Quantity * PurchasePrice - LineDiscountAmount);
     public DateTime? ExpiryDate { get; set; }

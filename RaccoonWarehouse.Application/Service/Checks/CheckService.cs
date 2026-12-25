@@ -227,14 +227,13 @@ namespace RaccoonWarehouse.Application.Service.Checks
                 return Result<CheckWriteDto>.Fail(CheckWorkflow.ToRuleMessage(CheckRuleError.FutureMovementDate));
 
             var isIssued = request.Direction == CheckOpeningDirection.Issued;
-            var partyRole = isIssued ? UserRole.Supplier : UserRole.Customer;
+            // The party of a received or an issued opening check can be any registered party,
+            // as in the receipt and payment vouchers.
             var partyExists = await _context.Set<User>()
                 .AsNoTracking()
-                .AnyAsync(x => x.Id == request.PartyUserId && x.Role == partyRole);
+                .AnyAsync(x => x.Id == request.PartyUserId);
             if (!partyExists)
-                return Result<CheckWriteDto>.Fail(isIssued
-                    ? "اختر المورد. / Choose the supplier."
-                    : "اختر العميل. / Choose the customer.");
+                return Result<CheckWriteDto>.Fail("اختر الجهة. / Choose the party.");
 
             var alreadyEntered = await _context.Set<Check>()
                 .AsNoTracking()
@@ -244,6 +243,11 @@ namespace RaccoonWarehouse.Application.Service.Checks
                     && x.Status != CheckStatus.Cancelled);
             if (alreadyEntered)
                 return Result<CheckWriteDto>.Fail("هذا الشيك مسجّل من قبل كشيك أول المدة لنفس الجهة. / This check is already entered as an opening check for the same party.");
+
+            var duplicate = await CheckDuplicateRule.ValidateNewAsync(
+                _context, number, request.BankName, CheckWorkflow.IsIssued(request.Direction, null, null, null));
+            if (duplicate != null)
+                return Result<CheckWriteDto>.Fail(duplicate);
 
             var ownsTransaction = _context.Database.IsRelational() && _context.Database.CurrentTransaction == null;
             await using var transaction = ownsTransaction
@@ -325,6 +329,14 @@ namespace RaccoonWarehouse.Application.Service.Checks
             var check = await _context.Set<Check>().FirstOrDefaultAsync(x => x.Id == dto.Id);
             if (check == null)
                 return Result<CheckWriteDto>.Fail($"Check not found (Id {dto.Id}).");
+
+            // Only when the number or the bank really changes: old duplicates are left as they are.
+            if (!CheckDuplicateRule.SameCheck(check.CheckNumber, check.BankName, dto.CheckNumber, dto.BankName))
+            {
+                var duplicate = await CheckDuplicateRule.ValidateEditAsync(_context, check.Id, dto.CheckNumber, dto.BankName);
+                if (duplicate != null)
+                    return Result<CheckWriteDto>.Fail(duplicate);
+            }
 
             if (dto.Amount != check.Amount)
             {

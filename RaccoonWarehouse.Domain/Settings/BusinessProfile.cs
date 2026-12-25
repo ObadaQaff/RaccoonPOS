@@ -92,9 +92,18 @@ namespace RaccoonWarehouse.Domain.Settings
         public static string DefaultProductCategoryName =>
             Activity is BusinessActivity.Pharmacy or BusinessActivity.DrugWarehouse ? "مواد الصيدلية" : "أصناف عامة";
 
+        /// <summary>The short "add product" form (one ready unit) is for pharmacies; other activities fill the full card and choose the unit.</summary>
+        public static bool OffersQuickProductAdd => Activity == BusinessActivity.Pharmacy;
+
         /// <summary>Doctor, pharmacy and drug-warehouse accounts are offered only in medical activities.</summary>
         public static bool OffersMedicalParties =>
             Activity is BusinessActivity.Pharmacy or BusinessActivity.DrugWarehouse;
+
+        /// <summary>Insurance (companies, claims, insurance sales at the POS) is offered to pharmacies only.</summary>
+        public static bool OffersInsurance => Activity == BusinessActivity.Pharmacy;
+
+        /// <summary>Partial sale (selling a pack in pieces or strips: product card fields, decimal quantity at the POS) is offered to pharmacies only.</summary>
+        public static bool OffersPartialSale => Activity == BusinessActivity.Pharmacy;
 
         /// <summary>False for an account type that this activity does not offer in lists and filters.</summary>
         public static bool IsRoleOffered(RaccoonWarehouse.Domain.Enums.UserRole role)

@@ -13,19 +13,19 @@
         Background="{StaticResource AppPageBackgroundBrush}">
     <Grid Background="{StaticResource AppPageBackgroundBrush}">
         <Grid.RowDefinitions>
-            <RowDefinition Height="78"/>
+            <RowDefinition Height="66"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
         <Border Grid.Row="0" CornerRadius="0,0,24,24" Background="{StaticResource AppDashboardHeroBrush}">
-            <Grid Margin="20,6,20,10">
+            <Grid Margin="20,4,20,18">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <StackPanel VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="سجل القيود" FontSize="27" FontWeight="Bold" Foreground="White"/>
+                        <TextBlock Text="سجل القيود" FontSize="20" FontWeight="Bold" Foreground="White"/>
                         <Button help:HelpIcon.Text="سجل كل القيود المحاسبية: القيود التلقائية من الفواتير والسندات والمستندات، والقيود اليدوية والأرصدة الافتتاحية.&#x0a;كل قيد رقمه متسلسل حسب السنة (JE-السنة-الرقم)، ومجموع مدينه يساوي مجموع دائنه.&#x0a;الحالات: مرحّل = يدخل في التقارير، معكوس = أُلغي بقيد عكسي (لا يدخل في التقارير هو ولا عكسه)."/>
                     </StackPanel>
                     <TextBlock Text="مراجعة القيود المرحلة، تتبع مراجعها، وعكس القيد بشكل آمن مع سبب واضح."
@@ -42,39 +42,39 @@
             </Grid>
         </Border>
 
-        <Grid Grid.Row="1" Margin="18,-24,18,18">
+        <Grid Grid.Row="1" Margin="14,-16,14,12">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
-                <RowDefinition Height="1.1*"/>
-                <RowDefinition Height="0.9*"/>
+                <RowDefinition Height="1.5*"/>
+                <RowDefinition Height="1*"/>
             </Grid.RowDefinitions>
 
-            <Border Grid.Row="0" Style="{StaticResource AppCardBorderStyle}" Padding="14,10">
+            <Border Grid.Row="0" Style="{StaticResource AppCardBorderStyle}" Padding="14,8">
                 <Grid>
                     <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="150"/>
+                        <ColumnDefinition Width="150"/>
+                        <ColumnDefinition Width="130"/>
                         <ColumnDefinition Width="170"/>
                         <ColumnDefinition Width="170"/>
-                        <ColumnDefinition Width="160"/>
-                        <ColumnDefinition Width="190"/>
-                        <ColumnDefinition Width="190"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
 
                     <StackPanel Margin="0,0,16,0">
                         <TextBlock Text="من تاريخ" FontWeight="SemiBold"/>
-                        <DatePicker x:Name="FromDatePicker" Margin="0,4,0,0" Height="36"/>
+                        <DatePicker x:Name="FromDatePicker" Margin="0,4,0,0" Height="30"/>
                     </StackPanel>
 
                     <StackPanel Grid.Column="1" Margin="0,0,16,0">
                         <TextBlock Text="إلى تاريخ" FontWeight="SemiBold"/>
-                        <DatePicker x:Name="ToDatePicker" Margin="0,4,0,0" Height="36"/>
+                        <DatePicker x:Name="ToDatePicker" Margin="0,4,0,0" Height="30"/>
                     </StackPanel>
 
                     <StackPanel Grid.Column="2" Margin="0,0,16,0">
                         <TextBlock Text="الحالة" FontWeight="SemiBold"/>
-                        <ComboBox x:Name="StatusComboBox" Margin="0,4,0,0" Height="36" SelectedIndex="0">
+                        <ComboBox x:Name="StatusComboBox" Margin="0,4,0,0" Height="30" SelectedIndex="0">
                             <ComboBoxItem Content="الكل" Tag="{x:Null}"/>
                             <ComboBoxItem Content="مرحّل" Tag="Posted"/>
                             <ComboBoxItem Content="معكوس" Tag="Reversed"/>
@@ -84,18 +84,18 @@
 
                     <StackPanel Grid.Column="3" Margin="0,0,12,0">
                         <TextBlock Text="الحساب" FontWeight="SemiBold"/>
-                        <TextBox x:Name="AccountSearchTextBox" Margin="0,4,0,0" Height="36" Padding="10,6" KeyDown="SearchBox_KeyDown"/>
+                        <TextBox x:Name="AccountSearchTextBox" Margin="0,4,0,0" Height="30" Padding="8,4" KeyDown="SearchBox_KeyDown"/>
                     </StackPanel>
 
                     <StackPanel Grid.Column="4" Margin="0,0,12,0">
                         <TextBlock Text="المرجع أو الوصف" FontWeight="SemiBold"/>
-                        <TextBox x:Name="ReferenceSearchTextBox" Margin="0,4,0,0" Height="36" Padding="10,6" KeyDown="SearchBox_KeyDown"/>
+                        <TextBox x:Name="ReferenceSearchTextBox" Margin="0,4,0,0" Height="30" Padding="8,4" KeyDown="SearchBox_KeyDown"/>
                     </StackPanel>
 
                     <StackPanel Grid.Column="5" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Bottom">
                         <TextBlock x:Name="ResultCountText" VerticalAlignment="Center" Margin="0,0,12,0" Foreground="#6B7280"/>
                         <StackPanel Orientation="Horizontal">
-                            <Button Width="160" Height="40" Style="{StaticResource AppHeroButtonStyle}" Click="LoadBtn_Click">
+                            <Button Width="140" Height="32" FontSize="13" Style="{StaticResource AppHeroButtonStyle}" Click="LoadBtn_Click">
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                                     <fa:ImageAwesome Icon="Search" Width="15" Height="15" Margin="0,0,8,0"
                                                      Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
@@ -104,28 +104,28 @@
                             </Button>
                             <Button help:HelpIcon.Text="صفِّ القيود بالتاريخ والحالة والحساب، أو ابحث برقم المرجع أو الوصف، ثم اضغط (تحميل القيود).&#x0a;اختر قيداً لرؤية مدينه ودائنه وتفاصيله، أو اضغط مرتين لفتحه."/>
                         </StackPanel>
-                        <Button Width="110" Height="40" Margin="0,0,8,0" Style="{StaticResource AppSecondaryButtonStyle}" Tag="print" Click="ExportBtn_Click">
+                        <Button Width="96" Height="32" FontSize="13" Margin="0,0,8,0" Style="{StaticResource AppSecondaryButtonStyle}" Tag="print" Click="ExportBtn_Click">
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                                 <fa:ImageAwesome Icon="Print" Width="15" Height="15" Margin="0,0,8,0"
                                                  Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
                                 <TextBlock Text="طباعة"/>
                             </StackPanel>
                         </Button>
-                        <Button Width="90" Height="40" Margin="0,0,8,0" Style="{StaticResource AppSecondaryButtonStyle}" Tag="pdf" Click="ExportBtn_Click">
+                        <Button Width="80" Height="32" FontSize="13" Margin="0,0,8,0" Style="{StaticResource AppSecondaryButtonStyle}" Tag="pdf" Click="ExportBtn_Click">
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                                 <fa:ImageAwesome Icon="FilePdfOutline" Width="15" Height="15" Margin="0,0,8,0"
                                                  Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
                                 <TextBlock Text="PDF"/>
                             </StackPanel>
                         </Button>
-                        <Button Width="100" Height="40" Margin="0,0,8,0" Style="{StaticResource AppSecondaryButtonStyle}" Tag="excel" Click="ExportBtn_Click">
+                        <Button Width="86" Height="32" FontSize="13" Margin="0,0,8,0" Style="{StaticResource AppSecondaryButtonStyle}" Tag="excel" Click="ExportBtn_Click">
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                                 <fa:ImageAwesome Icon="FileExcelOutline" Width="15" Height="15" Margin="0,0,8,0"
                                                  Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
                                 <TextBlock Text="Excel"/>
                             </StackPanel>
                         </Button>
-                        <Button Width="120" Height="40" Style="{StaticResource AppSecondaryButtonStyle}" Click="BackBtn_Click">
+                        <Button Width="96" Height="32" FontSize="13" Style="{StaticResource AppSecondaryButtonStyle}" Click="BackBtn_Click">
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                                 <fa:ImageAwesome Icon="ArrowRight" Width="15" Height="15" Margin="0,0,8,0"
                                                  Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
@@ -136,20 +136,20 @@
                 </Grid>
             </Border>
 
-            <Grid Grid.Row="1" Margin="0,18,0,0">
+            <Grid Grid.Row="1" Margin="0,8,0,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="2*"/>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <Border Grid.Column="0" Style="{StaticResource AppCardBorderStyle}" Padding="18">
+                <Border Grid.Column="0" Style="{StaticResource AppCardBorderStyle}" Padding="14,8">
                     <StackPanel>
-                        <TextBlock x:Name="SelectionSummaryText" FontSize="20" FontWeight="Bold" Text="اختر قيداً لعرض تفاصيله"/>
+                        <TextBlock x:Name="SelectionSummaryText" FontSize="14" FontWeight="Bold" Text="اختر قيداً لعرض تفاصيله"/>
                         <Button x:Name="ShowEntryDetailsButton"
                                 Visibility="Collapsed"
                                 Width="190"
-                                Height="38"
-                                Margin="0,12,0,0"
+                                Height="30"
+                                Margin="0,6,0,0"
                                 IsEnabled="False"
                                 Style="{StaticResource AppSecondaryButtonStyle}"
                                 Click="ShowEntryDetailsBtn_Click">
@@ -157,24 +157,24 @@
                         </Button>
                     </StackPanel>
                 </Border>
-                <Border Grid.Column="1" Style="{StaticResource AppCardBorderStyle}" Padding="18" Margin="12,0">
+                <Border Grid.Column="1" Style="{StaticResource AppCardBorderStyle}" Padding="14,6" Margin="8,0">
                     <StackPanel>
                         <TextBlock Text="المدين" Foreground="#6B7280"/>
-                        <TextBlock x:Name="SelectedDebitText" FontSize="22" FontWeight="Bold" Text="0.00"/>
+                        <TextBlock x:Name="SelectedDebitText" FontSize="16" FontWeight="Bold" Text="0.00"/>
                     </StackPanel>
                 </Border>
-                <Border Grid.Column="2" Style="{StaticResource AppCardBorderStyle}" Padding="18">
+                <Border Grid.Column="2" Style="{StaticResource AppCardBorderStyle}" Padding="14,6">
                     <StackPanel>
                         <TextBlock Text="الدائن" Foreground="#6B7280"/>
-                        <TextBlock x:Name="SelectedCreditText" FontSize="22" FontWeight="Bold" Text="0.00"/>
+                        <TextBlock x:Name="SelectedCreditText" FontSize="16" FontWeight="Bold" Text="0.00"/>
                     </StackPanel>
                 </Border>
             </Grid>
 
             <Border x:Name="EntryDetailsBorder"
                     Grid.Row="2"
-                    Margin="0,14,0,0"
-                    Padding="18"
+                    Margin="0,8,0,0"
+                    Padding="14,10"
                     Style="{StaticResource AppCardBorderStyle}"
                     Visibility="Collapsed">
                 <Grid>
@@ -205,9 +205,10 @@
                 </Grid>
             </Border>
 
-            <Border Grid.Row="3" Margin="0,18,0,0" Style="{StaticResource AppCardBorderStyle}" Padding="16" MinHeight="160">
+            <Border Grid.Row="3" Margin="0,8,0,0" Style="{StaticResource AppCardBorderStyle}" Padding="10" MinHeight="160">
                 <DataGrid x:Name="JournalEntriesGrid"
                           Style="{StaticResource AppModernDataGridStyle}"
+                          RowHeight="30" ColumnHeaderHeight="36" FontSize="13"
                           AutoGenerateColumns="False"
                           IsReadOnly="True"
                           MouseDoubleClick="JournalEntriesGrid_MouseDoubleClick"
@@ -227,13 +228,13 @@
                 </DataGrid>
             </Border>
 
-            <Grid Grid.Row="4" Margin="0,14,0,0" MinHeight="165">
+            <Grid Grid.Row="4" Margin="0,8,0,0" MinHeight="165">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="1.2*"/>
-                    <ColumnDefinition Width="1.5*"/>
+                    <ColumnDefinition Width="1*"/>
+                    <ColumnDefinition Width="2*"/>
                 </Grid.ColumnDefinitions>
 
-                <Border Grid.Column="0" Style="{StaticResource AppCardBorderStyle}" Padding="14" Margin="0,0,14,0" MinHeight="165">
+                <Border Grid.Column="0" Style="{StaticResource AppCardBorderStyle}" Padding="14,10" Margin="0,0,8,0" MinHeight="165">
                     <!-- The reverse button sits on the title row so it stays visible at any window size;
                          the reason box takes whatever height is left. -->
                     <Grid>
@@ -246,8 +247,8 @@
                         <DockPanel Grid.Row="0" LastChildFill="True">
                             <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
                                 <Button
-                                        Width="170"
-                                        Height="38"
+                                        Width="150"
+                                        Height="32" FontSize="13"
                                         Style="{StaticResource AppHeroButtonStyle}"
                                         Click="ReverseSelectedBtn_Click">
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
@@ -259,7 +260,7 @@
                                 <Button help:HelpIcon.Text="العكس يلغي القيد بإنشاء قيد معاكس له بنفس المبالغ، ويحوّل القيد الأصلي إلى (معكوس). يجب كتابة سبب العكس.&#x0a;قيود الفواتير والسندات والمستندات لا تُعكس من هنا؛ ألغِ المستند نفسه من شاشته.&#x0a;لا يمكن العكس إذا كان تاريخ القيد في فترة أو سنة مالية مقفلة."/>
                             </StackPanel>
                             <TextBlock Text="عكس القيد المحدد"
-                                       FontSize="20"
+                                       FontSize="14"
                                        FontWeight="Bold"
                                        Foreground="#183C36"
                                        VerticalAlignment="Center"
@@ -270,7 +271,7 @@
                                    Foreground="{StaticResource AppMutedTextBrush}"
                                    TextWrapping="Wrap"
                                    Text="سيتم إنشاء قيد عكسي جديد، وتحديث القيد الأصلي إلى حالة معكوس."/>
-                        <TextBlock Grid.Row="2" Margin="0,10,0,0" Text="سبب العكس" FontWeight="SemiBold"/>
+                        <TextBlock Grid.Row="2" Margin="0,6,0,0" Text="سبب العكس" FontWeight="SemiBold"/>
                         <TextBox x:Name="ReverseReasonTextBox"
                                  Grid.Row="3"
                                  Margin="0,6,0,0"
@@ -284,9 +285,10 @@
                     </Grid>
                 </Border>
 
-                <Border Grid.Column="1" Style="{StaticResource AppCardBorderStyle}" Padding="12" MinHeight="165">
+                <Border Grid.Column="1" Style="{StaticResource AppCardBorderStyle}" Padding="10" MinHeight="165">
                     <DataGrid x:Name="JournalLinesGrid"
                               Style="{StaticResource AppModernDataGridStyle}"
+                              RowHeight="30" ColumnHeaderHeight="36" FontSize="13"
                               AutoGenerateColumns="False"
                               IsReadOnly="True"
                               MinHeight="100"
@@ -296,6 +298,7 @@
                             <DataGridTextColumn Header="الحساب" Binding="{Binding AccountCode}" Width="*"/>
                             <DataGridTextColumn Header="اسم الحساب" Binding="{Binding AccountName}" Width="*"/>
                             <DataGridTextColumn Header="الوصف" Binding="{Binding Description}" Width="*"/>
+                            <DataGridTextColumn Header="مركز التكلفة" Binding="{Binding CostCenterName}" Width="*"/>
                             <DataGridTextColumn Header="مدين" Binding="{Binding Debit, StringFormat=N2}" Width="*"/>
                             <DataGridTextColumn Header="دائن" Binding="{Binding Credit, StringFormat=N2}" Width="*"/>
                         </DataGrid.Columns>

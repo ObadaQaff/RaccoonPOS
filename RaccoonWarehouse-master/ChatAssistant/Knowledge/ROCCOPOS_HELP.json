@@ -30,21 +30,6 @@
     "actionLabelAr": "فتح إنشاء منتج"
   },
   {
-    "id": "invoices.sales",
-    "keywords": ["sales invoice", "new invoice", "create invoice", "new sales invoice", "create sales invoice", "sell something", "فاتورة مبيعات", "فاتورة بيع", "انشاء فاتورة", "إنشاء فاتورة", "انشاء فاتورة بيع", "إنشاء فاتورة بيع", "بيع جديد"],
-    "titleEn": "Create a sales invoice",
-    "titleAr": "إنشاء فاتورة مبيعات",
-    "whatEn": "A sales invoice created from the dashboard, outside the POS: you pick the customer, products, quantities, prices and payment method. Saving it reduces stock and records revenue, tax and cost of goods sold; a credit invoice is recorded on the customer's balance.",
-    "whatAr": "فاتورة بيع تُنشأ من لوحة التحكم خارج نقطة البيع: تختار الزبون والأصناف والكميات والأسعار وطريقة الدفع. عند حفظها تُنقص الكميات من المخزون ويُسجَّل الإيراد والضريبة وتكلفة المبيعات، وإذا كانت آجلة تُسجَّل على ذمة الزبون.",
-    "whyEn": "To document the sale with a full invoice and keep stock, accounts and customer balances correct; the sale then appears in the sales and profit reports.",
-    "whyAr": "لتوثيق البيع بفاتورة رسمية مفصلة، ولتبقى كميات المخزون والحسابات وذمم الزبائن صحيحة، ولتظهر العملية في تقارير المبيعات والأرباح.",
-    "stepsEn": ["From the main sidebar, select Invoices and Vouchers.", "Under Invoices and Sales, select Sales Invoice.", "Select the customer when the sale is linked to a customer.", "Add the products and enter their quantities.", "Review prices, totals, and payment information, then save or complete the invoice."],
-    "stepsAr": ["من القائمة الجانبية الرئيسية اختر الفواتير والسندات.", "من قسم الفواتير والمبيعات اختر فاتورة مبيعات.", "اختر الزبون إذا كانت عملية البيع مرتبطة بزبون.", "أضف المنتجات وأدخل الكميات.", "راجع الأسعار والإجماليات ومعلومات الدفع ثم احفظ الفاتورة أو أكملها."],
-    "actionKey": "Invoices.Sales",
-    "actionLabelEn": "Open Sales Invoice",
-    "actionLabelAr": "فتح فاتورة المبيعات"
-  },
-  {
     "id": "invoices.sales-return",
     "keywords": ["returned invoice", "return invoice", "sales return", "refund invoice", "فاتورة مرتجع", "مرتجع مبيعات", "ارجاع فاتورة", "إرجاع فاتورة", "customer return", "return goods", "create return", "انشاء مرتجع", "مرتجع زبون", "زبون رجع بضاعة", "ارجاع بضاعة"],
     "titleEn": "Create a sales return",
@@ -208,7 +193,7 @@
   },
   {
     "id": "pos.new-sale", "actionKey": "pos", "actionLabelEn": "Open POS", "actionLabelAr": "فتح نقطة البيع",
-    "keywords": ["pos sale", "new pos invoice", "sell in pos", "cash sale", "بيع نقطة البيع", "فاتورة نقطة البيع", "فاتورة كاش", "بيع كاش"],
+    "keywords": ["pos sale", "new pos invoice", "sell in pos", "cash sale", "بيع نقطة البيع", "فاتورة نقطة البيع", "فاتورة كاش", "بيع كاش", "sales invoice", "new invoice", "create invoice", "new sales invoice", "create sales invoice", "sell something", "فاتورة مبيعات", "انشاء فاتورة", "إنشاء فاتورة"],
     "titleEn": "Create a sale in POS",
     "titleAr": "إنشاء عملية بيع في نقطة البيع",
     "whatEn": "A quick sale in the POS: scan the barcode or search for the product, then choose the payment method and finish.",

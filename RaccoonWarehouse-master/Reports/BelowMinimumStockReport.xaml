@@ -71,8 +71,8 @@
             <StackPanel Width="1000" HorizontalAlignment="Center" Margin="0,20,0,20">
 
                 <!-- اختيار المخزن -->
-                <TextBlock Text="المستودع" FlowDirection="RightToLeft" FontSize="18"/>
-                <ComboBox Height="44" FontSize="18" Margin="0,0,0,20">
+                <TextBlock x:Name="WarehouseFilterLabel" Text="المستودع" FlowDirection="RightToLeft" FontSize="18"/>
+                <ComboBox x:Name="WarehouseFilterComboBox" Height="44" FontSize="18" Margin="0,0,0,20">
                     <ComboBoxItem Content="الكل"/>
                     <ComboBoxItem Content="مستودع 1"/>
                     <ComboBoxItem Content="مستودع 2"/>

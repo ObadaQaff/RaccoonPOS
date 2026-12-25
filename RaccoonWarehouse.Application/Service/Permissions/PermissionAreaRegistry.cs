@@ -156,6 +156,9 @@ public static class PermissionAreaRegistry
         "Products.Create" or "Products.List" or "Units.Create" or "Units.List" => "Inventory.Products",
         "Products.PriceList" => "Inventory.StockReports.PriceList",
         "Products.ItemCostDetails" => "Inventory.StockReports.ItemCostDetails",
+        // Stock valuation shows cost figures, so it follows the cost permission (the assistant's guard
+        // already uses this area for it). Without an area the reports page hid the report from everyone.
+        "stock-valuation" => "Inventory.Products.Cost",
         "Products.ProfitReport" => "Inventory.StockReports.ProductProfit",
         "Products.InactiveReport" => "Inventory.StockReports.InactiveProducts",
         "Stocks.BalancesReport" => "Inventory.StockReports.Balances",
@@ -215,7 +218,7 @@ public static class PermissionAreaRegistry
         "Settings.Permissions" => "Settings.PermissionManagement",
         "Settings.Employees" or "Settings.Hr" or "Settings.Accounting" or "Accounting.Settings" or "Settings.InventoryCosting" or "Settings.RefundCode" or "Settings.DocumentBranding" or "Settings.DashboardAppearance" or "Settings.JoFotara" or "Settings.PosRowColors" or "Settings.Language" or "Settings.Notifications" => "Settings.SystemConfiguration",
         "Settings.AuditLogs" => "Settings.AuditLogs",
-        "Settings.SwitchDatabase" or "Settings.BusinessProfile" => "Settings.ModuleManagement",
+        "Settings.SwitchDatabase" or "Settings.BusinessProfile" or "Settings.Warehouses" => "Settings.ModuleManagement",
         "GoalsTasks.Goals" => "GoalsTasks.Goals",
         "GoalsTasks.TeamTasks" => "GoalsTasks.TeamTasks",
         "GoalsTasks.MyTasks" => "GoalsTasks.MyTasks",

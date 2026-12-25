@@ -2,12 +2,15 @@ using RaccoonWarehouse.Application.Service.Invoices;
 using RaccoonWarehouse.Application.Service.Sales;
 using RaccoonWarehouse.Application.Service.Stocks;
 using RaccoonWarehouse.Application.Service.Users;
+using RaccoonWarehouse.Common.Loading;
 using RaccoonWarehouse.Core.Common;
 using RaccoonWarehouse.Core.Permissions;
 using RaccoonWarehouse.Domain.Enums;
 using RaccoonWarehouse.Domain.Checks.DTOs;
 using RaccoonWarehouse.Domain.InvoiceLines.DTOs;
 using RaccoonWarehouse.Domain.Invoices.DTOs;
+using RaccoonWarehouse.Domain.Users.DTOs;
+using RaccoonWarehouse.Helpers;
 using RaccoonWarehouse.Helpers.Localization;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -25,30 +28,34 @@ public partial class PurchaseReturnWindow : Window
     private readonly IUserService _userService;
     private readonly IUserSession _userSession;
     private readonly IPermissionService _permissions;
+    private readonly ILoadingService _loadingService;
     private readonly ObservableCollection<PurchaseReturnRow> _invoices = new();
-    private readonly ObservableCollection<SupplierFilterOption> _supplierOptions = new();
     private readonly ObservableCollection<PurchaseReturnLineRow> _lines = new();
     private InvoiceWriteDto? _sourceInvoice;
     private bool _busy;
+    // The return quantities window while it is open; messages are shown over it.
+    private PurchaseReturnLinesWindow? _linesWindow;
 
     public PurchaseReturnWindow(
         IInvoiceService invoiceService,
         ISaleCheckoutService checkoutService,
         IUserService userService,
         IUserSession userSession,
-        IPermissionService permissions)
+        IPermissionService permissions,
+        ILoadingService loadingService)
     {
         _permissions = permissions;
+        _loadingService = loadingService;
         InitializeComponent();
         UiText.ApplyWindow(this);
+        ApplyTexts();
         _invoiceService = invoiceService;
         _checkoutService = checkoutService;
         _userService = userService;
         _userSession = userSession;
         InvoicesGrid.ItemsSource = _invoices;
-        SupplierFilterComboBox.ItemsSource = _supplierOptions;
-        LinesGrid.ItemsSource = _lines;
-        LinesGrid.IsEnabled = false;
+        // Typing in the supplier box filters the list by name.
+        SupplierComboBoxSearch.Attach(SupplierFilterComboBox);
         Loaded += async (_, _) =>
         {
             await LoadSuppliersAsync();
@@ -60,8 +67,38 @@ public partial class PurchaseReturnWindow : Window
 
     private async void SupplierFilterComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (IsLoaded && !_busy)
+        // No selection means the user is still typing a supplier name: wait for a choice.
+        if (IsLoaded && !_busy && SupplierFilterComboBox.SelectedItem != null)
             await LoadInvoicesAsync();
+    }
+
+    // Screen texts: Arabic, or English when the program runs in English.
+    private void ApplyTexts()
+    {
+        Title = UiText.T("مرتجع مشتريات", "Purchase Return");
+        HeaderTitleText.Text = UiText.T("مرتجع مشتريات", "Purchase Return");
+        HeaderSubtitleText.Text = UiText.T("اختر فاتورة الشراء ثم أدخل الكميات المراد إرجاعها", "Select a purchase invoice, then enter the quantities to return");
+        InvoiceNumberLabelText.Text = UiText.T("رقم الفاتورة", "Invoice number");
+        SupplierLabelText.Text = UiText.T("المورد (اكتب للبحث بالاسم)", "Supplier (type to search by name)");
+        ProductSearchLabelText.Text = UiText.T("المنتج أو الباركود", "Product or barcode");
+        SearchButton.Content = UiText.T("بحث", "Search");
+        InvoicesTitleText.Text = UiText.T("فواتير الشراء", "Purchase Invoices");
+        LoadProductsButton.Content = UiText.T("تحميل أصناف الفاتورة", "Load Invoice Products");
+        CloseButton.Content = UiText.T("إغلاق", "Close");
+
+        SetHeaders(InvoicesGrid,
+            UiText.T("الفاتورة", "Invoice"),
+            UiText.T("التاريخ", "Date"),
+            UiText.T("المورد", "Supplier"),
+            UiText.T("الدفع", "Payment"),
+            UiText.T("الإجمالي", "Total"),
+            UiText.T("الحالة", "Status"));
+    }
+
+    internal static void SetHeaders(DataGrid grid, params string[] headers)
+    {
+        for (var index = 0; index < headers.Length && index < grid.Columns.Count; index++)
+            grid.Columns[index].Header = headers[index];
     }
 
     private async void SearchTextBox_KeyDown(object sender, KeyEventArgs e)
@@ -83,7 +120,9 @@ public partial class PurchaseReturnWindow : Window
             _busy = true;
             var number = SearchTextBox.Text?.Trim();
             var productSearch = ProductSearchTextBox.Text?.Trim();
-            var supplierId = (SupplierFilterComboBox.SelectedItem as SupplierFilterOption)?.Id;
+            var supplierId = SupplierFilterComboBox.SelectedItem is UserReadDto { Id: > 0 } selectedSupplier
+                ? selectedSupplier.Id
+                : (int?)null;
             var result = await _invoiceService.SearchPurchaseInvoicesForReturnAsync(number, supplierId, productSearch);
 
             if (!result.Success)
@@ -111,33 +150,86 @@ public partial class PurchaseReturnWindow : Window
         try
         {
             var result = await _userService.GetAllAsync();
-            _supplierOptions.Clear();
-            _supplierOptions.Add(new SupplierFilterOption(null, UiText.T("ÙƒÙ„ Ø§Ù„Ù…ÙˆØ±Ø¯ÙŠÙ†", "All suppliers")));
-
-            foreach (var supplier in (result.Data ?? new List<RaccoonWarehouse.Domain.Users.DTOs.UserReadDto>())
+            // Id 0 is the "all suppliers" row (the convention of SupplierComboBoxSearch).
+            var suppliers = (result.Data ?? new List<UserReadDto>())
                 .Where(user => user.Role == UserRole.Supplier)
-                .OrderBy(user => user.Name))
-            {
-                _supplierOptions.Add(new SupplierFilterOption(supplier.Id, supplier.Name));
-            }
+                .OrderBy(user => user.Name)
+                .ToList();
+            suppliers.Insert(0, new UserReadDto { Id = 0, Name = UiText.T("كل الموردين", "All suppliers") });
 
+            SupplierComboBoxSearch.SetItems(SupplierFilterComboBox, suppliers);
             SupplierFilterComboBox.SelectedIndex = 0;
         }
         catch (Exception ex)
         {
-            ShowError(UiText.T($"ØªØ¹Ø°Ø± ØªØ­Ù…ÙŠÙ„ Ø§Ù„Ù…ÙˆØ±Ø¯ÙŠÙ†: {ex.Message}", $"Could not load suppliers: {ex.Message}"));
+            ShowError(UiText.T($"تعذر تحميل الموردين: {ex.Message}", $"Could not load suppliers: {ex.Message}"));
         }
     }
 
     private async void SelectInvoice_Click(object sender, RoutedEventArgs e)
     {
-        if (_busy || InvoicesGrid.SelectedItem is not PurchaseReturnRow selected)
+        if (!_busy && InvoicesGrid.SelectedItem is not PurchaseReturnRow)
+        {
+            ShowError(UiText.T("اختر فاتورة الشراء أولاً.", "Select a purchase invoice first."));
             return;
+        }
 
-        await LoadSelectedInvoiceAsync(selected.Invoice);
+        await OpenSelectedInvoiceAsync();
     }
 
-    private async Task LoadSelectedInvoiceAsync(InvoiceWriteDto source)
+    private async void InvoicesGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        // Only a double click on an invoice row, not on the headers or the scroll bar.
+        if (e.OriginalSource is DependencyObject source
+            && ItemsControl.ContainerFromElement(InvoicesGrid, source) is DataGridRow)
+            await OpenSelectedInvoiceAsync();
+    }
+
+    private async void InvoicesGrid_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || e.KeyboardDevice.Modifiers != ModifierKeys.None)
+            return;
+
+        e.Handled = true;
+        if (!e.IsRepeat)
+            await OpenSelectedInvoiceAsync();
+    }
+
+    // Loads the lines of the selected invoice, then opens the return quantities window over this one.
+    private async Task OpenSelectedInvoiceAsync()
+    {
+        if (_busy || _linesWindow != null || InvoicesGrid.SelectedItem is not PurchaseReturnRow selected)
+            return;
+
+        if (!await LoadSelectedInvoiceAsync(selected.Invoice) || !IsLoaded)
+            return;
+
+        var saved = false;
+        try
+        {
+            _linesWindow = new PurchaseReturnLinesWindow(
+                GetInvoiceText(selected.Invoice),
+                GetPaymentText(selected.Invoice),
+                GetSupplierText(selected.Invoice),
+                _lines,
+                SaveReturnAsync)
+            {
+                Owner = this
+            };
+            saved = _linesWindow.ShowDialog() == true;
+        }
+        finally
+        {
+            _linesWindow = null;
+            _sourceInvoice = null;
+            _lines.Clear();
+        }
+
+        if (saved)
+            await LoadInvoicesAsync();
+    }
+
+    private async Task<bool> LoadSelectedInvoiceAsync(InvoiceWriteDto source)
     {
         try
         {
@@ -168,16 +260,12 @@ public partial class PurchaseReturnWindow : Window
                 _lines.Add(new PurchaseReturnLineRow(sourceLine, paidReturned, freeReturned));
             }
 
-            SelectedInvoiceText.Text = UiText.T($"الفاتورة: {source.InvoiceNumber}", $"Invoice: {source.InvoiceNumber}");
-            PaymentMethodText.Text = source.PaymentType == PaymentType.Check
-                ? UiText.T("الدفع: شيك ← المرتجع يُخصم من رصيد المورد", "Payment: check → the return is deducted from the supplier balance")
-                : UiText.T($"الدفع: {GetPaymentName(source.PaymentType)}", $"Payment: {GetPaymentName(source.PaymentType)}");
-            SupplierText.Text = UiText.T($"المورد رقم: {source.SupplierId?.ToString() ?? "غير محدد"}", $"Supplier ID: {source.SupplierId?.ToString() ?? "Not specified"}");
-            LinesGrid.IsEnabled = _lines.Count > 0;
+            return true;
         }
         catch (Exception ex)
         {
             ShowError(UiText.T($"تعذر تحميل أصناف الفاتورة: {ex.Message}", $"Could not load invoice products: {ex.Message}"));
+            return false;
         }
         finally
         {
@@ -191,31 +279,29 @@ public partial class PurchaseReturnWindow : Window
         return invoice?.Status is null or InvoiceStatus.Completed or InvoiceStatus.Posted;
     }
 
-    private async void Save_Click(object sender, RoutedEventArgs e)
+    // Called by the return quantities window (which commits its open cell first). True when the return was saved.
+    private async Task<bool> SaveReturnAsync()
     {
         if (_busy || _sourceInvoice == null)
-            return;
+            return false;
         if (!_permissions.Can("Purchasing.PurchaseInvoices", PermissionOperation.Create))
         {
             ShowError(UiText.T("ليس لديك صلاحية لإنشاء مرتجع مشتريات.", "You do not have permission to create a purchase return."));
-            return;
+            return false;
         }
-
-        LinesGrid.CommitEdit(DataGridEditingUnit.Cell, true);
-        LinesGrid.CommitEdit(DataGridEditingUnit.Row, true);
 
         var session = _userSession.CurrentCashierSession;
         if (session == null)
         {
             ShowError(UiText.T("يجب فتح جلسة الصيدلي قبل حفظ مرتجع المشتريات.", "An open pharmacist session is required before saving the purchase return."));
-            return;
+            return false;
         }
 
         var selectedLines = _lines.Where(line => line.ReturnedPaid > 0m || line.ReturnedFree > 0m).ToList();
         if (selectedLines.Count == 0)
         {
             ShowError(UiText.T("أدخل كمية مرتجعة واحدة على الأقل.", "Enter at least one returned quantity."));
-            return;
+            return false;
         }
 
         var invalid = selectedLines.FirstOrDefault(line =>
@@ -224,7 +310,7 @@ public partial class PurchaseReturnWindow : Window
         if (invalid != null)
         {
             ShowError(UiText.T($"كمية الإرجاع للصنف {invalid.ProductName} تتجاوز الكمية المتبقية.", $"The returned quantity for {invalid.ProductName} exceeds the remaining quantity."));
-            return;
+            return false;
         }
 
         // A check already handed to the supplier stays as it is; the return is settled on the supplier balance.
@@ -234,7 +320,7 @@ public partial class PurchaseReturnWindow : Window
         if (paymentType == PaymentType.Credit && !_sourceInvoice.SupplierId.HasValue)
         {
             ShowError(UiText.T("الفاتورة الأصلية بدون مورد، فما بينفع يُخصم المرتجع من رصيده.", "The original invoice has no supplier, so the return cannot be deducted from a supplier balance."));
-            return;
+            return false;
         }
         var invoice = new InvoiceWriteDto
         {
@@ -255,38 +341,52 @@ public partial class PurchaseReturnWindow : Window
             Checks = new List<CheckWriteDto>()
         };
 
+        // Hidden before any message, so the message is never covered by the indicator.
+        var loadingShown = false;
+        void HideLoadingIfShown()
+        {
+            if (!loadingShown)
+                return;
+
+            _loadingService.Hide();
+            loadingShown = false;
+        }
+
         try
         {
             _busy = true;
+            _loadingService.Show();
+            loadingShown = true;
             var result = await _checkoutService.CompleteAsync(new SaleCheckoutRequest
             {
                 Invoice = invoice,
                 Session = session,
                 StockMovementsFactory = savedInvoiceId => BuildStockMovements(invoice, savedInvoiceId, session)
             });
+            HideLoadingIfShown();
 
             if (!result.Success)
             {
                 ShowError(result.Message ?? UiText.T("فشل حفظ مرتجع المشتريات.", "Could not save the purchase return."));
-                return;
+                return false;
             }
 
-            MessageBox.Show(this,
+            MessageBox.Show(MessageOwner,
                 UiText.T("تم حفظ مرتجع المشتريات وتحديث المخزون والحسابات.", "Purchase return saved; stock and accounting were updated."),
                 UiText.T("نجاح", "Success"), MessageBoxButton.OK, MessageBoxImage.Information);
             _sourceInvoice = null;
             _lines.Clear();
-            SelectedInvoiceText.Text = string.Empty;
-            PaymentMethodText.Text = string.Empty;
-            SupplierText.Text = string.Empty;
-            await LoadInvoicesAsync();
+            return true;
         }
         catch (Exception ex)
         {
+            HideLoadingIfShown();
             ShowError(UiText.T($"تعذر حفظ مرتجع المشتريات: {ex.Message}", $"Could not save the purchase return: {ex.Message}"));
+            return false;
         }
         finally
         {
+            HideLoadingIfShown();
             _busy = false;
         }
     }
@@ -390,6 +490,17 @@ public partial class PurchaseReturnWindow : Window
 
     private static string GenerateInvoiceNumber() => (DateTime.Now.Ticks % 90000 + 10000).ToString();
 
+    private static string GetInvoiceText(InvoiceWriteDto source)
+        => UiText.T($"الفاتورة: {source.InvoiceNumber}", $"Invoice: {source.InvoiceNumber}");
+
+    private static string GetPaymentText(InvoiceWriteDto source)
+        => source.PaymentType == PaymentType.Check
+            ? UiText.T("الدفع: شيك ← المرتجع يُخصم من رصيد المورد", "Payment: check → the return is deducted from the supplier balance")
+            : UiText.T($"الدفع: {GetPaymentName(source.PaymentType)}", $"Payment: {GetPaymentName(source.PaymentType)}");
+
+    private static string GetSupplierText(InvoiceWriteDto source)
+        => UiText.T($"المورد رقم: {source.SupplierId?.ToString() ?? "غير محدد"}", $"Supplier ID: {source.SupplierId?.ToString() ?? "Not specified"}");
+
     private static string GetPaymentName(PaymentType? paymentType) => paymentType switch
     {
         PaymentType.Cash => UiText.T("نقدي", "Cash"),
@@ -402,7 +513,8 @@ public partial class PurchaseReturnWindow : Window
         _ => UiText.T("غير محدد", "Not specified")
     };
 
-    private void ShowError(string message) => MessageBox.Show(this, message, UiText.T("خطأ", "Error"), MessageBoxButton.OK, MessageBoxImage.Warning);
+    private Window MessageOwner => (Window?)_linesWindow ?? this;
+    private void ShowError(string message) => MessageBox.Show(MessageOwner, message, UiText.T("خطأ", "Error"), MessageBoxButton.OK, MessageBoxImage.Warning);
     private void Close_Click(object sender, RoutedEventArgs e) { if (!_busy) Close(); }
 
     public sealed class PurchaseReturnRow

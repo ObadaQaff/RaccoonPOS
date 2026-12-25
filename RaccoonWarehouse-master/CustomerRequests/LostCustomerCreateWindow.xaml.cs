@@ -50,6 +50,11 @@ public partial class LostCustomerCreateWindow : Window
         var reasons = IsGeneral
             ? new[] { LostCustomerReason.PriceTooHigh, LostCustomerReason.AlternativeRefused, LostCustomerReason.NoPrescription, LostCustomerReason.LongWait, LostCustomerReason.Other }
             : new[] { LostCustomerReason.OutOfStock, LostCustomerReason.ProductNotRegistered };
+        // "No prescription" only makes sense in medical activities. A record that already
+        // carries it keeps it in the list while it is being edited.
+        if (!RaccoonWarehouse.Domain.Settings.BusinessProfile.OffersMedicalParties
+            && select != LostCustomerReason.NoPrescription)
+            reasons = reasons.Where(reason => reason != LostCustomerReason.NoPrescription).ToArray();
         ReasonCombo.Items.Clear();
         foreach (var reason in reasons)
             ReasonCombo.Items.Add(new ComboBoxItem { Content = ReasonLabel(reason), Tag = reason });

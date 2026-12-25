@@ -133,6 +133,7 @@ namespace RaccoonWarehouse.Vouchers
                 WarehouseComboBox.ItemsSource = warehouses.Data;
                 WarehouseComboBox.DisplayMemberPath = "Name";
                 WarehouseComboBox.SelectedValuePath = "Id";
+                RaccoonWarehouse.Helpers.WarehousePicker.Apply(WarehouseComboBox);
                 UiText.ApplyTranslations(this);
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
@@ -258,7 +259,7 @@ namespace RaccoonWarehouse.Vouchers
                     return;
                 }
 
-                if (paymentType == PaymentType.Check && !ValidatePaymentByCheck(dto.Amount))
+                if (paymentType == PaymentType.Check && !ValidatePaymentByCheck(dto.Amount, HideLoadingIfShown))
                 {
                     HideLoadingIfShown();
                     return;
@@ -420,7 +421,7 @@ namespace RaccoonWarehouse.Vouchers
             ReceiptNumber.Text = GenerateDocumentNumber();
             Amount.Text = string.Empty;
             AccountComboBox.SelectedIndex = -1;
-            WarehouseComboBox.SelectedIndex = -1;
+            RaccoonWarehouse.Helpers.WarehousePicker.Reset(WarehouseComboBox);
             ReceiptDescription.Text = string.Empty;
             ReceiptDate.SelectedDate = DateTime.Now;
             // Reset payment method
@@ -1399,16 +1400,19 @@ namespace RaccoonWarehouse.Vouchers
             };
         }
 
-        private bool ValidatePaymentByCheck(decimal voucherAmount)
+        // hideLoading: the loading window is topmost, so it is hidden before a message is shown.
+        private bool ValidatePaymentByCheck(decimal voucherAmount, Action? hideLoading = null)
         {
             if (_checks.Count == 0)
             {
+                hideLoading?.Invoke();
                 MessageBox.Show(UiText.T("يرجى إضافة شيك واحد على الأقل.", "Please add at least one check."), UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
                 return false;
             }
 
             if (_checks.Any(c => string.IsNullOrWhiteSpace(c.CheckNumber) || c.Amount <= 0))
             {
+                hideLoading?.Invoke();
                 MessageBox.Show(UiText.T("بيانات الشيك غير مكتملة أو تحتوي مبالغ غير صالحة.", "The check data is incomplete or contains invalid amounts."), UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
                 return false;
             }
@@ -1420,6 +1424,7 @@ namespace RaccoonWarehouse.Vouchers
 
             if (duplicateCheck)
             {
+                hideLoading?.Invoke();
                 MessageBox.Show(UiText.T("لا يمكن تكرار رقم الشيك داخل نفس السند.", "The check number cannot be duplicated within the same voucher."), UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
                 return false;
             }
@@ -1427,6 +1432,7 @@ namespace RaccoonWarehouse.Vouchers
             var totalChecks = _checks.Sum(c => c.Amount);
             if (totalChecks != voucherAmount)
             {
+                hideLoading?.Invoke();
                 MessageBox.Show(UiText.T("مجموع مبالغ الشيكات يجب أن يساوي مبلغ السند.", "The total of the checks must equal the voucher amount."), UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
                 return false;
             }

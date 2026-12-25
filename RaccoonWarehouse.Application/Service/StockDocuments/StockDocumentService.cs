@@ -57,6 +57,13 @@ namespace RaccoonWarehouse.Application.Service.StockDocuments
                         return Result<StockDocumentWriteDto>.Fail($"Check total ({checksTotal:0.###}) must equal stock-in total ({expected:0.###}) / مجموع الشيكات يجب أن يساوي إجمالي سند الإدخال.");
                 }
 
+                var duplicateCheck = await RaccoonWarehouse.Application.Service.Checks.CheckDuplicateRule.ValidateNewAsync(
+                    _context,
+                    dto.Checks,
+                    RaccoonWarehouse.Application.Service.Checks.CheckWorkflow.IsIssued(null, null, null, dto.Type));
+                if (duplicateCheck != null)
+                    return Result<StockDocumentWriteDto>.Fail(duplicateCheck);
+
                 var now = GetJordanNow();
                 dto.CreatedDate = dto.CreatedDate == default ? now : dto.CreatedDate;
                 dto.UpdatedDate = now;
@@ -148,6 +155,15 @@ namespace RaccoonWarehouse.Application.Service.StockDocuments
 
                 if (document == null)
                     return Result<StockDocumentWriteDto>.Fail("Stock document not found.");
+
+                // No screen sends checks here today; AutoMapper would still save any that arrive.
+                var duplicateCheck = await RaccoonWarehouse.Application.Service.Checks.CheckDuplicateRule.ValidateNewAsync(
+                    _context,
+                    dto.Checks,
+                    RaccoonWarehouse.Application.Service.Checks.CheckWorkflow.IsIssued(null, null, null, dto.Type),
+                    stockDocumentId: document.Id);
+                if (duplicateCheck != null)
+                    return Result<StockDocumentWriteDto>.Fail(duplicateCheck);
 
                 var now = GetJordanNow();
                 var hadPostedAccounting = document.PostingStatus == AccountingPostingStatus.Posted;

@@ -286,10 +286,12 @@ namespace RaccoonWarehouse.Invoices
             return await _userStatementService.GetCurrentBalanceAsync(customerId);
         }
 
-        private async Task<bool> EnsureCustomerCreditAllowedAsync(decimal invoiceAmount, decimal previousCreditAmount = 0m)
+        // hideLoading: the loading window is topmost, so it is hidden before a message is shown.
+        private async Task<bool> EnsureCustomerCreditAllowedAsync(decimal invoiceAmount, decimal previousCreditAmount = 0m, Action? hideLoading = null)
         {
             if (CustomerComboBox.SelectedItem is not UserReadDto customer)
             {
+                hideLoading?.Invoke();
                 MessageBox.Show(UiText.T("يرجى اختيار الزبون.", "Please choose the customer."), UiText.T("تنبيه", "Notice"));
                 return false;
             }
@@ -299,6 +301,7 @@ namespace RaccoonWarehouse.Invoices
 
             if (customer.CreditStatus is CreditStatus.Blocked or CreditStatus.Suspended)
             {
+                hideLoading?.Invoke();
                 MessageBox.Show(
                     UiText.T(
                         "حساب هذا الزبون الائتماني موقوف. لا يمكن إنشاء فاتورة آجل له.",
@@ -317,6 +320,7 @@ namespace RaccoonWarehouse.Invoices
 
             if (projectedBalance > customer.CreditLimit)
             {
+                hideLoading?.Invoke();
                 MessageBox.Show(
                     UiText.T(
                         $"الحد الائتماني للزبون تم تجاوزه.\nالرصيد الحالي: {currentBalance:N3}\nالحد الائتماني: {customer.CreditLimit:N3}\nالرصيد المتوقع بعد الفاتورة: {projectedBalance:N3}",
@@ -390,12 +394,14 @@ namespace RaccoonWarehouse.Invoices
         {
             CatalogRefreshNotifier.CatalogChanged -= CatalogRefreshNotifier_CatalogChanged;
         }
-        private bool TryGetActiveCashierSession(out CashierSessionReadDto? session)
+        // hideLoading: the loading window is topmost, so it is hidden before a message is shown.
+        private bool TryGetActiveCashierSession(out CashierSessionReadDto? session, Action? hideLoading = null)
         {
             session = _userSession.CurrentCashierSession;
             if (session?.Status == SessionStatus.Open)
                 return true;
 
+            hideLoading?.Invoke();
             MessageBox.Show(UiText.T("لا توجد جلسة الصيدلي مفتوحة. الرجاء فتح جلسة أولاً.", "There is no open pharmacist session. Please open a session first."), UiText.T("خطأ", "Error"));
             return false;
         }
@@ -1449,7 +1455,7 @@ namespace RaccoonWarehouse.Invoices
                 _loadingService.Show();
                 loadingShown = true;
 
-                if (!await ValidateInvoiceStockAvailabilityAsync())
+                if (!await ValidateInvoiceStockAvailabilityAsync(HideLoadingIfShown))
                 {
                     HideLoadingIfShown();
                     return;
@@ -1487,7 +1493,7 @@ namespace RaccoonWarehouse.Invoices
 
                 if (selectedPaymentType == PaymentType.Credit)
                 {
-                    if (!await EnsureCustomerCreditAllowedAsync(totalAmount, previousCreditAmount))
+                    if (!await EnsureCustomerCreditAllowedAsync(totalAmount, previousCreditAmount, HideLoadingIfShown))
                     {
                         HideLoadingIfShown();
                         return;
@@ -1536,7 +1542,7 @@ namespace RaccoonWarehouse.Invoices
                     }
                 }
 
-                if (!TryGetActiveCashierSession(out var session))
+                if (!TryGetActiveCashierSession(out var session, HideLoadingIfShown))
                 {
                     HideLoadingIfShown();
                     return;
@@ -2538,7 +2544,8 @@ namespace RaccoonWarehouse.Invoices
                 ?? new List<ProductUnitWriteDto>();
         }
 
-        private async Task<bool> ValidateInvoiceStockAvailabilityAsync()
+        // hideLoading: the loading window is topmost, so it is hidden before a message is shown.
+        private async Task<bool> ValidateInvoiceStockAvailabilityAsync(Action? hideLoading = null)
         {
             foreach (var line in InvoiceLines.Where(l => l.Quantity > 0).ToList())
             {
@@ -2552,6 +2559,7 @@ namespace RaccoonWarehouse.Invoices
                 var availableQuantity = await GetAvailableQuantityForProductUnitAsync(line.ProductId, line.ProductUnitId);
                 if (availableQuantity <= 0)
                 {
+                    hideLoading?.Invoke();
                     MessageBox.Show(
                         UiText.T(
                             $"الصنف {line.ProductName} غير موجود في المخزون. لن يتم حفظ الفاتورة.",
@@ -2571,6 +2579,7 @@ namespace RaccoonWarehouse.Invoices
                     line.Quantity = availableQuantity;
                     line.BaseQuantity = availableQuantity * (line.QuantityPerUnitSnapshot > 0 ? line.QuantityPerUnitSnapshot : 1m);
                     RecalculateLineAmounts(line);
+                    hideLoading?.Invoke();
                     MessageBox.Show(
                         UiText.T(
                             $"الكمية المطلوبة للصنف {line.ProductName} غير متوفرة. تم تعديل الكمية إلى الحد الأقصى المتاح: {availableQuantity:0.000}",
@@ -2580,6 +2589,7 @@ namespace RaccoonWarehouse.Invoices
                 else
                 {
                     InvoiceLines.Remove(line);
+                    hideLoading?.Invoke();
                     MessageBox.Show(
                         UiText.T(
                             $"الصنف {line.ProductName} غير متوفر حالياً في المخزون، وتمت إزالته من الفاتورة.",

@@ -5,6 +5,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:fa="http://schemas.fontawesome.io/icons/"
+        xmlns:helpers="clr-namespace:RaccoonWarehouse.Helpers"
         mc:Ignorable="d"
         Title="سند إدخال بضاعة"
 
@@ -375,6 +376,7 @@
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
                     <!-- Card header -->
@@ -535,24 +537,36 @@
                             <DataGridTextColumn Header="المنتج" Width="3*" IsReadOnly="True"
                                                 Binding="{Binding ProductName}" ElementStyle="{StaticResource ProductValueTextStyle}" />
 
-                            <!-- Unit -->
-                            <DataGridTextColumn Header="الوحدة" Width="1*" IsReadOnly="True"
-                                                Binding="{Binding UnitName}" />
+                            <!-- Unit (list of the product's units; opened with the mouse or the Down arrow, skipped by Enter) -->
+                            <DataGridTemplateColumn Header="الوحدة" Width="1*"
+                                                    helpers:EditableDocumentGrid.SkipInKeyboardEntry="True">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding UnitName}" VerticalAlignment="Center"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                                <DataGridTemplateColumn.CellEditingTemplate>
+                                    <DataTemplate>
+                                        <ComboBox ItemsSource="{Binding Units}"
+                                                  DisplayMemberPath="Unit.Name"
+                                                  SelectedValuePath="Id"
+                                                  Loaded="LineUnitComboBox_Loaded"
+                                                  SelectionChanged="LineUnitComboBox_SelectionChanged"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellEditingTemplate>
+                            </DataGridTemplateColumn>
 
                             <!-- Qty (editable) -->
-                            <DataGridTextColumn Header="الكمية" Width="1*"
+                            <DataGridTextColumn x:Name="QuantityColumn" Header="الكمية" Width="1*"
                                                 Binding="{Binding Quantity, StringFormat=0.######, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
 
-                            <!-- Line discount (editable) -->
+                            <!-- Line discount (editable): an amount, or a percentage such as 10% -->
                             <DataGridTextColumn Header="الخصم" Width="1.2*"
-                                                Binding="{Binding LineDiscountAmount, StringFormat=0.000, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                                                Binding="{Binding LineDiscountInput, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
 
                             <!-- Free quantity (editable) -->
                             <DataGridTextColumn Header="مجاني" Width="1*"
                                                 Binding="{Binding FreeQuantity, StringFormat=0.######, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
-
-                            <DataGridTextColumn Header="الإجمالي" Width="1.3*" IsReadOnly="True"
-                                                Binding="{Binding LineTotal, StringFormat={}{0:0.000}, Mode=OneWay}" />
 
                             <!-- Purchase Price (editable) -->
                             <DataGridTextColumn Header="الشراء" Width="1.3*"
@@ -577,6 +591,10 @@
                                 </DataGridTemplateColumn.CellEditingTemplate>
                             </DataGridTemplateColumn>
 
+                            <!-- Line total: last data column -->
+                            <DataGridTextColumn Header="الإجمالي" Width="1.3*" IsReadOnly="True"
+                                                Binding="{Binding LineTotal, StringFormat={}{0:0.000}, Mode=OneWay}" />
+
                             <!-- Delete Button -->
                             <DataGridTemplateColumn Header="حذف" Width="0.8*" IsReadOnly="True">
                                 <DataGridTemplateColumn.CellTemplate>
@@ -595,6 +613,11 @@
                         </DataGrid.Columns>
 
                     </DataGrid>
+
+                    <!-- Keyboard shortcuts (filled in code-behind) -->
+                    <WrapPanel x:Name="ShortcutsHintPanel"
+                               Grid.Row="2"
+                               Margin="0,8,0,0"/>
                 </Grid>
             </Border>
 
@@ -639,7 +662,8 @@
                             <TextBox x:Name="DiscountTextBox"
                                      Style="{StaticResource InputBoxStyle}"
                                      Text="0"
-                                     TextChanged="DiscountTextBox_TextChanged"/>
+                                     TextChanged="DiscountTextBox_TextChanged"
+                                     LostFocus="DiscountTextBox_LostFocus"/>
                         </StackPanel>
                         <StackPanel Grid.Column="2" Margin="6,0">
                             <TextBlock Text="الإجمالي / Total" Style="{StaticResource FieldLabel}" Foreground="#2478D4"/>

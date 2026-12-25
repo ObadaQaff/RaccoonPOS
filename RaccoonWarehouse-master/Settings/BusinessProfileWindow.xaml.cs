@@ -62,7 +62,7 @@ namespace RaccoonWarehouse.Settings
             PurchaseFormComboBox.ItemsSource = new[]
             {
                 new PurchaseFormOption(string.Empty, UiText.T("تلقائي حسب نوع النشاط", "Automatic, by business type")),
-                new PurchaseFormOption(nameof(PurchaseFormStyle.Pharmacy), UiText.T("نموذج الصيدلية: بونص وخصم مكافئ", "Pharmacy form: bonus and equivalent discount")),
+                new PurchaseFormOption(nameof(PurchaseFormStyle.Pharmacy), UiText.T("نموذج الصيدلية: خصم بونص وخصم مباشر", "Pharmacy form: bonus discount and direct discount")),
                 new PurchaseFormOption(nameof(PurchaseFormStyle.Wholesale), UiText.T("نموذج الجملة: مجاني وخصم مباشر", "Wholesale form: free quantity and direct discount"))
             };
             PurchaseFormComboBox.DisplayMemberPath = nameof(PurchaseFormOption.Title);

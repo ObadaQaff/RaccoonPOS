@@ -23,6 +23,7 @@ namespace RaccoonWarehouse.PurchaseOrders;
 /// </summary>
 public partial class PurchaseOrderEditWindow : Window
 {
+    private readonly DocumentDiscountGuard _discountGuard;
     private readonly IPurchaseOrderService _service;
     private readonly IProductService _productService;
     private readonly IStockService _stockService;
@@ -42,8 +43,10 @@ public partial class PurchaseOrderEditWindow : Window
         _stockService = stockService;
         _loading = loading;
         InitializeComponent();
+        _discountGuard = new DocumentDiscountGuard(OrderDiscountTextBox, GetSubtotalBeforeTax, totalIsBeforeTax: true);
         LinesGrid.ItemsSource = _lines;
         UiText.ApplyWindow(this);
+        OrderDiscountTextBox.ToolTip = UiText.T("مبلغ، أو نسبة مثل 10%", "An amount, or a percentage such as 10%");
     }
 
     /// <summary>Loads the order; returns false (with a message) when it cannot be edited.</summary>
@@ -83,6 +86,7 @@ public partial class PurchaseOrderEditWindow : Window
             foreach (var line in order.Lines)
                 AddLine(EditLine.FromDto(line));
             UpdateTotals();
+            _discountGuard.AcceptCurrent();
             return true;
         }
         catch (Exception ex)
@@ -109,13 +113,41 @@ public partial class PurchaseOrderEditWindow : Window
         if (TotalAmountText == null || LineCountText == null)
             return;
         var subtotal = _lines.Sum(x => x.NetAmount);
-        EditableDocumentGrid.TryParseDecimal(OrderDiscountTextBox?.Text, out var discount);
+        TryGetOrderDiscount(out var discount);
         discount = Math.Clamp(discount, 0m, subtotal);
         LineCountText.Text = _lines.Count.ToString(CultureInfo.InvariantCulture);
         TotalAmountText.Text = (subtotal - discount).ToString("N3", CultureInfo.InvariantCulture);
     }
 
     private void OrderDiscount_TextChanged(object sender, TextChangedEventArgs e) => UpdateTotals();
+
+    // The order discount as an amount. The box accepts an amount, or a percentage ("10%") of the order
+    // subtotal before tax (the subtotal the service works out on save, as in the purchase invoice).
+    private bool TryGetOrderDiscount(out decimal discount)
+    {
+        var text = OrderDiscountTextBox?.Text;
+        var isValid = EditableDocumentGrid.TryParseDiscount(text, GetSubtotalBeforeTax(), out discount, out var isPercentage, out _);
+
+        // A typed amount goes to the service as it is; the service limits it to the subtotal.
+        if (isValid && !isPercentage)
+            EditableDocumentGrid.TryParseDecimal(text, out discount);
+        return isValid;
+    }
+
+    private decimal GetSubtotalBeforeTax()
+    {
+        var includesTax = _order?.CostPriceIncludesTax == true;
+        return Math.Round(_lines.Sum(line => includesTax && line.TaxRate > 0m
+            ? Math.Round(line.NetAmount / (1m + line.TaxRate / 100m), 3)
+            : line.NetAmount), 3);
+    }
+
+    // An amount above the order subtotal is refused when the user leaves the box.
+    private void OrderDiscount_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (IsLoaded)
+            _discountGuard.RefuseOnLeave();
+    }
 
     // ===================== Lines =====================
 
@@ -169,7 +201,8 @@ public partial class PurchaseOrderEditWindow : Window
             ProductName = row.ProductName,
             UnitName = row.UnitName,
             Quantity = quantity,
-            UnitCost = cost
+            UnitCost = cost,
+            TaxRate = row.Product.TaxExempt == true ? 0m : Math.Max(0m, row.Product.TaxRate ?? 0m)
         };
         if (row.ExpiryDate > DateTime.MinValue && row.ExpiryDate.Date > DateTime.Today)
             line.ExpiryDate = row.ExpiryDate.Date;
@@ -204,20 +237,21 @@ public partial class PurchaseOrderEditWindow : Window
         var path = ((e.Column as DataGridBoundColumn)?.Binding as System.Windows.Data.Binding)?.Path?.Path;
         var isQuantity = path == nameof(EditLine.Quantity);
         var isCost = path == nameof(EditLine.UnitCost);
-        var isDiscount = path == nameof(EditLine.LineDiscountAmount);
-        if (!isQuantity && !isCost && !isDiscount)
+        if (path == nameof(EditLine.LineDiscountInput))
+        {
+            CommitLineDiscount(line, textBox, e);
+            return;
+        }
+        if (!isQuantity && !isCost)
             return;
 
         if (!EditableDocumentGrid.TryParseDecimal(textBox.Text, out var value)
             || (isQuantity && value <= 0m)
-            || (isCost && value < 0m)
-            || (isDiscount && (value < 0m || value > line.Quantity * line.UnitCost)))
+            || (isCost && value < 0m))
         {
             var message = isQuantity
                 ? UiText.T("الكمية يجب أن تكون أكبر من صفر.", "Quantity must be greater than zero.")
-                : isCost
-                    ? UiText.T("التكلفة يجب أن تكون صفراً أو أكثر.", "Cost must be zero or more.")
-                    : UiText.T("الخصم يجب أن يكون بين صفر وإجمالي السطر.", "Discount must be between zero and the line total.");
+                : UiText.T("التكلفة يجب أن تكون صفراً أو أكثر.", "Cost must be zero or more.");
             MessageBox.Show(message, UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
             e.Cancel = true;
             return;
@@ -225,6 +259,31 @@ public partial class PurchaseOrderEditWindow : Window
 
         // Hand the binding an invariant number so it parses the same in every UI culture.
         textBox.Text = value.ToString(CultureInfo.InvariantCulture);
+    }
+
+    // The line discount cell accepts an amount up to the line total, or a percentage ("10%").
+    // The stored value is always the amount.
+    private static void CommitLineDiscount(EditLine line, TextBox textBox, DataGridCellEditEndingEventArgs e)
+    {
+        var lineTotal = Math.Max(0m, line.Quantity * line.UnitCost);
+        string? message = null;
+        if (EditableDocumentGrid.IsDiscountAmountAboveTotal(textBox.Text, lineTotal, out var typedAmount))
+            message = EditableDocumentGrid.LineDiscountAboveTotalMessage(typedAmount, lineTotal);
+        else if (!EditableDocumentGrid.TryParseDiscount(textBox.Text, lineTotal, out var discount, out var isPercentage, out var percentage))
+            message = EditableDocumentGrid.PercentageAboveHundredMessage(textBox.Text)
+                ?? UiText.T("خصم السطر يجب أن يكون مبلغاً بين صفر وإجمالي السطر، أو نسبة من 0% إلى 100%.",
+                "Line discount must be an amount between zero and the line total, or a percentage from 0% to 100%.");
+        else
+            line.SetDiscount(discount, isPercentage ? percentage : null);
+
+        if (message != null)
+        {
+            MessageBox.Show(message, UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            e.Cancel = true;
+            return;
+        }
+
+        textBox.Text = line.LineDiscountInput;
     }
 
     // ===================== Save =====================
@@ -254,13 +313,17 @@ public partial class PurchaseOrderEditWindow : Window
                 UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
-        var discountText = OrderDiscountTextBox.Text.Trim();
-        var discount = 0m;
-        if (discountText.Length > 0 && (!EditableDocumentGrid.TryParseDecimal(discountText, out discount) || discount < 0m))
+        if (!TryGetOrderDiscount(out var discount))
         {
-            MessageBox.Show(UiText.T("خصم الأمر غير صحيح.", "Invalid order discount."), UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(
+                EditableDocumentGrid.PercentageAboveHundredMessage(OrderDiscountTextBox.Text)
+                    ?? UiText.T("خصم الأمر يجب أن يكون مبلغاً غير سالب أو نسبة من 0% إلى 100%.", "The order discount must be a non-negative amount or a percentage from 0% to 100%."),
+                UiText.T("تنبيه", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
+
+        if (_discountGuard.RefuseOnSave())
+            return;
 
         var confirm = _order.Status == PurchaseOrderStatus.Rejected
             ? UiText.T("سيتم حفظ التعديلات وإعادة إرسال الأمر للاعتماد. هل تريد المتابعة؟", "Changes will be saved and the order sent for approval again. Continue?")
@@ -323,6 +386,7 @@ public partial class PurchaseOrderEditWindow : Window
         private decimal _quantity;
         private decimal _unitCost;
         private decimal _lineDiscountAmount;
+        private decimal? _lineDiscountPercent;
         private string _expiryText = string.Empty;
 
         public int Id { get; init; }
@@ -333,10 +397,36 @@ public partial class PurchaseOrderEditWindow : Window
         public string UnitName { get; init; } = string.Empty;
         public decimal UnitPrice { get; init; }
         public decimal FreeQuantity { get; init; }
+        // Used only to work out a percentage order discount before tax; the service reads its own rate on save.
+        public decimal TaxRate { get; init; }
 
-        public decimal Quantity { get => _quantity; set { _quantity = value; Changed(); Changed(nameof(NetAmount)); } }
-        public decimal UnitCost { get => _unitCost; set { _unitCost = value; Changed(); Changed(nameof(NetAmount)); } }
+        public decimal Quantity { get => _quantity; set { _quantity = value; ApplyDiscountPercent(); Changed(); Changed(nameof(NetAmount)); } }
+        public decimal UnitCost { get => _unitCost; set { _unitCost = value; ApplyDiscountPercent(); Changed(); Changed(nameof(NetAmount)); } }
         public decimal LineDiscountAmount { get => _lineDiscountAmount; set { _lineDiscountAmount = value; Changed(); Changed(nameof(NetAmount)); } }
+
+        // Text of the discount cell, never saved: "10%" while it was typed as a percentage, otherwise the
+        // amount. The cell is committed by CommitLineDiscount, so the binding has nothing left to write.
+        public string LineDiscountInput
+        {
+            get => _lineDiscountPercent.HasValue
+                ? _lineDiscountPercent.Value.ToString("0.###", CultureInfo.InvariantCulture) + "%"
+                : LineDiscountAmount.ToString("0.000", CultureInfo.InvariantCulture);
+            set { }
+        }
+
+        public void SetDiscount(decimal amount, decimal? percent)
+        {
+            _lineDiscountPercent = percent;
+            LineDiscountAmount = amount;
+            Changed(nameof(LineDiscountInput));
+        }
+
+        // A discount typed as a percentage follows the quantity and the cost.
+        private void ApplyDiscountPercent()
+        {
+            if (_lineDiscountPercent is decimal percent)
+                _lineDiscountAmount = Math.Round(Math.Max(0m, _quantity * _unitCost) * percent / 100m, 3, MidpointRounding.AwayFromZero);
+        }
 
         public DateTime? ExpiryDate { get; set; }
         public bool HasInvalidExpiry { get; private set; }
@@ -382,7 +472,8 @@ public partial class PurchaseOrderEditWindow : Window
                 FreeQuantity = line.FreeQuantity,
                 Quantity = line.Quantity,
                 UnitCost = line.UnitCost,
-                LineDiscountAmount = line.LineDiscountAmount
+                LineDiscountAmount = line.LineDiscountAmount,
+                TaxRate = line.TaxExempt ? 0m : Math.Max(0m, line.TaxRate)
             };
             row.ExpiryDate = line.ExpiryDate;
             row._expiryText = line.ExpiryDate?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) ?? string.Empty;

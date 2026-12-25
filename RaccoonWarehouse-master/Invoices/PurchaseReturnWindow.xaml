@@ -1,76 +1,9 @@
 <Window x:Class="RaccoonWarehouse.Invoices.PurchaseReturnWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Purchase Return / مرتجع مشتريات"
+        Title="مرتجع مشتريات"
         Width="1350" Height="760" MinWidth="1050" MinHeight="580"
-        WindowStartupLocation="CenterScreen" Background="#F3F7FA">
-
-    <Window.Resources>
-        <!-- Card container -->
-        <Style x:Key="CardBorder" TargetType="Border">
-            <Setter Property="Background" Value="White"/>
-            <Setter Property="CornerRadius" Value="12"/>
-            <Setter Property="BorderBrush" Value="#E1E8EF"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="18,14"/>
-            <Setter Property="Margin" Value="0,0,0,14"/>
-        </Style>
-
-        <!-- Field label -->
-        <Style x:Key="FieldLabel" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="13"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Foreground" Value="#5B6B7A"/>
-            <Setter Property="Margin" Value="0,0,0,6"/>
-            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
-        </Style>
-
-        <!-- Card title -->
-        <Style x:Key="CardTitle" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="16"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Foreground" Value="#333"/>
-            <Setter Property="Margin" Value="0,0,0,10"/>
-        </Style>
-
-        <!-- TextBox modern style -->
-        <Style x:Key="InputBoxStyle" TargetType="TextBox">
-            <Setter Property="Height" Value="38"/>
-            <Setter Property="FontSize" Value="14"/>
-            <Setter Property="Padding" Value="8,0"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-            <Setter Property="Background" Value="White"/>
-            <Setter Property="BorderBrush" Value="#CBD5DF"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="TextBox">
-                        <Border Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="8">
-                            <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center"/>
-                        </Border>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-            <Style.Triggers>
-                <Trigger Property="IsFocused" Value="True">
-                    <Setter Property="BorderBrush" Value="#2478D4"/>
-                </Trigger>
-            </Style.Triggers>
-        </Style>
-
-        <!-- Info badge -->
-        <Style x:Key="InfoBadge" TargetType="Border">
-            <Setter Property="Background" Value="#EEF5FC"/>
-            <Setter Property="BorderBrush" Value="#D6E4F0"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius" Value="8"/>
-            <Setter Property="Padding" Value="12,8"/>
-            <Setter Property="Margin" Value="6,0"/>
-        </Style>
-    </Window.Resources>
+        WindowStartupLocation="CenterScreen" Background="{StaticResource Doc.PageBackground}">
 
     <Grid>
         <Grid.RowDefinitions>
@@ -80,17 +13,10 @@
         </Grid.RowDefinitions>
 
         <!-- HEADER -->
-        <Border Grid.Row="0" Padding="24,10">
-            <Border.Background>
-                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                    <GradientStop Color="#13B8B0" Offset="0"/>
-                    <GradientStop Color="#1698C7" Offset="0.52"/>
-                    <GradientStop Color="#145477" Offset="1"/>
-                </LinearGradientBrush>
-            </Border.Background>
+        <Border Grid.Row="0" Style="{StaticResource Doc.HeaderBar}" Padding="24,10">
             <StackPanel>
-                <TextBlock Text="Purchase Return / مرتجع مشتريات" Foreground="White" FontSize="22" FontWeight="Bold" HorizontalAlignment="Center"/>
-                <TextBlock Text="Select a purchase invoice, then enter the quantities to return / اختر فاتورة الشراء ثم أدخل الكميات المراد إرجاعها" Foreground="#DCEFF5" FontSize="13" HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                <TextBlock x:Name="HeaderTitleText" Text="مرتجع مشتريات" Style="{StaticResource Doc.HeaderTitle}"/>
+                <TextBlock x:Name="HeaderSubtitleText" Text="اختر فاتورة الشراء ثم أدخل الكميات المراد إرجاعها" Foreground="#DCEFF5" FontSize="13" HorizontalAlignment="Center" Margin="0,4,0,0"/>
             </StackPanel>
         </Border>
 
@@ -102,121 +28,76 @@
             </Grid.RowDefinitions>
 
             <!-- ====== SEARCH CARD ====== -->
-            <Border Grid.Row="0" Style="{StaticResource CardBorder}">
+            <Border Grid.Row="0" Style="{StaticResource Doc.Card}">
                 <StackPanel>
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="1.2*"/>
                             <ColumnDefinition Width="1.4*"/>
+                            <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Grid.Column="0" Margin="6,0">
-                            <TextBlock Text="Invoice number / رقم الفاتورة" Style="{StaticResource FieldLabel}"/>
-                            <TextBox x:Name="SearchTextBox" Style="{StaticResource InputBoxStyle}" KeyDown="SearchTextBox_KeyDown"/>
+                            <TextBlock x:Name="InvoiceNumberLabelText" Text="رقم الفاتورة" Style="{StaticResource Doc.FieldLabel}"/>
+                            <TextBox x:Name="SearchTextBox" Style="{StaticResource Doc.InputBox}" KeyDown="SearchTextBox_KeyDown"/>
                         </StackPanel>
 
-                        <Button Grid.Column="1"
-                                Content="Search / بحث"
+                        <!-- Supplier: typing filters the list by name (SupplierComboBoxSearch) -->
+                        <StackPanel Grid.Column="1" Margin="6,0">
+                            <TextBlock x:Name="SupplierLabelText" Text="المورد (اكتب للبحث بالاسم)" Style="{StaticResource Doc.FieldLabel}"/>
+                            <ComboBox x:Name="SupplierFilterComboBox" Style="{StaticResource Doc.ComboBox}"
+                                      IsEditable="True" IsTextSearchEnabled="False" StaysOpenOnEdit="True"
+                                      DisplayMemberPath="Name" SelectedValuePath="Id" SelectionChanged="SupplierFilterComboBox_SelectionChanged"/>
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="2" Margin="6,0">
+                            <TextBlock x:Name="ProductSearchLabelText" Text="المنتج أو الباركود" Style="{StaticResource Doc.FieldLabel}"/>
+                            <TextBox x:Name="ProductSearchTextBox" Style="{StaticResource Doc.InputBox}" KeyDown="SearchTextBox_KeyDown"/>
+                        </StackPanel>
+
+                        <Button x:Name="SearchButton"
+                                Grid.Column="3"
+                                Content="بحث"
                                 Width="130"
                                 Height="38"
                                 Margin="6,0"
                                 VerticalAlignment="Bottom"
-                                Style="{StaticResource PrimaryButtonStyle}"
+                                Style="{StaticResource Doc.PrimaryButton}"
                                 Click="Search_Click"/>
-
-                        <StackPanel Grid.Column="2" Margin="6,0">
-                            <TextBlock Text="Supplier filter / فلتر المورد" Style="{StaticResource FieldLabel}"/>
-                            <ComboBox x:Name="SupplierFilterComboBox" Height="38" FontSize="14" VerticalContentAlignment="Center" DisplayMemberPath="Name" SelectedValuePath="Id" SelectionChanged="SupplierFilterComboBox_SelectionChanged"/>
-                        </StackPanel>
-
-                        <StackPanel Grid.Column="3" Margin="6,0">
-                            <TextBlock Text="Product or barcode / المنتج أو الباركود" Style="{StaticResource FieldLabel}"/>
-                            <TextBox x:Name="ProductSearchTextBox" Style="{StaticResource InputBoxStyle}" KeyDown="SearchTextBox_KeyDown"/>
-                        </StackPanel>
                     </Grid>
-
-                    <!-- Selected invoice info -->
-                    <UniformGrid Columns="3" Margin="0,12,0,0">
-                        <Border Style="{StaticResource InfoBadge}">
-                            <TextBlock x:Name="SelectedInvoiceText" FontWeight="SemiBold" Foreground="#1E5A8A" TextTrimming="CharacterEllipsis"/>
-                        </Border>
-                        <Border Style="{StaticResource InfoBadge}">
-                            <TextBlock x:Name="PaymentMethodText" Foreground="#1E5A8A" TextTrimming="CharacterEllipsis"/>
-                        </Border>
-                        <Border Style="{StaticResource InfoBadge}">
-                            <TextBlock x:Name="SupplierText" Foreground="#1E5A8A" TextTrimming="CharacterEllipsis"/>
-                        </Border>
-                    </UniformGrid>
                 </StackPanel>
             </Border>
 
-            <!-- ====== GRIDS ====== -->
-            <Grid Grid.Row="1">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="2*"/>
-                    <RowDefinition Height="*"/>
-                </Grid.RowDefinitions>
-
-                <!-- Purchase invoices -->
-                <Border Grid.Row="0" Style="{StaticResource CardBorder}">
-                    <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="*"/>
-                        </Grid.RowDefinitions>
-                        <TextBlock Text="فواتير الشراء / Purchase Invoices" Style="{StaticResource CardTitle}"/>
-                        <DataGrid x:Name="InvoicesGrid" Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" MouseDoubleClick="SelectInvoice_Click">
-                            <DataGrid.Columns>
-                                <DataGridTextColumn Header="Invoice / الفاتورة" Binding="{Binding InvoiceNumber}" Width="170"/>
-                                <DataGridTextColumn Header="Date / التاريخ" Binding="{Binding CreatedDate, StringFormat=yyyy-MM-dd hh:mm tt, ConverterCulture=en-US}" Width="180"/>
-                                <DataGridTextColumn Header="Supplier / المورد" Binding="{Binding SupplierName}" Width="*"/>
-                                <DataGridTextColumn Header="Payment / الدفع" Binding="{Binding PaymentType}" Width="140"/>
-                                <DataGridTextColumn Header="Total / الإجمالي" Binding="{Binding TotalAmount, StringFormat=N3}" Width="140"/>
-                                <DataGridTextColumn Header="Status / الحالة" Binding="{Binding Status}" Width="120"/>
-                            </DataGrid.Columns>
-                        </DataGrid>
-                    </Grid>
-                </Border>
-
-                <!-- Return quantities -->
-                <Border Grid.Row="1" Style="{StaticResource CardBorder}">
-                    <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="*"/>
-                        </Grid.RowDefinitions>
-                        <TextBlock Text="كميات الإرجاع / Return Quantities" Style="{StaticResource CardTitle}"/>
-                        <DataGrid x:Name="LinesGrid" Grid.Row="1" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="False" SelectionMode="Single">
-                            <DataGrid.Columns>
-                                <DataGridTextColumn Header="Product / الصنف" Binding="{Binding ProductName}" IsReadOnly="True" Width="2*"/>
-                                <DataGridTextColumn Header="Original paid / المدفوع الأصلي" Binding="{Binding OriginalPaid}" IsReadOnly="True" Width="150"/>
-                                <DataGridTextColumn Header="Remaining paid / المدفوع المتبقي" Binding="{Binding RemainingPaid}" IsReadOnly="True" Width="160"/>
-                                <DataGridTextColumn Header="Returned paid / المدفوع المرتجع" Binding="{Binding ReturnedPaid, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" Width="160"/>
-                                <DataGridTextColumn Header="Original free / المجاني الأصلي" Binding="{Binding OriginalFree}" IsReadOnly="True" Width="145"/>
-                                <DataGridTextColumn Header="Remaining free / المجاني المتبقي" Binding="{Binding RemainingFree}" IsReadOnly="True" Width="155"/>
-                                <DataGridTextColumn Header="Returned free / المجاني المرتجع" Binding="{Binding ReturnedFree, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" Width="155"/>
-                                <DataGridTextColumn Header="Expiry / الانتهاء" Binding="{Binding ExpiryDate, StringFormat=yyyy-MM-dd}" IsReadOnly="True" Width="125"/>
-                            </DataGrid.Columns>
-                        </DataGrid>
-                    </Grid>
-                </Border>
-            </Grid>
+            <!-- Purchase invoices -->
+            <Border Grid.Row="1" Style="{StaticResource Doc.Card}">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <TextBlock x:Name="InvoicesTitleText" Text="فواتير الشراء" Style="{StaticResource Doc.CardTitle}" Margin="0,0,0,10"/>
+                    <DataGrid x:Name="InvoicesGrid" Grid.Row="1" Style="{StaticResource Doc.DataGrid}" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" MouseDoubleClick="InvoicesGrid_MouseDoubleClick" PreviewKeyDown="InvoicesGrid_PreviewKeyDown">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="الفاتورة" Binding="{Binding InvoiceNumber}" Width="170"/>
+                            <DataGridTextColumn Header="التاريخ" Binding="{Binding CreatedDate, StringFormat=yyyy-MM-dd hh:mm tt, ConverterCulture=en-US}" Width="180"/>
+                            <DataGridTextColumn Header="المورد" Binding="{Binding SupplierName}" Width="*"/>
+                            <DataGridTextColumn Header="الدفع" Binding="{Binding PaymentType}" Width="140"/>
+                            <DataGridTextColumn Header="الإجمالي" Binding="{Binding TotalAmount, StringFormat=N3}" Width="140"/>
+                            <DataGridTextColumn Header="الحالة" Binding="{Binding Status}" Width="120"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </Border>
         </Grid>
 
         <!-- ====== ACTION BAR (always visible) ====== -->
-        <Border Grid.Row="2"
-                Background="White"
-                BorderBrush="#E1E8EF"
-                BorderThickness="0,1,0,0"
-                Padding="24,12">
+        <Border Grid.Row="2" Style="{StaticResource Doc.ActionBar}">
             <Grid FlowDirection="RightToLeft">
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
-                    <Button Content="Save Purchase Return / حفظ مرتجع المشتريات" MinWidth="235" Height="40" Padding="14,0" Style="{StaticResource PrimaryButtonStyle}" Click="Save_Click"/>
-                    <Button Content="Load Products / تحميل المنتجات" MinWidth="180" Height="40" Padding="14,0" Margin="12,0,0,0" Style="{StaticResource SecondaryButtonStyle}" Click="SelectInvoice_Click"/>
+                    <Button x:Name="LoadProductsButton" Content="تحميل أصناف الفاتورة" MinWidth="200" Height="40" Padding="14,0" Style="{StaticResource Doc.PrimaryButton}" Click="SelectInvoice_Click"/>
                 </StackPanel>
-                <Button Content="Close / إغلاق" MinWidth="130" Height="40" Padding="14,0" HorizontalAlignment="Right" Style="{StaticResource CancelButtonStyle}" Click="Close_Click"/>
+                <Button x:Name="CloseButton" Content="إغلاق" MinWidth="130" Height="40" Padding="14,0" HorizontalAlignment="Right" Style="{StaticResource CancelButtonStyle}" Click="Close_Click"/>
             </Grid>
         </Border>
     </Grid>

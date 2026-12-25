@@ -21,7 +21,6 @@ namespace RaccoonWarehouse.Navigation.Modules
                             UiText.T("الفواتير والمبيعات", "Invoices and Sales"),
                             new[]
                             {
-                                new ModuleActionDefinition("Invoices.Sales", "فاتورة مبيعات"),
                                 new ModuleActionDefinition("Invoices.Purchase", "فاتورة مشتريات")
                             }),
                         new ModuleGroupDefinition(

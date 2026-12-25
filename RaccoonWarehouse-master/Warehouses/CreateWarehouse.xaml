@@ -40,7 +40,15 @@
                     <TextBlock Text="الوصف" Style="{StaticResource AppFieldLabelStyle}"/>
                     <TextBox x:Name="WarehouseDescription" Style="{StaticResource AppTextInputStyle}" Height="120" TextWrapping="Wrap" AcceptsReturn="True" Margin="0,0,0,18"/>
                     <TextBlock Text="الحالة" Style="{StaticResource AppFieldLabelStyle}"/>
-                    <ComboBox x:Name="WarehouseStatus" Style="{StaticResource AppComboBoxStyle}"/>
+                    <ComboBox x:Name="WarehouseStatus" Style="{StaticResource AppComboBoxStyle}" Margin="0,0,0,18"/>
+                    <TextBlock Text="مركز التكلفة" Style="{StaticResource AppFieldLabelStyle}"/>
+                    <ComboBox x:Name="CostCenterComboBox"
+                              AutomationProperties.AutomationId="Warehouse.CostCenter"
+                              Style="{StaticResource AppComboBoxStyle}"
+                              DisplayMemberPath="Label"
+                              SelectedValuePath="Id"/>
+                    <TextBlock Text="إيرادات ومصاريف مستندات هذا المستودع تُسجَّل على هذا المركز تلقائياً. اتركه (بدون) إذا لا تستخدم مراكز التكلفة."
+                               Margin="0,6,0,0" FontSize="12" TextWrapping="Wrap" Foreground="#5E7A74"/>
                 </StackPanel>
             </Border>
             <Border Grid.Column="1" Style="{StaticResource AppCardBorderStyle}" Padding="24">

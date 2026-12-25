@@ -9,6 +9,11 @@ public sealed class InsuranceDashboardModule : IModuleDefinitionProvider
     public string ModuleKey => "Insurance";
     public Task<ModuleDefinition> GetDefinitionAsync()
     {
+        // Insurance is a pharmacy feature: other activities get an empty module, so its pages
+        // and its reports category disappear.
+        if (!RaccoonWarehouse.Domain.Settings.BusinessProfile.OffersInsurance)
+            return Task.FromResult(new ModuleDefinition(ModuleKey, UiText.T("التأمين", "Insurance"), Array.Empty<ModuleGroupDefinition>()));
+
         var actions = new[]
         {
             new ModuleActionDefinition("Insurance.Companies", UiText.T("شركات التأمين", "Insurance Companies")),

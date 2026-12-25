@@ -59,12 +59,13 @@ namespace RaccoonWarehouse
         {
             private readonly CheckReadDto _check;
 
-            public CheckDashboardRow(CheckReadDto check, IReadOnlyDictionary<int, string> userNames)
+            public CheckDashboardRow(CheckReadDto check, IReadOnlyDictionary<int, string> userNames, IReadOnlySet<int> supplierIds)
             {
                 _check = check;
 
                 if (check.OpeningDirection.HasValue && check.OpeningPartyUserId is int openingPartyId)
-                    SetParty(openingPartyId, check.OpeningDirection == CheckOpeningDirection.Issued ? "supplier" : "customer", userNames);
+                    // The party of an opening check can be any registered party on either side.
+                    SetParty(openingPartyId, supplierIds.Contains(openingPartyId) ? "supplier" : "customer", userNames);
                 else if (check.Invoice?.CustomerId is int invoiceCustomerId)
                     SetParty(invoiceCustomerId, "customer", userNames);
                 else if (check.Invoice?.SupplierId is int invoiceSupplierId)
@@ -307,7 +308,10 @@ namespace RaccoonWarehouse
 
         private async Task LoadChecksAsync()
         {
-            var result = await _checkService.GetAllWithIncludeAsync(x => x.Invoice, x => x.Voucher, x => x.StockDocument);
+            // Untracked read: a status change is saved through another scope, so a tracked query on this
+            // window's long-lived context would keep returning the old values.
+            var result = await _checkService.GetAllWithAdvancedIncludeAsync(
+                query => query.Include(x => x.Invoice).Include(x => x.Voucher).Include(x => x.StockDocument));
             if (!result.Success || result.Data == null)
             {
                 MessageBox.Show(
@@ -318,13 +322,20 @@ namespace RaccoonWarehouse
                 return;
             }
 
-            var userNames = await _db.Set<User>()
+            // One query for names and roles (the party kind of an opening check comes from the role).
+            var users = await _db.Set<User>()
                 .AsNoTracking()
-                .ToDictionaryAsync(x => x.Id, x => x.Name);
+                .Select(x => new { x.Id, x.Name, x.Role })
+                .ToListAsync();
+            var userNames = users.ToDictionary(x => x.Id, x => x.Name);
+            var supplierIds = users
+                .Where(x => x.Role == UserRole.Supplier || x.Role == UserRole.PharmaceuticalWarehouse)
+                .Select(x => x.Id)
+                .ToHashSet();
 
             _checks.Clear();
             _checks.AddRange(result.Data
-                .Select(x => new CheckDashboardRow(x, userNames))
+                .Select(x => new CheckDashboardRow(x, userNames, supplierIds))
                 // Open checks first, nearest due date on top; closed checks after them, newest first.
                 .OrderBy(x => x.DueGroup == CheckDueGroup.None)
                 .ThenBy(x => x.DueGroup == CheckDueGroup.None ? -x.DueDate.Ticks : x.DueDate.Ticks)
@@ -561,7 +572,7 @@ namespace RaccoonWarehouse
             {
                 var parties = await _db.Set<User>()
                     .AsNoTracking()
-                    .Where(x => x.Role == UserRole.Customer || x.Role == UserRole.Supplier)
+                    // No role condition: any registered party can be chosen, as in the receipt and payment vouchers.
                     .OrderBy(x => x.Name)
                     .Select(x => new OpeningCheckParty(x.Id, x.Name, x.Role == UserRole.Supplier))
                     .ToListAsync();
@@ -571,26 +582,38 @@ namespace RaccoonWarehouse
                     Owner = this
                 };
 
-                if (window.ShowDialog() != true || window.Request == null)
+                // The window saves through this handler while it is still open. On a refusal the
+                // loading indicator is hidden first, then the window shows the returned text over
+                // itself and stays open with the entered values.
+                window.SaveHandler = async request =>
+                {
+                    _loadingService.Show();
+                    try
+                    {
+                        using var scope = _scopeFactory.CreateScope();
+                        var checkService = scope.ServiceProvider.GetRequiredService<ICheckService>();
+                        var result = await checkService.CreateOpeningAsync(request);
+                        return result.Success
+                            ? null
+                            : CheckHelpTexts.FromServiceMessage(
+                                result.Message,
+                                UiText.T("تعذر حفظ شيك أول المدة.", "Could not save the opening check."));
+                    }
+                    catch (Exception ex)
+                    {
+                        return ex.Message;
+                    }
+                    finally
+                    {
+                        _loadingService.Hide();
+                    }
+                };
+
+                if (window.ShowDialog() != true)
                     return;
 
                 _loadingService.Show();
                 loadingShown = true;
-
-                using var scope = _scopeFactory.CreateScope();
-                var checkService = scope.ServiceProvider.GetRequiredService<ICheckService>();
-                var result = await checkService.CreateOpeningAsync(window.Request);
-                if (!result.Success)
-                {
-                    MessageBox.Show(
-                        CheckHelpTexts.FromServiceMessage(
-                            result.Message,
-                            UiText.T("تعذر حفظ شيك أول المدة.", "Could not save the opening check.")),
-                        UiText.T("خطأ", "Error"),
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Error);
-                    return;
-                }
 
                 await LoadChecksAsync();
                 ChecksChanged?.Invoke(this, EventArgs.Empty);
@@ -784,21 +807,30 @@ namespace RaccoonWarehouse
                     Owner = this
                 };
 
+                // The window saves through this handler while it is still open, so a refusal is
+                // shown over the edit window and the edited values stay. Each attempt uses its own
+                // scope, so a refused attempt leaves nothing tracked for the next one.
+                editWindow.SaveHandler = async editedCheck =>
+                {
+                    try
+                    {
+                        using var saveScope = _scopeFactory.CreateScope();
+                        var saveService = saveScope.ServiceProvider.GetRequiredService<ICheckService>();
+                        var updateResult = await saveService.UpdateDetailsAsync(editedCheck);
+                        return updateResult.Success
+                            ? null
+                            : CheckHelpTexts.FromServiceMessage(
+                                updateResult.Message,
+                                UiText.T("تعذر تحديث بيانات الشيك.", "Could not update the check details."));
+                    }
+                    catch (Exception ex)
+                    {
+                        return ex.Message;
+                    }
+                };
+
                 if (editWindow.ShowDialog() != true)
                     return;
-
-                var updateResult = await checkService.UpdateDetailsAsync(editWindow.EditedCheck);
-                if (!updateResult.Success)
-                {
-                    MessageBox.Show(
-                        CheckHelpTexts.FromServiceMessage(
-                            updateResult.Message,
-                            UiText.T("تعذر تحديث بيانات الشيك.", "Could not update the check details.")),
-                        UiText.T("خطأ", "Error"),
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Error);
-                    return;
-                }
 
                 await LoadChecksAsync();
                 ChecksChanged?.Invoke(this, EventArgs.Empty);

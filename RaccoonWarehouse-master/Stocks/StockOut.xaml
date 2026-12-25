@@ -5,6 +5,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:fa="http://schemas.fontawesome.io/icons/"
+        xmlns:helpers="clr-namespace:RaccoonWarehouse.Helpers"
         mc:Ignorable="d"
         Title="سند إخراج بضاعة"
         Height="800" Width="1400"
@@ -352,6 +353,7 @@
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
                     <Grid Grid.Row="0" Margin="0,0,0,10">
@@ -393,12 +395,27 @@
                             <DataGridTextColumn Header="المنتج" Width="180" IsReadOnly="True"
                             Binding="{Binding ProductName}" ElementStyle="{StaticResource ProductValueTextStyle}" />
 
-                            <!-- Unit -->
-                            <DataGridTextColumn Header="الوحدة" Width="100" IsReadOnly="True"
-                            Binding="{Binding UnitName}" />
+                            <!-- Unit (list of the product's units; opened with the mouse or the Down arrow, skipped by Enter) -->
+                            <DataGridTemplateColumn Header="الوحدة" Width="100"
+                                                    helpers:EditableDocumentGrid.SkipInKeyboardEntry="True">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding UnitName}" VerticalAlignment="Center"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                                <DataGridTemplateColumn.CellEditingTemplate>
+                                    <DataTemplate>
+                                        <ComboBox ItemsSource="{Binding Units}"
+                                                  DisplayMemberPath="Unit.Name"
+                                                  SelectedValuePath="Id"
+                                                  Loaded="LineUnitComboBox_Loaded"
+                                                  SelectionChanged="LineUnitComboBox_SelectionChanged"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellEditingTemplate>
+                            </DataGridTemplateColumn>
 
                             <!-- Qty (editable) -->
-                            <DataGridTextColumn Header="الكمية" Width="70"
+                            <DataGridTextColumn x:Name="QuantityColumn" Header="الكمية" Width="70"
                             Binding="{Binding Quantity, StringFormat=0.######, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
 
                             <!-- Purchase Price (editable) -->
@@ -412,6 +429,10 @@
                             <!-- Expiry (read-only: lots are picked by FEFO when saving) -->
                             <DataGridTextColumn Header="تاريخ الانتهاء" Width="150" IsReadOnly="True"
                             Binding="{Binding ExpiryDate, StringFormat=yyyy-MM-dd}" />
+
+                            <!-- Line total: last data column -->
+                            <DataGridTextColumn Header="الإجمالي" Width="100" IsReadOnly="True"
+                            Binding="{Binding LineTotal, StringFormat={}{0:0.000}, Mode=OneWay}" />
 
                             <!-- Delete Button -->
                             <DataGridTemplateColumn Header="حذف" Width="60" IsReadOnly="True">
@@ -431,6 +452,11 @@
                         </DataGrid.Columns>
 
                     </DataGrid>
+
+                    <!-- Keyboard shortcuts (filled in code-behind) -->
+                    <WrapPanel x:Name="ShortcutsHintPanel"
+                               Grid.Row="2"
+                               Margin="0,8,0,0"/>
                 </Grid>
             </Border>
 

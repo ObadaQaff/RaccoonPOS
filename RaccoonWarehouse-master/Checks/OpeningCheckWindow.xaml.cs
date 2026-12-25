@@ -27,6 +27,9 @@ namespace RaccoonWarehouse.Invoices
         /// <summary>The entered check; set when the window closes with Save.</summary>
         public OpeningCheckRequest? Request { get; private set; }
 
+        /// <summary>Saves the entered check; returns the error text, or null when it was saved.</summary>
+        public Func<OpeningCheckRequest, System.Threading.Tasks.Task<string?>>? SaveHandler { get; set; }
+
         private bool IsIssued => IssuedRadio.IsChecked == true;
 
         private void OpeningCheckWindow_Loaded(object sender, RoutedEventArgs e)
@@ -40,8 +43,8 @@ namespace RaccoonWarehouse.Invoices
                 "A check that existed before the system was started");
 
             DirectionLabel.Text = UiText.T("نوع الشيك", "Check side");
-            ReceivedRadio.Content = UiText.T("وارد من عميل", "Received from a customer");
-            IssuedRadio.Content = UiText.T("صادر لمورد", "Issued to a supplier");
+            ReceivedRadio.Content = UiText.T("وارد (استلمته)", "Received");
+            IssuedRadio.Content = UiText.T("صادر (أصدرته)", "Issued");
             CheckNumberLabel.Text = UiText.T("رقم الشيك", "Check Number");
             BankNameLabel.Text = UiText.T("اسم البنك", "Bank Name");
             DueDateLabel.Text = UiText.T("تاريخ الاستحقاق", "Due Date");
@@ -66,10 +69,11 @@ namespace RaccoonWarehouse.Invoices
                 return;
 
             var issued = IsIssued;
-            PartyLabel.Text = issued ? UiText.T("المورد", "Supplier") : UiText.T("العميل", "Customer");
-            PartyBox.ItemsSource = _parties.Where(x => x.IsSupplier == issued).ToList();
-            PartyBox.SelectedItem = null;
-            PartyBox.Text = string.Empty;
+            // Any registered party can be chosen for a received or an issued check, so the list
+            // is filled once and the choice is kept when the side changes.
+            PartyLabel.Text = UiText.T("الجهة", "Party");
+            if (PartyBox.ItemsSource == null)
+                PartyBox.ItemsSource = _parties;
             NoteText.Text = issued
                 ? UiText.T(
                     "يُسجَّل الشيك ضمن الشيكات الصادرة المستحقة بقيد أول المدة مقابل حساب رأس المال، ثم تتابعه من شاشة الشيكات: تصفية أو راجع. لا تُدخل رصيد الشيكات الصادرة مرة ثانية في شاشة الأرصدة الافتتاحية.",
@@ -79,13 +83,11 @@ namespace RaccoonWarehouse.Invoices
                     "The check goes into checks in hand with an opening entry against owner equity; then follow it up from the checks screen: deposit, cleared or bounced. Do not enter the checks in hand balance again in the opening balances screen.");
         }
 
-        private void SaveButton_Click(object sender, RoutedEventArgs e)
+        private async void SaveButton_Click(object sender, RoutedEventArgs e)
         {
             if (PartyBox.SelectedItem is not OpeningCheckParty party)
             {
-                Warn(IsIssued
-                    ? UiText.T("يرجى اختيار المورد من القائمة.", "Please choose the supplier from the list.")
-                    : UiText.T("يرجى اختيار العميل من القائمة.", "Please choose the customer from the list."));
+                Warn(UiText.T("يرجى اختيار الجهة من القائمة.", "Please choose the party from the list."));
                 return;
             }
 
@@ -131,8 +133,50 @@ namespace RaccoonWarehouse.Invoices
                 Notes = string.IsNullOrWhiteSpace(NotesBox.Text) ? null : NotesBox.Text.Trim()
             };
 
+            // Save while the window is still open: when the service refuses (a duplicate check
+            // number, for example) the message is shown over this window and the entered values
+            // stay, so the user can correct them. The window closes only after a successful save.
+            if (SaveHandler != null)
+            {
+                SaveButton.IsEnabled = false;
+                CancelButton.IsEnabled = false;
+                _isSaving = true;
+                string? error;
+                try
+                {
+                    error = await SaveHandler(Request);
+                }
+                finally
+                {
+                    _isSaving = false;
+                    SaveButton.IsEnabled = true;
+                    CancelButton.IsEnabled = true;
+                }
+
+                if (error != null)
+                {
+                    MessageBox.Show(
+                        this,
+                        error,
+                        UiText.T("خطأ", "Error"),
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Error);
+                    return;
+                }
+            }
+
             DialogResult = true;
             Close();
+        }
+
+        private bool _isSaving;
+
+        // The window must not close while a save is running: its result decides whether it closes.
+        protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+        {
+            if (_isSaving)
+                e.Cancel = true;
+            base.OnClosing(e);
         }
 
         private void CancelButton_Click(object sender, RoutedEventArgs e)

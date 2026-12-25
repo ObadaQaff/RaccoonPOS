@@ -61,6 +61,7 @@ namespace RaccoonWarehouse.Invoices
         private List<InvoiceLineReadDto> _originalLines = new(); // to restore stock on update
         private List<CheckWriteDto> _currentChecks = new();
 
+        private readonly DocumentDiscountGuard _discountGuard;
         private readonly IInvoiceService _invoicesService;
         private readonly IUserService _userService;
         private readonly IProductService _productService;
@@ -125,6 +126,7 @@ namespace RaccoonWarehouse.Invoices
 
             
             InitializeComponent();
+            _discountGuard = new DocumentDiscountGuard(DiscountTextBox, CalculatePurchaseSubtotalBeforeInvoiceDiscount, totalIsBeforeTax: true);
             // Keep legacy 1+2 bonus support in code/data, but use percentage bonus in purchase invoices.
             BonusRatioColumn.Visibility = Visibility.Collapsed;
             BonusPercentageColumn.Visibility = Visibility.Visible;
@@ -137,6 +139,7 @@ namespace RaccoonWarehouse.Invoices
             }
             
             UiText.ApplyWindow(this);
+            EditableDocumentGrid.FillShortcutsHint(ShortcutsHintPanel, deleteRemovesLine: true);
             DataContext = this;
 
             // Purchase invoices use the supplier's invoice number entered by the user.
@@ -367,9 +370,14 @@ namespace RaccoonWarehouse.Invoices
                 return;
             }
 
-            if (e.Key == Key.Delete)
+            // Delete removes the selected row only while the products grid has focus,
+            // so the Delete key keeps working inside text boxes (invoice number, discount, line cells).
+            if (e.Key == Key.Delete
+                && ProductsGrid.IsKeyboardFocusWithin
+                && Keyboard.FocusedElement is not TextBox
+                && ProductsGrid.SelectedItem is InvoiceLineWriteDto selected)
             {
-                DeleteProduct_Click(this, new RoutedEventArgs());
+                DeleteLine(selected);
                 e.Handled = true;
             }
         }
@@ -1043,10 +1051,27 @@ namespace RaccoonWarehouse.Invoices
                     var rawDiscount = textBox.Text.Trim();
                     if (!TryParseDiscountInput(rawDiscount, grossLineTotal, out var discount, out var isPercentage, out var percentage))
                     {
-                        MessageBox.Show(UiText.T("خصم السطر يجب أن يكون رقماً غير سالب.", "Line discount must be a non-negative number."), UiText.T("تنبيه", "Notice"));
+                        MessageBox.Show(
+                            EditableDocumentGrid.PercentageAboveHundredMessage(rawDiscount)
+                                ?? UiText.T("خصم السطر يجب أن يكون رقماً غير سالب.", "Line discount must be a non-negative number."),
+                            UiText.T("تنبيه", "Notice"));
                         line.LineDiscountIsPercentage = false;
                         line.LineDiscountAmount = 0m;
                         line.LineDiscountInput = "0";
+                    }
+                    else if (EditableDocumentGrid.IsDiscountAmountAboveTotal(
+                        rawDiscount, EditableDocumentGrid.DiscountLimit(grossLineTotal), out var typedAmount))
+                    {
+                        MessageBox.Show(
+                            EditableDocumentGrid.LineDiscountAboveTotalMessage(typedAmount, grossLineTotal),
+                            UiText.T("تنبيه", "Notice"));
+
+                        // Back to the stored discount. The text buffer may already hold the refused
+                        // amount, and the binding writes the cell text again after this handler.
+                        line.LineDiscountInput = line.LineDiscountIsPercentage
+                            ? $"{line.LineDiscountPercent:0.###}%"
+                            : $"{line.LineDiscountAmount:0.000}";
+                        textBox.Text = line.LineDiscountInput;
                     }
                     else
                     {
@@ -1092,6 +1117,28 @@ namespace RaccoonWarehouse.Invoices
             if (IsFinalizedExistingPurchaseInvoice)
                 return;
 
+            // Down on the unit cell opens its list; keys pressed inside the open list belong to the list.
+            if (EditableDocumentGrid.TryHandleUnitCellKey(ProductsGrid, e))
+                return;
+
+            // Enter moves to the next cell that accepts typing and opens it for editing.
+            if (e.Key == Key.Enter
+                && e.KeyboardDevice.Modifiers == ModifierKeys.None
+                && TryMoveToNextEntryCell(e))
+            {
+                e.Handled = true;
+                return;
+            }
+
+            // Left / Right arrows move to the adjacent cell that accepts typing and open it for editing.
+            if (e.Key is Key.Left or Key.Right
+                && e.KeyboardDevice.Modifiers == ModifierKeys.None
+                && TryMoveToSideEntryCell(e))
+            {
+                e.Handled = true;
+                return;
+            }
+
             if (e.Key == Key.Enter
                 && e.OriginalSource is DependencyObject dateSource
                 && FindVisualParent<DatePicker>(dateSource) is DatePicker expiryDatePicker
@@ -1128,7 +1175,9 @@ namespace RaccoonWarehouse.Invoices
 
                         ProductsGrid.UpdateLayout();
                         ProductsGrid.CurrentCell = new DataGridCellInfo(targetLine, currentColumn);
-                        ProductsGrid.BeginEdit();
+                        // Opening the unit cell shows its list, so moving over it only selects the cell.
+                        if (!EditableDocumentGrid.GetSkipInKeyboardEntry(currentColumn))
+                            ProductsGrid.BeginEdit();
                         ProductsGrid.CurrentCell = new DataGridCellInfo(targetLine, currentColumn);
 
                         var row = ProductsGrid.ItemContainerGenerator.ContainerFromItem(targetLine) as DataGridRow;
@@ -1173,22 +1222,278 @@ namespace RaccoonWarehouse.Invoices
             // Leave the key unhandled so the first character reaches the editor.
             ProductsGrid.BeginEdit();
 
-            if (e.OriginalSource is DependencyObject source)
+            // BeginEdit focuses a text column's editor and selects the old value, so the typed
+            // character replaces it. The old code selected the text again later (deferred), which
+            // selected the first typed digit and let the second one overwrite it: 10 became 0.
+            // Template columns (bonus %) do not focus their box in BeginEdit, so it is focused
+            // here, before the character arrives. The deferred call is only a fallback for a
+            // cell whose editor is not built yet; it never re-selects an editor that has focus.
+            if (e.OriginalSource is DependencyObject source
+                && FindVisualParent<DataGridCell>(source) is DataGridCell typingCell
+                && !FocusCellEditorIfNeeded(typingCell))
             {
-                var cell = FindVisualParent<DataGridCell>(source);
-                if (cell != null)
-                {
-                    Dispatcher.BeginInvoke(new Action(() =>
-                    {
-                        var editor = FindVisualChild<TextBox>(cell);
-                        if (editor != null)
-                        {
-                            editor.Focus();
-                            editor.SelectAll();
-                        }
-                    }), System.Windows.Threading.DispatcherPriority.Input);
-                }
+                Dispatcher.BeginInvoke(
+                    new Action(() => FocusCellEditorIfNeeded(typingCell)),
+                    System.Windows.Threading.DispatcherPriority.Input);
             }
+        }
+
+        // Enter in the items grid: commit the current cell, then move to the next cell that
+        // accepts typing (visible and not read-only, in display order) and open it for editing.
+        // After the last such cell the move continues on the first one of the next line; on the
+        // last line the value is committed and the cell stays selected.
+        // Returns false when the key did not come from a grid cell or the grid is locked, so the
+        // caller keeps the previous behaviour.
+        private bool TryMoveToNextEntryCell(KeyEventArgs e)
+        {
+            if (ProductsGrid.IsReadOnly
+                || e.OriginalSource is not DependencyObject source
+                || FindVisualParent<DataGridCell>(source) is not DataGridCell sourceCell
+                || sourceCell.Column is not DataGridColumn column
+                || sourceCell.DataContext is not InvoiceLineWriteDto line)
+                return false;
+
+            var entryColumns = ProductsGrid.Columns
+                .Where(candidate => candidate.Visibility == Visibility.Visible
+                    && !candidate.IsReadOnly
+                    && !EditableDocumentGrid.GetSkipInKeyboardEntry(candidate))
+                .OrderBy(candidate => candidate.DisplayIndex)
+                .ToList();
+            if (entryColumns.Count == 0)
+                return false;
+
+            // A typed date is committed first; an empty or invalid date is left to the DatePicker.
+            if (FindVisualParent<DatePicker>(source) is DatePicker expiryDatePicker)
+                TryCommitTypedDate(expiryDatePicker);
+
+            // The bonus box lives in the cell template. Handling Enter here skips the box's own
+            // Enter handler, so the bonus is applied now. An empty box on a line without a bonus
+            // is simply passed over.
+            if (ReferenceEquals(column, BonusPercentageColumn)
+                && e.OriginalSource is TextBox bonusBox
+                && (!string.IsNullOrWhiteSpace(bonusBox.Text) || line.BonusPercentage.HasValue)
+                && !ApplyBonusPercentage(line, bonusBox.Text))
+            {
+                // Invalid bonus: the message was shown, stay on the box.
+                return true;
+            }
+
+            // Commit before moving so CellEditEnding and the binding update run for this cell.
+            if (!ProductsGrid.CommitEdit(DataGridEditingUnit.Cell, true)
+                || !ProductsGrid.CommitEdit(DataGridEditingUnit.Row, true))
+                return true;
+
+            InvoiceLineWriteDto targetLine = line;
+            DataGridColumn? nextColumn = entryColumns.FirstOrDefault(candidate => candidate.DisplayIndex > column.DisplayIndex);
+            if (nextColumn == null)
+            {
+                var nextIndex = InvoiceLines.IndexOf(line) + 1;
+                if (nextIndex <= 0 || nextIndex >= InvoiceLines.Count)
+                    return true;
+
+                targetLine = InvoiceLines[nextIndex];
+                nextColumn = entryColumns[0];
+            }
+
+            DataGridColumn targetColumn = nextColumn;
+            ProductsGrid.SelectedItem = targetLine;
+            ProductsGrid.CurrentCell = new DataGridCellInfo(targetLine, targetColumn);
+            ProductsGrid.ScrollIntoView(targetLine, targetColumn);
+
+            Dispatcher.BeginInvoke(
+                new Action(() => OpenEntryCell(targetLine, targetColumn)),
+                System.Windows.Threading.DispatcherPriority.Input);
+            return true;
+        }
+
+        // Left / Right arrows in the items grid: commit the current cell, then move to the nearest
+        // cell that accepts typing on that side of the same line and open it for editing, so the
+        // next key types straight into it. They also stop on the unit cell, without opening it (Down
+        // opens its list). At the edge of the line the cell stays as it is.
+        // The arrow is left to the editor (caret movement) when the caret was placed inside the text.
+        // Returns false when the key did not come from a grid cell, the grid is locked, or the
+        // arrow belongs to the editor, so the caller keeps the previous behaviour.
+        private bool TryMoveToSideEntryCell(KeyEventArgs e)
+        {
+            if (ProductsGrid.IsReadOnly
+                || e.OriginalSource is not DependencyObject source
+                || FindVisualParent<DataGridCell>(source) is not DataGridCell sourceCell
+                || sourceCell.Column is not DataGridColumn column
+                || sourceCell.DataContext is not InvoiceLineWriteDto line)
+                return false;
+
+            // Caret placed inside the text (mouse click, Home, partial selection): the arrow moves the caret.
+            if (e.OriginalSource is TextBox activeEditor
+                && activeEditor.Text.Length > 0
+                && activeEditor.SelectionLength != activeEditor.Text.Length
+                && (activeEditor.SelectionLength > 0 || activeEditor.CaretIndex != activeEditor.Text.Length))
+                return false;
+
+            var entryColumns = ProductsGrid.Columns
+                .Where(candidate => candidate.Visibility == Visibility.Visible
+                    && !candidate.IsReadOnly)
+                .OrderBy(candidate => candidate.DisplayIndex)
+                .ToList();
+
+            // In a right-to-left grid the Left arrow goes to the next column in display order.
+            var towardsNext = (e.Key == Key.Left) == (ProductsGrid.FlowDirection == FlowDirection.RightToLeft);
+            DataGridColumn? sideColumn = towardsNext
+                ? entryColumns.FirstOrDefault(candidate => candidate.DisplayIndex > column.DisplayIndex)
+                : entryColumns.LastOrDefault(candidate => candidate.DisplayIndex < column.DisplayIndex);
+            if (sideColumn == null)
+                return true;
+
+            // A typed date is committed first; an empty or invalid date is left to the DatePicker.
+            if (FindVisualParent<DatePicker>(source) is DatePicker expiryDatePicker)
+                TryCommitTypedDate(expiryDatePicker);
+
+            // Same as Enter: the bonus box lives in the cell template, so the bonus is applied here.
+            if (ReferenceEquals(column, BonusPercentageColumn)
+                && e.OriginalSource is TextBox bonusBox
+                && (!string.IsNullOrWhiteSpace(bonusBox.Text) || line.BonusPercentage.HasValue)
+                && !ApplyBonusPercentage(line, bonusBox.Text))
+            {
+                // Invalid bonus: the message was shown, stay on the box.
+                return true;
+            }
+
+            // Commit before moving so CellEditEnding and the binding update run for this cell.
+            if (!ProductsGrid.CommitEdit(DataGridEditingUnit.Cell, true)
+                || !ProductsGrid.CommitEdit(DataGridEditingUnit.Row, true))
+                return true;
+
+            DataGridColumn targetColumn = sideColumn;
+            ProductsGrid.SelectedItem = line;
+            ProductsGrid.CurrentCell = new DataGridCellInfo(line, targetColumn);
+            ProductsGrid.ScrollIntoView(line, targetColumn);
+
+            Dispatcher.BeginInvoke(
+                new Action(() => OpenEntryCell(line, targetColumn)),
+                System.Windows.Threading.DispatcherPriority.Input);
+            return true;
+        }
+
+        // Opens one grid cell for editing and puts the keyboard focus in its editor.
+        private void OpenEntryCell(InvoiceLineWriteDto line, DataGridColumn column)
+        {
+            if (!IsLoaded || !InvoiceLines.Contains(line))
+                return;
+
+            ProductsGrid.UpdateLayout();
+            ProductsGrid.CurrentCell = new DataGridCellInfo(line, column);
+            if (!EditableDocumentGrid.GetSkipInKeyboardEntry(column))
+                ProductsGrid.BeginEdit();
+            ProductsGrid.CurrentCell = new DataGridCellInfo(line, column);
+
+            var row = ProductsGrid.ItemContainerGenerator.ContainerFromItem(line) as DataGridRow;
+            var cell = row == null
+                ? null
+                : FindGridCell(row, column);
+
+            if (cell == null)
+                return;
+
+            if (FocusCellEditorIfNeeded(cell))
+                return;
+
+            if (FindVisualChild<DatePicker>(cell) is DatePicker datePicker)
+                datePicker.Focus();
+            else
+                cell.Focus();
+        }
+
+        // Focuses the cell's text editor and selects its text, but only when the editor does not
+        // already have the keyboard focus: selecting again after the user started typing would
+        // make the next digit overwrite the first one. Returns false when the cell has no text
+        // editor yet.
+        private static bool FocusCellEditorIfNeeded(DataGridCell cell)
+        {
+            if (FindVisualChild<TextBox>(cell) is not TextBox editor)
+                return false;
+
+            if (!editor.IsKeyboardFocusWithin)
+            {
+                editor.Focus();
+                editor.SelectAll();
+            }
+
+            return true;
+        }
+
+        // ===================== Unit list of a grid line =====================
+
+        // Units of each product, loaded once per product when a unit cell is first opened.
+        private readonly Dictionary<int, List<ProductUnitWriteDto>> _lineUnitsByProduct = new();
+
+        // The unit cell was opened: load the product's units once, then show the list.
+        private async void LineUnitComboBox_Loaded(object sender, RoutedEventArgs e)
+        {
+            if (sender is not ComboBox comboBox
+                || comboBox.DataContext is not InvoiceLineWriteDto line
+                || line.ProductId <= 0)
+                return;
+
+            try
+            {
+                var productId = line.ProductId;
+                if (!_lineUnitsByProduct.TryGetValue(productId, out var units))
+                {
+                    var unitsResult = await _productUnitService
+                        .GetAllWriteDtoWithFilteringAndIncludeAsync(
+                            pu => pu.ProductId == productId,
+                            pu => pu.Unit);
+
+                    units = unitsResult?.Data?.ToList() ?? new List<ProductUnitWriteDto>();
+                    _lineUnitsByProduct[productId] = units;
+                }
+
+                comboBox.ItemsSource = units;
+                // Same unit as the line, so this does not count as a change.
+                comboBox.SelectedValue = line.ProductUnitId;
+                if (comboBox.IsLoaded && units.Count > 1)
+                    comboBox.IsDropDownOpen = true;
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"{UiText.T("حدث خطأ أثناء تحميل الوحدات", "An error occurred while loading units")}: {ex.Message}",
+                                UiText.T("خطأ", "Error"), MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        // Another unit was picked for the line. The line takes the same values it would get when
+        // that unit is chosen in the search window (unit, factor, base quantity, purchase price and
+        // sale price of the unit card); the totals then run through the usual recalculation.
+        private void LineUnitComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            // Do not let the list's selection event reach the grid.
+            e.Handled = true;
+
+            if (IsFinalizedExistingPurchaseInvoice
+                || sender is not ComboBox comboBox
+                || comboBox.DataContext is not InvoiceLineWriteDto line
+                || e.AddedItems.Count == 0
+                || e.AddedItems[0] is not ProductUnitWriteDto unit
+                || unit.Id <= 0
+                || unit.Id == line.ProductUnitId)
+                return;
+
+            var quantityPerUnit = unit.QuantityPerUnit > 0m ? unit.QuantityPerUnit : 1m;
+            line.ProductUnitId = unit.Id;
+            line.QuantityPerUnitSnapshot = quantityPerUnit;
+            line.BaseQuantity = line.Quantity * quantityPerUnit;
+            line.UnitName = unit.Unit?.Name ?? line.UnitName;
+            line.UnitPrice = unit.PurchasePrice;
+            line.UnitCost = unit.PurchasePrice;
+            line.SalePrice = unit.SalePrice;
+
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (!IsLoaded)
+                    return;
+
+                ProductsGrid.CommitEdit(DataGridEditingUnit.Cell, true);
+                RecalculatePurchaseTotalsFromCurrentRows();
+            }), System.Windows.Threading.DispatcherPriority.Background);
         }
 
         private static DataGridCell? FindGridCell(DataGridRow row, DataGridColumn column)
@@ -1291,10 +1596,11 @@ namespace RaccoonWarehouse.Invoices
             ApplyBonusPercentage(line, textBox.Text);
         }
 
-        private void ApplyBonusPercentage(InvoiceLineWriteDto line, string? input = null, bool showMessage = true)
+        // Returns true when the bonus was applied, false when it was rejected or the invoice is finalized.
+        private bool ApplyBonusPercentage(InvoiceLineWriteDto line, string? input = null, bool showMessage = true)
         {
             if (IsFinalizedExistingPurchaseInvoice)
-                return;
+                return false;
 
             // The bonus editor is hosted in the cell template, so the row model
             // can still contain the previous value while focus is changing.
@@ -1305,14 +1611,15 @@ namespace RaccoonWarehouse.Invoices
             if (!line.ApplyBonusPercentage())
             {
                 if (!showMessage)
-                    return;
+                    return false;
 
                 MessageBox.Show(
                     UiText.T("نسبة البونص غير صالحة. استخدم قيمة مثل 10% أو 110%.", "Invalid bonus percentage. Use a value such as 10% or 110%."),
                     UiText.T("تنبيه", "Notice"));
-                return;
+                return false;
             }
             UpdateTotal();
+            return true;
         }
 
         private void ApplyBonus_Click(object sender, RoutedEventArgs e)
@@ -1334,14 +1641,18 @@ namespace RaccoonWarehouse.Invoices
 
         private void DeleteProduct_Click(object sender, RoutedEventArgs e)
         {
+            if (sender is Button btn && btn.DataContext is InvoiceLineWriteDto line)
+                DeleteLine(line);
+        }
+
+        // Shared by the row's delete button and the Delete key.
+        private void DeleteLine(InvoiceLineWriteDto line)
+        {
             if (IsFinalizedExistingPurchaseInvoice)
                 return;
 
-            if (sender is Button btn && btn.DataContext is InvoiceLineWriteDto line)
-            {
-                InvoiceLines.Remove(line);
-                UpdateTotal();
-            }
+            InvoiceLines.Remove(line);
+            UpdateTotal();
         }
 
         private (decimal Subtotal, decimal Tax, decimal Discount, decimal Total) CalculatePurchaseTotals()
@@ -1350,24 +1661,14 @@ namespace RaccoonWarehouse.Invoices
             foreach (var line in InvoiceLines)
             {
                 var grossLineTotal = Math.Max(0m, line.Quantity * line.UnitPrice);
-                if (line.LineDiscountIsPercentage && _isWholesaleForm)
+                if (line.LineDiscountIsPercentage)
                 {
-                    // Wholesale form: "%" is a direct percentage of the line gross.
+                    // Both purchase forms: "%" in the discount cell is a direct percentage of the
+                    // line gross. The bonus formula (gross / (1 + p/100)) belongs to the bonus cell
+                    // only, so the two cells no longer give the same result.
                     var directPercent = Math.Clamp(line.LineDiscountPercent, 0m, 100m);
                     line.LineDiscountAmount = Math.Round(
                         grossLineTotal * directPercent / 100m,
-                        3,
-                        MidpointRounding.AwayFromZero);
-                }
-                else if (line.LineDiscountIsPercentage)
-                {
-                    var discountPercent = Math.Clamp(line.LineDiscountPercent, 0m, 100m);
-                    var bonusEquivalentLineTotal = Math.Round(
-                        grossLineTotal / (1m + discountPercent / 100m),
-                        3,
-                        MidpointRounding.AwayFromZero);
-                    line.LineDiscountAmount = Math.Round(
-                        grossLineTotal - bonusEquivalentLineTotal,
                         3,
                         MidpointRounding.AwayFromZero);
                 }
@@ -1473,11 +1774,13 @@ namespace RaccoonWarehouse.Invoices
                     out _,
                     out _))
             {
+                _discountGuard.RefuseOnLeave();
                 return;
             }
 
             MessageBox.Show(
-                UiText.T("الخصم يجب أن يكون مبلغاً غير سالب أو نسبة مئوية من 0% إلى 100%.",
+                EditableDocumentGrid.PercentageAboveHundredMessage(DiscountTextBox.Text)
+                    ?? UiText.T("الخصم يجب أن يكون مبلغاً غير سالب أو نسبة مئوية من 0% إلى 100%.",
                     "Discount must be a non-negative amount or a percentage from 0% to 100%.") ,
                 UiText.T("تنبيه", "Notice"));
             DiscountTextBox.Text = "0";
@@ -1490,14 +1793,9 @@ namespace RaccoonWarehouse.Invoices
             foreach (var line in InvoiceLines)
             {
                 var grossLineTotal = Math.Max(0m, line.Quantity * line.UnitPrice);
-                var lineDiscount = line.LineDiscountIsPercentage && _isWholesaleForm
+                var lineDiscount = line.LineDiscountIsPercentage
                     ? Math.Round(
                         grossLineTotal * Math.Clamp(line.LineDiscountPercent, 0m, 100m) / 100m,
-                        3,
-                        MidpointRounding.AwayFromZero)
-                    : line.LineDiscountIsPercentage
-                    ? grossLineTotal - Math.Round(
-                        grossLineTotal / (1m + Math.Clamp(line.LineDiscountPercent, 0m, 100m) / 100m),
                         3,
                         MidpointRounding.AwayFromZero)
                     : Math.Clamp(line.LineDiscountAmount, 0m, grossLineTotal);
@@ -1532,11 +1830,12 @@ namespace RaccoonWarehouse.Invoices
                     out _,
                     out _))
             {
-                return true;
+                return !_discountGuard.RefuseOnSave();
             }
 
             MessageBox.Show(
-                UiText.T("الخصم يجب أن يكون مبلغاً غير سالب أو نسبة مئوية من 0% إلى 100%.",
+                EditableDocumentGrid.PercentageAboveHundredMessage(DiscountTextBox.Text)
+                    ?? UiText.T("الخصم يجب أن يكون مبلغاً غير سالب أو نسبة مئوية من 0% إلى 100%.",
                     "Discount must be a non-negative amount or a percentage from 0% to 100%.") ,
                 UiText.T("تنبيه", "Notice"));
             DiscountTextBox.Focus();
@@ -1544,6 +1843,7 @@ namespace RaccoonWarehouse.Invoices
             return false;
         }
 
+        // The rule itself is shared with the stock-in document (EditableDocumentGrid.TryParseDiscount).
         private static bool TryParseDiscountInput(
             string? rawInput,
             decimal baseAmount,
@@ -1551,37 +1851,7 @@ namespace RaccoonWarehouse.Invoices
             out bool isPercentage,
             out decimal percentage)
         {
-            amount = 0m;
-            isPercentage = false;
-            percentage = 0m;
-
-            var raw = rawInput?.Trim() ?? string.Empty;
-            if (string.IsNullOrWhiteSpace(raw))
-                return true;
-
-            isPercentage = raw.EndsWith("%", StringComparison.Ordinal);
-            var numericInput = isPercentage ? raw[..^1].Trim() : raw;
-            if (!TryParseDecimalInput(numericInput, out var value) || value < 0m)
-                return false;
-
-            if (isPercentage)
-            {
-                if (value > 100m)
-                    return false;
-
-                percentage = value;
-                amount = Math.Round(
-                    Math.Max(0m, baseAmount) * value / 100m,
-                    3,
-                    MidpointRounding.AwayFromZero);
-            }
-            else
-            {
-                amount = value;
-            }
-
-            amount = Math.Clamp(amount, 0m, Math.Max(0m, baseAmount));
-            return true;
+            return EditableDocumentGrid.TryParseDiscount(rawInput, baseAmount, out amount, out isPercentage, out percentage);
         }
 
         private static List<CheckWriteDto> CloneChecks(IEnumerable<CheckWriteDto>? checks)
@@ -2495,6 +2765,7 @@ CreatedDate = InvoiceDatePicker.SelectedDate.Value,
 
             PrintBtn.Visibility = Visibility.Visible;
             NewInvoiceBtn.Visibility = Visibility.Visible;
+            _discountGuard.AcceptCurrent();
             ApplyPurchaseEditRestrictions();
         }
 
@@ -2592,6 +2863,7 @@ CreatedDate = InvoiceDatePicker.SelectedDate.Value,
             TotalAmountTextBox.Text = "0";
             DiscountTextBox.Text = "0";
             CostPriceIncludesTaxCheckBox.IsChecked = true;
+            _discountGuard.AcceptCurrent();
             ApplyPurchaseEditRestrictions();
             ProductBox.Text = "";
             ClearProductInputs();
@@ -2652,8 +2924,7 @@ CreatedDate = InvoiceDatePicker.SelectedDate.Value,
                     Owner = this
                 };
 
-                searchWindow.ShowDialog();
-                ProductBox.Focus();
+                EditableDocumentGrid.ShowSearchDialog(searchWindow, ProductsGrid, InvoiceLines, QuantityColumn);
             }
             catch (Exception ex)
             {

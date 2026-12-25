@@ -46,6 +46,7 @@ namespace RaccoonWarehouse.Stocks
     public partial class StockIn : Window
     {
         private Dictionary<StockItemWriteDto, int> _itemUnits = new();
+        private readonly DocumentDiscountGuard _discountGuard;
         private readonly IProductService _productService;
         private readonly IProductUnitService _productUnitService;
         private readonly IStockDocumentService _stockDocumentService;
@@ -127,7 +128,9 @@ namespace RaccoonWarehouse.Stocks
 
 
             InitializeComponent();
+            _discountGuard = new DocumentDiscountGuard(DiscountTextBox, () => Items.Sum(GetPaidLineTotal), totalIsBeforeTax: false);
             UiText.ApplyWindow(this);
+            EditableDocumentGrid.FillShortcutsHint(ShortcutsHintPanel, deleteRemovesLine: true);
             if (!CanSaveStockDocument)
             {
                 SaveStockInBtn.Visibility = Visibility.Collapsed;
@@ -178,7 +181,7 @@ namespace RaccoonWarehouse.Stocks
             {
                 Items.Remove(selected);
                 _itemUnits.Remove(selected);
-                ProductsGrid.Items.Refresh();
+                EditableDocumentGrid.RefreshItems(ProductsGrid);
                 UpdateStockTotals();
                 e.Handled = true;
             }
@@ -255,6 +258,7 @@ namespace RaccoonWarehouse.Stocks
                 WarehouseComboBox.ItemsSource = warehouses.Data;
                 WarehouseComboBox.DisplayMemberPath = "Name";
                 WarehouseComboBox.SelectedValuePath = "Id";
+                RaccoonWarehouse.Helpers.WarehousePicker.Apply(WarehouseComboBox);
 
                 var users = await _userService.GetAllAsync();
                 SetSupplierSource(users.Data);
@@ -347,6 +351,8 @@ namespace RaccoonWarehouse.Stocks
             // Commit a cell that is still being edited so its value is saved.
             ProductsGrid.CommitEdit(DataGridEditingUnit.Cell, true);
             ProductsGrid.CommitEdit(DataGridEditingUnit.Row, true);
+            // Percentage discounts follow the value that was just committed.
+            UpdateStockTotals();
 
             var loadingShown = false;
             var transactionStarted = false;
@@ -369,6 +375,9 @@ namespace RaccoonWarehouse.Stocks
                         MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
+
+                if (!ValidateDocumentDiscountInput())
+                    return;
 
                 if (MessageBox.Show(
                         UiText.T("هل تريد حفظ سند إدخال البضاعة؟", "Do you want to save the stock-in document?"),
@@ -554,7 +563,7 @@ namespace RaccoonWarehouse.Stocks
             _originalItems.Clear();
             VoucherNumberTxt.Text = GenerateDocumentNumber();
             DatePickerInvoice.SelectedDate = DateTime.Now;
-            WarehouseComboBox.SelectedIndex = -1;
+            RaccoonWarehouse.Helpers.WarehousePicker.Reset(WarehouseComboBox);
             ResetSupplierFilter();
             SupplierComboBox.SelectedIndex = -1;
             SetSelectedPaymentType(PaymentType.Cash);
@@ -573,8 +582,9 @@ namespace RaccoonWarehouse.Stocks
             SaleBox.Text = "";
             ExpiryBox.SelectedDate = null;
 
-            ProductsGrid.Items.Refresh();
+            EditableDocumentGrid.RefreshItems(ProductsGrid);
             UpdateStockTotals();
+            _discountGuard.AcceptCurrent();
         }
 
         // The chosen day with the current time; today when nothing is picked.
@@ -585,11 +595,57 @@ namespace RaccoonWarehouse.Stocks
             return day == now.Date ? now : day.Add(now.TimeOfDay);
         }
 
+        // Document discount as an amount. The box accepts an amount or a percentage ("10%") of the
+        // subtotal after the row discounts, by the same rule as the purchase invoice.
         private decimal GetDiscountAmount()
         {
             var subtotal = Items.Sum(GetPaidLineTotal);
-            decimal.TryParse(DiscountTextBox.Text, out var discount);
-            return Math.Clamp(discount, 0m, subtotal);
+            if (!EditableDocumentGrid.TryParseDiscount(DiscountTextBox.Text, subtotal, out var discount, out _, out _))
+                return 0m;
+
+            return Math.Min(Math.Round(discount, 3, MidpointRounding.AwayFromZero), subtotal);
+        }
+
+        private bool IsDocumentDiscountInputValid()
+        {
+            return EditableDocumentGrid.TryParseDiscount(
+                DiscountTextBox.Text, Items.Sum(GetPaidLineTotal), out _, out _, out _);
+        }
+
+        private void ShowInvalidDocumentDiscountMessage()
+        {
+            MessageBox.Show(
+                EditableDocumentGrid.PercentageAboveHundredMessage(DiscountTextBox.Text)
+                    ?? UiText.T("الخصم يجب أن يكون مبلغاً غير سالب أو نسبة مئوية من 0% إلى 100%.",
+                    "Discount must be a non-negative amount or a percentage from 0% to 100%."),
+                UiText.T("تنبيه", "Notice"));
+        }
+
+        private bool ValidateDocumentDiscountInput()
+        {
+            if (IsDocumentDiscountInputValid())
+                return !_discountGuard.RefuseOnSave();
+
+            ShowInvalidDocumentDiscountMessage();
+            DiscountTextBox.Focus();
+            DiscountTextBox.SelectAll();
+            return false;
+        }
+
+        // A row discount typed as a percentage is worked out again from the current quantity and
+        // price. A row discount typed as an amount is left as it is.
+        private static void RecalculatePercentageLineDiscount(StockItemWriteDto line)
+        {
+            if (EditableDocumentGrid.TryParseDiscount(
+                    line.LineDiscountInput,
+                    Math.Max(0m, line.Quantity * line.PurchasePrice),
+                    out var amount,
+                    out var isPercentage,
+                    out _)
+                && isPercentage)
+            {
+                line.LineDiscountAmount = amount;
+            }
         }
 
         private static decimal GetPaidLineTotal(StockItemWriteDto item)
@@ -599,10 +655,13 @@ namespace RaccoonWarehouse.Stocks
 
         private void UpdateStockTotals()
         {
+            foreach (var line in Items)
+                RecalculatePercentageLineDiscount(line);
+
             var subtotal = Items.Sum(GetPaidLineTotal);
             var discount = GetDiscountAmount();
             SubtotalAmountTextBox.Text = subtotal.ToString("0.000");
-            DiscountTextBox.Text = discount.ToString("0.000");
+            // DiscountTextBox keeps what the user typed: rewriting it on every key made "10%" impossible.
             TotalAmountTextBox.Text = (subtotal - discount).ToString("0.000");
         }
 
@@ -610,6 +669,22 @@ namespace RaccoonWarehouse.Stocks
         {
             if (IsLoaded)
                 UpdateStockTotals();
+        }
+
+        private void DiscountTextBox_LostFocus(object sender, RoutedEventArgs e)
+        {
+            if (!IsLoaded)
+                return;
+
+            if (IsDocumentDiscountInputValid())
+            {
+                _discountGuard.RefuseOnLeave();
+                return;
+            }
+
+            ShowInvalidDocumentDiscountMessage();
+            DiscountTextBox.Text = "0";
+            UpdateStockTotals();
         }
 
         private void StockLineValue_TextChanged(object sender, TextChangedEventArgs e)
@@ -621,7 +696,7 @@ namespace RaccoonWarehouse.Stocks
         private void StockLineValue_LostFocus(object sender, RoutedEventArgs e)
         {
             if (IsLoaded)
-                ProductsGrid.Items.Refresh();
+                EditableDocumentGrid.RefreshItems(ProductsGrid);
         }
         private string GenerateDocumentNumber()
         {
@@ -854,7 +929,7 @@ namespace RaccoonWarehouse.Stocks
                     Owner = this
                 };
 
-                searchWindow.ShowDialog();
+                EditableDocumentGrid.ShowSearchDialog(searchWindow, ProductsGrid, Items, QuantityColumn);
             }
             catch (Exception ex)
             {
@@ -918,7 +993,7 @@ namespace RaccoonWarehouse.Stocks
 
             Items.Add(item);
             _itemUnits[item] = row.ProductUnitId;
-            ProductsGrid.Items.Refresh();
+            EditableDocumentGrid.RefreshItems(ProductsGrid);
             UpdateStockTotals();
             return Task.FromResult(true);
         }
@@ -972,7 +1047,7 @@ namespace RaccoonWarehouse.Stocks
                         item.PurchasePrice = unit.PurchasePrice;
                         item.SalePrice = unit.SalePrice;
                         item.ProductUnitId = unit.Id;
-                        ProductsGrid.Items.Refresh();
+                        EditableDocumentGrid.RefreshItems(ProductsGrid);
                     }
                 }
             }
@@ -1469,6 +1544,7 @@ namespace RaccoonWarehouse.Stocks
                     SalePrice = item.SalePrice > 0m
                         ? item.SalePrice
                         : item.ProductUnit?.SalePrice ?? 0m,
+                    LineDiscountAmount = item.LineDiscountAmount,
                     ExpiryDate = item.ExpiryDate,
                     CreatedDate = item.CreatedDate,
                     UpdatedDate = item.UpdatedDate
@@ -1478,8 +1554,9 @@ namespace RaccoonWarehouse.Stocks
                 _itemUnits[stockItem] = item.ProductUnitId;
             }
 
-            ProductsGrid.Items.Refresh();
+            EditableDocumentGrid.RefreshItems(ProductsGrid);
             UpdateStockTotals();
+            _discountGuard.AcceptCurrent();
             PrintBtn.Visibility = Visibility.Visible;
             NewStockInBtn.Visibility = Visibility.Visible;
         }
@@ -1642,18 +1719,38 @@ namespace RaccoonWarehouse.Stocks
                         textBox.Text = price.ToString("0.000", CultureInfo.InvariantCulture);
                     }
                 }
-                else if (property == nameof(StockItemWriteDto.LineDiscountAmount))
+                else if (property == nameof(StockItemWriteDto.LineDiscountInput))
                 {
                     var grossLineTotal = Math.Max(0m, line.Quantity * line.PurchasePrice);
-                    if (!EditableDocumentGrid.TryParseDecimal(textBox.Text, out var discount) || discount < 0 || discount > grossLineTotal)
+                    var isValid = EditableDocumentGrid.TryParseDiscount(
+                        textBox.Text, grossLineTotal, out var discount, out var isPercentage, out var percentage);
+
+                    // The parser caps an amount at the line total; here a larger amount is still refused.
+                    if (isValid && !isPercentage
+                        && EditableDocumentGrid.TryParseDecimal(textBox.Text, out var typedAmount)
+                        && typedAmount > grossLineTotal)
                     {
-                        MessageBox.Show(UiText.T("خصم السطر يجب أن يكون بين صفر وإجمالي السطر.", "Line discount must be between zero and the line total."), UiText.T("تنبيه", "Notice"));
-                        textBox.Text = line.LineDiscountAmount.ToString("0.000", CultureInfo.InvariantCulture);
+                        MessageBox.Show(
+                            EditableDocumentGrid.LineDiscountAboveTotalMessage(typedAmount, grossLineTotal),
+                            UiText.T("تنبيه", "Notice"));
+                        textBox.Text = line.LineDiscountInput;
+                    }
+                    else if (!isValid)
+                    {
+                        MessageBox.Show(
+                            EditableDocumentGrid.PercentageAboveHundredMessage(textBox.Text)
+                                ?? UiText.T("خصم السطر يجب أن يكون مبلغاً بين صفر وإجمالي السطر، أو نسبة من 0% إلى 100%.",
+                                "Line discount must be an amount between zero and the line total, or a percentage from 0% to 100%."),
+                            UiText.T("تنبيه", "Notice"));
+                        textBox.Text = line.LineDiscountInput;
                     }
                     else
                     {
-                        line.LineDiscountAmount = discount;
-                        textBox.Text = discount.ToString("0.000", CultureInfo.InvariantCulture);
+                        line.LineDiscountAmount = Math.Min(Math.Round(discount, 3, MidpointRounding.AwayFromZero), grossLineTotal);
+                        line.LineDiscountInput = isPercentage
+                            ? percentage.ToString("0.###", CultureInfo.InvariantCulture) + "%"
+                            : null;
+                        textBox.Text = line.LineDiscountInput;
                     }
                 }
                 else if (property == nameof(StockItemWriteDto.FreeQuantity))
@@ -1678,9 +1775,86 @@ namespace RaccoonWarehouse.Stocks
                 if (!IsLoaded)
                     return;
 
-                ProductsGrid.CommitEdit(DataGridEditingUnit.Row, true);
-                ProductsGrid.Items.Refresh();
+                // No Items.Refresh() here: it rebuilt every row after each committed cell, which closed
+                // the cell that Enter had just opened and took the keyboard focus out of the grid.
+                // Totals first: they work out percentage discounts again, then the row shows the result.
                 UpdateStockTotals();
+                EditableDocumentGrid.RefreshRowCells(ProductsGrid, line);
+            }), System.Windows.Threading.DispatcherPriority.Background);
+        }
+
+        // ===================== Unit list of a grid line =====================
+
+        // The unit cell was opened: load the product's units once, then show the list.
+        private async void LineUnitComboBox_Loaded(object sender, RoutedEventArgs e)
+        {
+            if (sender is not ComboBox comboBox
+                || comboBox.DataContext is not StockItemWriteDto line
+                || line.ProductId <= 0)
+                return;
+
+            try
+            {
+                if (line.Units.Count == 0)
+                {
+                    var productId = line.ProductId;
+                    var unitsResult = await _productUnitService
+                        .GetAllWriteDtoWithFilteringAndIncludeAsync(
+                            pu => pu.ProductId == productId,
+                            pu => pu.Unit);
+
+                    if (line.Units.Count == 0 && unitsResult?.Data != null)
+                    {
+                        foreach (var unit in unitsResult.Data)
+                            line.Units.Add(unit);
+                    }
+                }
+
+                // Same unit as the line, so this does not count as a change.
+                comboBox.SelectedValue = line.ProductUnitId;
+                if (comboBox.IsLoaded && comboBox.Items.Count > 1)
+                    comboBox.IsDropDownOpen = true;
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"{UiText.T("حدث خطأ أثناء تحميل الوحدات", "An error occurred while loading units")}: {ex.Message}",
+                                UiText.T("خطأ", "Error"), MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        // Another unit was picked for the line: the line takes that unit's factor and prices,
+        // the same values a line gets when it is added with that unit.
+        private void LineUnitComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            // Do not let the list's selection event reach the grid.
+            e.Handled = true;
+
+            if (sender is not ComboBox comboBox
+                || comboBox.DataContext is not StockItemWriteDto line
+                || e.AddedItems.Count == 0
+                || e.AddedItems[0] is not ProductUnitWriteDto unit
+                || unit.Id <= 0
+                || unit.Id == line.ProductUnitId)
+                return;
+
+            var quantityPerUnit = unit.QuantityPerUnit > 0m ? unit.QuantityPerUnit : 1m;
+            line.ProductUnitId = unit.Id;
+            line.UnitName = unit.Unit?.Name ?? line.UnitName;
+            line.QuantityPerUnitSnapshot = quantityPerUnit;
+            line.BaseQuantity = line.Quantity * quantityPerUnit;
+            line.PurchasePrice = unit.PurchasePrice;
+            line.SalePrice = unit.SalePrice;
+            line.LineDiscountAmount = Math.Min(line.LineDiscountAmount, Math.Max(0m, line.Quantity * line.PurchasePrice));
+            _itemUnits[line] = unit.Id;
+
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (!IsLoaded)
+                    return;
+
+                ProductsGrid.CommitEdit(DataGridEditingUnit.Cell, true);
+                UpdateStockTotals();
+                EditableDocumentGrid.RefreshRowCells(ProductsGrid, line);
             }), System.Windows.Threading.DispatcherPriority.Background);
         }
 

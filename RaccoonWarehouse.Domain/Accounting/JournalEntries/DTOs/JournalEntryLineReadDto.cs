@@ -11,6 +11,7 @@ namespace RaccoonWarehouse.Domain.Accounting.JournalEntries.DTOs
         public decimal Debit { get; set; }
         public decimal Credit { get; set; }
         public int? CostCenterId { get; set; }
+        public string? CostCenterName { get; set; }
         public int? TaxRateId { get; set; }
         public decimal? TaxAmount { get; set; }
         public int? CurrencyId { get; set; }

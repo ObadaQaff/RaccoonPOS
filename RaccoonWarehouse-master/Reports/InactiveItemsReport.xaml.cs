@@ -25,6 +25,11 @@ namespace RaccoonWarehouse.Reports
         {
             
             InitializeComponent();
+            if (!RaccoonWarehouse.Domain.Settings.WarehouseProfile.MultiWarehouse)
+            {
+                WarehouseFilterLabel.Visibility = System.Windows.Visibility.Collapsed;
+                WarehouseFilterComboBox.Visibility = System.Windows.Visibility.Collapsed;
+            }
             LoadSampleData();
         }
 

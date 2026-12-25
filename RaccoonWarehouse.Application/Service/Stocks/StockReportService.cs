@@ -150,12 +150,23 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                     var nearestLot = nearestLots.TryGetValue(group.Key, out var lot) ? lot : null;
                     var totalBaseQuantity = group.Sum(GetNormalizedStockQuantity);
                     var saleUnitFactor = GetUnitFactor(saleUnit);
+                    // Owner decision: this report is shown in the base (smallest) unit. Every number of a
+                    // row is in the unit printed beside it: quantities are pieces divided by the display
+                    // unit's factor (1 for a piece unit), and prices are converted to that same unit.
+                    var displayUnit = GetBaseUnit(sample.Product, sample.ProductUnit);
+                    var displayUnitFactor = GetUnitFactor(displayUnit);
+                    // The prices below are read per sale unit, as before; they are converted to the
+                    // display unit, so quantity x price gives the same stock value as before. Multiply
+                    // first and divide last: dividing first (1 / 12) loses precision in decimal.
+                    var priceUnitDivisor = saleUnitFactor > 0 ? saleUnitFactor : displayUnitFactor;
                     var currentLots = currentLotsByProduct.TryGetValue(group.Key, out var lots)
                         ? lots.Select(currentLot => new CurrentStockLotDto
                         {
                             StockLotId = currentLot.Id,
-                            CurrentQuantity = GetEffectiveRemainingBaseQuantity(currentLot) / saleUnitFactor,
-                            SalePrice = currentLot.SalePrice,
+                            CurrentQuantity = GetEffectiveRemainingBaseQuantity(currentLot) / displayUnitFactor,
+                            // A lot's sale price is per the lot's own unit; show it per display unit.
+                            SalePrice = currentLot.SalePrice * displayUnitFactor
+                                / (currentLot.QuantityPerUnitSnapshot > 0m ? currentLot.QuantityPerUnitSnapshot : 1m),
                             ExpiryDate = currentLot.ExpiryDate
                         }).ToList()
                         : new List<CurrentStockLotDto>();
@@ -167,21 +178,23 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                         SupplierId = sample.Product?.SupplierId,
                         SupplierName = sample.Product?.Supplier?.Name,
                         ITEMCODE = GetDisplayBarcode(sample.Product, fallbackBarcodes),
-                        UnitName = saleUnit?.Unit?.Name ?? sample.ProductUnit?.Unit?.Name,
-                        Quantity = saleUnitFactor > 0 ? totalBaseQuantity / saleUnitFactor : totalBaseQuantity,
+                        UnitName = displayUnit?.Unit?.Name ?? sample.ProductUnit?.Unit?.Name,
+                        Quantity = displayUnitFactor > 0 ? totalBaseQuantity / displayUnitFactor : totalBaseQuantity,
                         MinimumQuantity = sample.Product?.MiniQuantity is decimal minimumQuantity
-                            ? (saleUnitFactor > 0 ? minimumQuantity / saleUnitFactor : minimumQuantity)
+                            ? (displayUnitFactor > 0 ? minimumQuantity / displayUnitFactor : minimumQuantity)
                             : null,
-                        // POS uses the selected unit's stock snapshot price and
-                        // falls back to the product-unit price. Keep this report
-                        // aligned with that same display-price rule instead of
-                        // using the nearest lot's price.
-                        PurchasePrice = saleUnitStock.PurchasePrice > 0m
+                        // The price source is the one POS uses: the sale unit's stock snapshot
+                        // price, falling back to the product-unit price (not the nearest lot's
+                        // price). It is then converted to the display unit, so for a product
+                        // sold by a larger unit (a carton of 12) this column is the price of one
+                        // piece and no longer equals the POS display price. That is intended:
+                        // the owner chose to see this report in the base unit.
+                        PurchasePrice = (saleUnitStock.PurchasePrice > 0m
                             ? saleUnitStock.PurchasePrice
-                            : saleUnit?.PurchasePrice ?? saleUnitStock.ProductUnit?.PurchasePrice ?? 0m,
-                        SalePrice = saleUnitStock.SalePrice > 0m
+                            : saleUnit?.PurchasePrice ?? saleUnitStock.ProductUnit?.PurchasePrice ?? 0m) * displayUnitFactor / priceUnitDivisor,
+                        SalePrice = (saleUnitStock.SalePrice > 0m
                             ? saleUnitStock.SalePrice
-                            : saleUnit?.SalePrice ?? saleUnitStock.ProductUnit?.SalePrice ?? 0m,
+                            : saleUnit?.SalePrice ?? saleUnitStock.ProductUnit?.SalePrice ?? 0m) * displayUnitFactor / priceUnitDivisor,
                         TaxRate = sample.Product?.TaxRate,
                         NearestExpiryDate = nearestLot?.ExpiryDate,
                         Lots = currentLots
@@ -1108,9 +1121,19 @@ namespace RaccoonWarehouse.Application.Service.Stocks
                 .ToList();
         }
 
+        // Report quantities are counted in pieces (quantity x quantity-per-unit), so the unit printed
+        // beside them must be the unit whose quantity-per-unit is 1. The base-unit mark alone is not
+        // enough: a product card can carry it on a larger unit (a carton of 12), and the reports then
+        // printed "carton" beside a piece count.
         private static ProductUnit? GetBaseUnit(Product? product, ProductUnit? fallbackUnit = null)
         {
-            return ProductUnitSelector.GetBaseUnit(product?.ProductUnits) ?? fallbackUnit;
+            var units = product?.ProductUnits;
+            var markedUnit = ProductUnitSelector.GetBaseUnit(units);
+            if (markedUnit != null && GetUnitFactor(markedUnit) == 1m)
+                return markedUnit;
+
+            var pieceUnit = units?.FirstOrDefault(unit => GetUnitFactor(unit) == 1m);
+            return pieceUnit ?? markedUnit ?? fallbackUnit;
         }
 
         private static ProductUnit? GetSaleUnit(Product? product, ProductUnit? fallbackUnit = null)

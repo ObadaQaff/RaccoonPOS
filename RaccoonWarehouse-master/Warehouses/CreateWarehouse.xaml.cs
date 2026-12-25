@@ -1,4 +1,8 @@
+using RaccoonWarehouse.Application.Service.Accounting;
 using RaccoonWarehouse.Application.Service.Warehouses;
+using RaccoonWarehouse.Domain.CostCenters.DTOs;
+using System.Collections.Generic;
+using System.Linq;
 using RaccoonWarehouse.Domain.Enums;
 using RaccoonWarehouse.Domain.Warehouses.DTOs;
 using RaccoonWarehouse.Core.Permissions;
@@ -14,14 +18,21 @@ namespace RaccoonWarehouse.Warehouses
         private readonly IWarehouseService _warehouseService;
         private bool _isEditMode;
         private int _editingWarehouseId;
+        private readonly ICostCenterService _costCenterService;
+        private int? _savedCostCenterId;
+        private bool _costCentersLoaded;
+
+        private sealed record CostCenterOption(int Id, string Label);
 
         private const string PermissionArea = "Inventory.Warehouses";
         private readonly IPermissionService _permissions;
 
-        public CreateWarehouse(IWarehouseService warehouseService, IPermissionService permissions)
+        public CreateWarehouse(IWarehouseService warehouseService, IPermissionService permissions, ICostCenterService costCenterService)
         {
             _permissions = permissions;
             _warehouseService = warehouseService;
+            _costCenterService = costCenterService;
+            Loaded += async (_, _) => await LoadCostCentersAsync();
 
             InitializeComponent();
             UiText.ApplyWindow(this);
@@ -47,6 +58,42 @@ namespace RaccoonWarehouse.Warehouses
             WarehousePhone.Text = warehouse.PhoneNumber?.ToString();
             WarehouseDescription.Text = warehouse.Description;
             WarehouseStatus.SelectedItem = warehouse.Status;
+            _savedCostCenterId = warehouse.CostCenterId;
+        }
+
+        private async Task LoadCostCentersAsync()
+        {
+            var options = new List<CostCenterOption> { new(0, UiText.T("— بدون —", "— None —")) };
+            try
+            {
+                var tree = await _costCenterService.GetTreeAsync();
+                void Add(IEnumerable<CostCenterNodeDto> nodes, int depth)
+                {
+                    foreach (var node in nodes.Where(x => x.IsActive))
+                    {
+                        options.Add(new CostCenterOption(node.Id, new string(' ', depth * 3) + $"{node.Code} - {node.Name}"));
+                        Add(node.Children, depth + 1);
+                    }
+                }
+
+                Add(tree, 0);
+                _costCentersLoaded = true;
+            }
+            catch (Exception)
+            {
+                // The warehouse can still be saved; its saved center is kept as it is.
+            }
+
+            CostCenterComboBox.ItemsSource = options;
+            CostCenterComboBox.SelectedValue = options.Any(x => x.Id == (_savedCostCenterId ?? 0)) ? _savedCostCenterId ?? 0 : 0;
+        }
+
+        // Until the list is loaded, a save keeps the center that is already on the warehouse.
+        private int? SelectedCostCenterId()
+        {
+            if (!_costCentersLoaded)
+                return _savedCostCenterId;
+            return CostCenterComboBox.SelectedValue is int id && id > 0 ? id : null;
         }
 
         private bool EnsureAllowed(PermissionOperation operation)
@@ -71,6 +118,7 @@ namespace RaccoonWarehouse.Warehouses
                     PhoneNumber = int.TryParse(WarehousePhone.Text, out var phone) ? phone : 0,
                     Description = WarehouseDescription.Text,
                     Status = (WarehouseStatus)WarehouseStatus.SelectedValue,
+                    CostCenterId = SelectedCostCenterId(),
                     CreatedDate = DateTime.UtcNow,
                     UpdatedDate = DateTime.UtcNow
                 };
@@ -80,6 +128,7 @@ namespace RaccoonWarehouse.Warehouses
                     : await _warehouseService.CreateAsync(dto);
                 if (result.Success)
                 {
+                    AccountingService.ResetWarehouseCostCenterCache();
                     MessageBox.Show(
                         _isEditMode
                             ? UiText.T("تم تحديث المستودع بنجاح.", "The warehouse was updated successfully.")
